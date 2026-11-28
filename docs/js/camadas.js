@@ -18,14 +18,15 @@ export const ORGANIZACAO = [
   // Cadastro Imobiliário (1.41): áreas verdes e imóveis públicos (com os equipamentos), edificações em 3D, Planta de
   // Valores, Patrimônio Histórico, Regularização Fundiária, Documentação de Bairros e Uso do Solo, num título só.
   { chave: 'edificacoes', titulo: 'Cadastro Imobiliário', especial: 'cadastro', semFerramentas: true, fontes: [
-    { tema: 'Mapa_Edificios', ids: [7] },
+    // ordem (1.48): Opacidade, Áreas públicas (painel), Edificações e Uso do Solo, Condomínios (painel), demais
+    { tema: 'Mapa_Edificios', ids: [7], sub: 'Edificações e Uso do Solo' },
+    { tema: 'Mapa_UsoDoSoloNew', sub: 'Edificações e Uso do Solo' },
+    { tema: 'Mapa_Simplifica_Goiania_UsoDoSolo', sub: 'Edificações e Uso do Solo' },
     { tema: 'Mapa_Limites', ids: [3], sub: 'Circunscrição do Registro de Imóveis' },
     { tema: 'Mapa_PatrimonioHistorico', sub: 'Patrimônio Histórico' },
     { tema: 'Mapa_PontosNotaveis', ids: [3], sub: 'Patrimônio Histórico' },
     { tema: 'Mapa_OcupacaoIlegal', sub: 'Regularização Fundiária' },
     { tema: 'Mapa_Documentacao', sub: 'Documentação de Bairros' },
-    { tema: 'Mapa_UsoDoSoloNew', sub: 'Uso do Solo' },
-    { tema: 'Mapa_Simplifica_Goiania_UsoDoSolo', sub: 'Uso do Solo' },
   ] },
   { chave: 'energia', titulo: 'Energia', semFerramentas: true, fontes: [{ tema: 'Mapa_Energia', ids: [1, 3, 4, 5, 6, 7, 8] }] }, // 1.36: sem "Tipo de Lâmpada"
   { chave: 'saneamento', titulo: 'Saneamento', semFerramentas: true, fontes: [{ tema: 'Mapa_Sanemanento' }] },
@@ -213,7 +214,7 @@ export class Camadas {
           const faixa = this._faixaEscala(f.tema, c);
           const comoTitulo = c.grupo || !dentroDeSub || misto;
           const rotulo = comoTitulo
-            ? el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, c.nome || `Camada ${c.id}`)), el('span', { class: 'interruptor' }, caixa, el('span', {})))
+            ? el('label', { class: 'linha-chave' }, el('span', { class: c.grupo ? 'abre-sub' : '' }, el('strong', {}, c.nome || `Camada ${c.id}`)), el('span', { class: 'interruptor' }, caixa, el('span', {})))
             : el('label', {}, caixa, el('span', {}, c.nome || `Camada ${c.id}`));
           return el('li', { class: c.grupo ? 'no-grupo' : 'no-folha', dataset: { min: faixa.min, max: faixa.max } }, rotulo, c.grupo ? montar(c.id, true) : null);
         }));
@@ -235,16 +236,39 @@ export class Camadas {
             }
           } });
           caixaSub = el('div', { class: 'compartimento', dataset: { sub: f.sub } },
-            el('label', { class: 'linha-chave titulo-sub' }, el('span', {}, el('strong', {}, f.sub)), el('span', { class: 'interruptor' }, chaveSub, el('span', {}))));
+            el('label', { class: 'linha-chave titulo-sub' }, el('span', { class: 'abre-sub' }, el('strong', {}, f.sub)), el('span', { class: 'interruptor' }, chaveSub, el('span', {}))));
           caixaSub._chave = chaveSub;
           corpo.append(caixaSub);
         }
         caixaSub.append(arvore);
-        const itensSub = caixaSub.querySelectorAll('ul.arvore input[data-id]');
-        if (itensSub.length === 1) arvore.hidden = true; // um item só: o interruptor do subtópico basta
       } else corpo.append(arvore);
     }
     noFim?.();
+    // subtítulo com um item só (contado depois de todas as fontes): o interruptor basta, sem a lista
+    for (const comp of corpo.querySelectorAll('.compartimento')) {
+      const unico = comp.querySelectorAll('ul.arvore input[data-id]').length === 1;
+      comp.classList.toggle('unico', unico);
+      for (const ul of comp.querySelectorAll(':scope > ul.arvore')) ul.hidden = unico;
+    }
+    if (!corpo._recolhe) {
+      corpo._recolhe = true;
+      corpo.addEventListener('click', (ev) => {
+        const nome = ev.target.closest('.linha-chave > span:first-child');
+        if (!nome || ev.target.closest('.interruptor')) return;
+        const lab = nome.parentElement;
+        const comp = lab.classList.contains('titulo-sub') ? lab.parentElement : null;
+        const li = lab.parentElement?.classList.contains('no-grupo') ? lab.parentElement : null;
+        const irmaos = [];
+        for (let x = lab.nextElementSibling; x && (x.classList.contains('dren-sub-linha') || x.classList.contains('item-marcacao')); x = x.nextElementSibling) irmaos.push(x);
+        if (!comp && !li && !irmaos.length) return; // título sem itens: o clique liga e desliga, como antes
+        ev.preventDefault();
+        const alvo = comp || li || lab;
+        const aberto = !alvo.classList.contains('aberto');
+        alvo.classList.toggle('aberto', aberto);
+        lab.classList.toggle('aberto', aberto);
+        for (const x of irmaos) x.classList.toggle('mostrar', aberto);
+      });
+    }
     this._sincronizarCaixas(g);
   }
 

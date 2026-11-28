@@ -182,20 +182,27 @@ async function iniciar() {
     conselho: (caixa) => caixa.append(botoesEdicao() || ''),
     conselhoLigar: (ligado) => { if (!ligado) eleicoes.pararEdicao(); eleicoes.definir(ligado ? 'conselho' : '').catch(() => {}); levantamento.definirEleicao(ligado ? 'ct' : '').catch(() => {}); },
     cadastro: (caixa) => {
-      // Padrão (1.44): subtítulo com interruptor que liga e desliga os seus itens; itens com marcação.
+      // Ordem (1.48): Opacidade, Áreas públicas, Edificações e Uso do Solo (3D + Planta + Uso do Solo), Condomínios, demais.
+      // Subtítulo com interruptor; itens com marcação, mostrados ao clicar no nome do subtítulo.
       const mudou = () => { gravarBase(); app.refazerMapas?.(); aplicarEquipamentos(); };
-      const bloco = (titulo, itens) => {
-        const caixas = itens.map(([k, rot]) => el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; geral.checked = itens.some(([x]) => BASE[x]); mudou(); } }));
+      const bloco = (alvo, titulo, itens) => {
+        const caixas = itens.map(([k]) => el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; geral.checked = itens.some(([x]) => BASE[x]); mudou(); } }));
         const geral = el('input', { type: 'checkbox', checked: itens.some(([k]) => BASE[k]), onchange: (e) => {
           itens.forEach(([k], n) => { BASE[k] = e.target.checked; caixas[n].checked = e.target.checked; }); mudou(); } });
-        caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, titulo)), el('span', { class: 'interruptor' }, geral, el('span', {}))));
-        if (itens.length > 1) itens.forEach(([, rot], n) => caixa.append(el('label', { class: 'item-marcacao' }, caixas[n], el('span', {}, rot))));
+        alvo.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, titulo)), el('span', { class: 'interruptor' }, geral, el('span', {}))));
+        if (itens.length > 1) itens.forEach(([, rot], n) => alvo.append(el('label', { class: 'item-marcacao' }, caixas[n], el('span', {}, rot))));
       };
-      bloco('Áreas públicas', [['areasVerdes', 'Áreas verdes e praças (verde)'], ['imoveisPublicos', 'Imóveis públicos (azul)'], ['eq_grande', 'Grande equipamento']]);
-      bloco('Contornos dos condomínios do recadastramento', [['condContornos', 'Contornos dos condomínios do recadastramento']]);
-      const ed = el('div', {});
-      caixa.append(ed);
+      bloco(caixa, 'Áreas públicas', [['areasVerdes', 'Áreas verdes e praças (verde)'], ['imoveisPublicos', 'Imóveis públicos (azul)'], ['eq_grande', 'Grande equipamento']]);
+      const ed = el('div', { class: 'sub-extra' });
       edificios.montarEm(ed);
+      const cond = el('div', {});
+      bloco(cond, 'Condomínios', [['condContornos', 'Condomínios']]);
+      // depois que as subpastas do projeto existem: 3D dentro de "Edificações e Uso do Solo" e Condomínios logo depois
+      setTimeout(() => {
+        const corpo = caixa.closest('.tema-corpo') || caixa.parentElement;
+        const comp = corpo?.querySelector('.compartimento[data-sub="Edificações e Uso do Solo"]');
+        if (comp) { comp.insertBefore(ed, comp.children[1] || null); comp.after(cond); } else caixa.append(ed, cond);
+      }, 0);
     },
     cadastroLigar: (ligado) => { BASE.cadastroLigado = ligado; gravarBase(); app.refazerMapas?.(); aplicarEquipamentos(); },
     // Drenagem Pluvial: base própria da A.M.C. (bocas de lobo, galerias, pontos de inspeção e análises).

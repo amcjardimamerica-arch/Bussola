@@ -254,11 +254,11 @@ def test_camadas_organizadas_em_projetos(mapa):
     # 1.39: Planta de Valores numa marcação só; Patrimônio Histórico e Regularização Fundiária como títulos;
     # equipamentos na Base Cadastral; documentação em Regulação e Arrecadação.
     # 1.41: Cadastro Imobiliário reúne edificações, patrimônio, regularização, documentação de bairros e uso do solo
-    assert temas_edif == ["Mapa_Edificios", "Mapa_Limites", "Mapa_PatrimonioHistorico", "Mapa_PontosNotaveis", "Mapa_OcupacaoIlegal", "Mapa_Documentacao", "Mapa_UsoDoSoloNew", "Mapa_Simplifica_Goiania_UsoDoSolo"]
-    assert r["edificacoes"][0][1] == [7] and r["edificacoes"][1][1] == [3] and r["edificacoes"][3][1] == [3] and all(i >= 6 for i in r["zonas"][0][1])
+    assert temas_edif == ["Mapa_Edificios", "Mapa_UsoDoSoloNew", "Mapa_Simplifica_Goiania_UsoDoSolo", "Mapa_Limites", "Mapa_PatrimonioHistorico", "Mapa_PontosNotaveis", "Mapa_OcupacaoIlegal", "Mapa_Documentacao"]
+    assert r["edificacoes"][0][1] == [7] and r["edificacoes"][3][1] == [3] and r["edificacoes"][5][1] == [3] and all(i >= 6 for i in r["zonas"][0][1])
     assert "Regulação e Arrecadação" in r["titulos"] and "Tributário" not in r["titulos"] and "Modelo Espacial (LC 171/2007)" not in r["titulos"]
     assert [f[0] for f in r["meio"]] == ["Mapa_MeioAmbiente", "Mapa_PUAMA"] and r["meio"][1][2] == "PUAMA"
-    assert [f[0] for f in r["uso"]] == ["Mapa_UsoDoSoloNew", "Mapa_Simplifica_Goiania_UsoDoSolo"] and r["uso"][1][2] == "Uso do Solo"  # 1.41: subpasta Uso do Solo no Cadastro Imobiliário
+    assert [f[0] for f in r["uso"]] == ["Mapa_UsoDoSoloNew", "Mapa_Simplifica_Goiania_UsoDoSolo"] and r["uso"][1][2] == "Edificações e Uso do Solo"  # 1.41: subpasta Uso do Solo no Cadastro Imobiliário
     assert "Projetos" in r["texto"] and "Temas do portal" not in r["texto"] and "Outros temas do servidor" not in r["texto"]
     assert "CELG" not in r["texto"] and "SANEAGO" not in r["texto"]
     assert r["lotesNaBusca"] and r["semEdificiosNoTrilho"] and r["edificiosDesligados"], r
