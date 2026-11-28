@@ -26,6 +26,7 @@ import { Comparador } from './comparar.js';
 import { Energia3D } from './energia3d.js';
 import { Vias } from './viario.js';
 import { Equipamentos } from './equipamentos.js';
+import { Segmentos } from './segmentos.js';
 import { restaurarGravacao, gravacaoAberta, gravacaoAte } from './gravacao.js';
 import { sincronizarManutencao } from './manutencao.js';
 import { relatorio as relatorioDesempenho, zerar as zerarDesempenho } from './desempenho.js';
@@ -34,6 +35,7 @@ const Cesium = window.Cesium;
 // Botões de edição das divisas (Conselho Tutelar e Zonas Eleitorais), enquanto as divisas não forem travadas.
 let botoesEdicao = () => null;
 let aplicarEquipamentos = () => {};
+let aplicarSegmentos = () => {};
 
 // Vias e Mobilidade: estado das opções (guardado no aparelho) e o que cada uma liga.
 const TRANSITO_GRUPOS = [
@@ -133,12 +135,12 @@ async function iniciar() {
     base: (caixa) => {
       // itens logo abaixo do título do projeto: nível de subtítulo, com interruptor (1.47)
       const op = (k, titulo) => el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, titulo)),
-        el('span', { class: 'interruptor' }, el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; gravarBase(); app.refazerMapas?.(); } }), el('span', {})));
+        el('span', { class: 'interruptor' }, el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; gravarBase(); app.refazerMapas?.(); aplicarSegmentos(); } }), el('span', {})));
       caixa.append(op('ruas', 'Nomes das ruas'), op('quadras', 'Quadras'), op('lotes', 'Lotes'), op('divisas', 'Divisas dos bairros'),
         op('nomesBairros', 'Nomes dos bairros'),
-        op('atividades', 'Cadastro de Atividade Econômica'), op('npo', 'Número Predial Oficial'));
+        op('segmentos', 'Segmentos de Logradouro'), op('atividades', 'Cadastro de Atividade Econômica'), op('npo', 'Número Predial Oficial'));
     },
-    baseLigar: (ligado) => { BASE.ligado = ligado; gravarBase(); app.refazerMapas?.(); },
+    baseLigar: (ligado) => { BASE.ligado = ligado; gravarBase(); app.refazerMapas?.(); aplicarSegmentos(); },
     // Sistema Viário: destaque amarelo das avenidas e vias principais sobre o satélite (desligável).
     // Vias e Mobilidade: avenidas, transporte coletivo, vias sem asfalto e propostas, e a sinalização de trânsito.
     viario: async (caixa) => {
@@ -192,16 +194,22 @@ async function iniciar() {
         alvo.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, titulo)), el('span', { class: 'interruptor' }, geral, el('span', {}))));
         if (itens.length > 1) itens.forEach(([, rot], n) => alvo.append(el('label', { class: 'item-marcacao' }, caixas[n], el('span', {}, rot))));
       };
-      bloco(caixa, 'Áreas públicas', [['areasVerdes', 'Áreas verdes e praças (verde)'], ['imoveisPublicos', 'Imóveis públicos (azul)'], ['eq_grande', 'Grande equipamento']]);
+      // Áreas públicas: os itens próprios (verdes, imóveis, grande equipamento) dentro do subtítulo, com a Área Pública Municipal
+      const areas = el('div', { class: 'sub-extra' });
+      [['areasVerdes', 'Áreas verdes e praças (verde)'], ['imoveisPublicos', 'Imóveis públicos (azul)'], ['eq_grande', 'Grande equipamento']].forEach(([k, rot]) => {
+        areas.append(el('label', { class: 'item-marcacao mostrar' }, el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; mudou(); } }), el('span', {}, rot)));
+      });
       const ed = el('div', { class: 'sub-extra' });
       edificios.montarEm(ed);
       const cond = el('div', {});
       bloco(cond, 'Condomínios', [['condContornos', 'Condomínios']]);
-      // depois que as subpastas do projeto existem: 3D dentro de "Edificações e Uso do Solo" e Condomínios logo depois
       setTimeout(() => {
         const corpo = caixa.closest('.tema-corpo') || caixa.parentElement;
-        const comp = corpo?.querySelector('.compartimento[data-sub="Edificações e Uso do Solo"]');
-        if (comp) { comp.insertBefore(ed, comp.children[1] || null); comp.after(cond); } else caixa.append(ed, cond);
+        const sub = (n) => [...(corpo?.querySelectorAll('.compartimento') || [])].find((x) => x.dataset.sub === n);
+        const ap = sub('Áreas públicas'), eu = sub('Edificações e Uso do Solo');
+        if (ap) ap.insertBefore(areas, ap.children[1] || null); else caixa.append(areas);
+        if (eu) { eu.insertBefore(ed, eu.children[1] || null); eu.after(cond); } else caixa.append(ed, cond);
+        ap?.classList.remove('unico'); ap?.querySelectorAll(':scope > ul.arvore').forEach((u) => { u.hidden = false; });
       }, 0);
     },
     cadastroLigar: (ligado) => { BASE.cadastroLigado = ligado; gravarBase(); app.refazerMapas?.(); aplicarEquipamentos(); },
@@ -458,6 +466,9 @@ async function iniciar() {
   camadas.energia3d = energia3d;
   camadas.geo360 = geo360;
   // Vias e Mobilidade: desenho próprio (viario.js) + avenidas (Base) + sinalização de trânsito (transito.js).
+  const segmentos = new Segmentos({ globo, identificar });
+  aplicarSegmentos = () => segmentos.definir(!!(BASE.ligado && BASE.segmentos));
+  aplicarSegmentos();
   const equipamentos = new Equipamentos({ globo, identificar });
   BASE.cadastroLigado = false; // o projeto Cadastro Imobiliário começa desligado (mapa limpo)
   aplicarEquipamentos = () => { const on = !!BASE.cadastroLigado;
@@ -515,7 +526,7 @@ async function iniciar() {
       if (links.length) identificar.corpo.append(el('div', { class: 'linha-botoes centro' }, ...links.map(([r, v]) => el('a', { class: 'botao-texto', href: String(v), target: '_blank', rel: 'noopener' }, r))));
       return;
     }
-    if (equipamentos.aoClicar(pego) || energia3d.aoClicar(pego) || poligonos.aoClicar(pego) || edificios.aoClicar(pego) || servicos.aoClicar(pego) || marcadores.aoClicar(pego) || drenagem.aoClicar(ponto) || geo360.aoClicar(ponto) || levantamento.aoClicar(pego, ponto)) return;
+    if (segmentos.aoClicar(pego) || equipamentos.aoClicar(pego) || energia3d.aoClicar(pego) || poligonos.aoClicar(pego) || edificios.aoClicar(pego) || servicos.aoClicar(pego) || marcadores.aoClicar(pego) || drenagem.aoClicar(ponto) || geo360.aoClicar(ponto) || levantamento.aoClicar(pego, ponto)) return;
     if (eleicoes.aoClicar(ponto)) return; // mapa de eleição ligado: zona ou região inteira, nunca quadra ou lote
     if (ponto) identificar.emPonto(ponto);
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK);

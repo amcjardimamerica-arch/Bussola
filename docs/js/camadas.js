@@ -18,15 +18,19 @@ export const ORGANIZACAO = [
   // Cadastro Imobiliário (1.41): áreas verdes e imóveis públicos (com os equipamentos), edificações em 3D, Planta de
   // Valores, Patrimônio Histórico, Regularização Fundiária, Documentação de Bairros e Uso do Solo, num título só.
   { chave: 'edificacoes', titulo: 'Cadastro Imobiliário', especial: 'cadastro', semFerramentas: true, fontes: [
-    // ordem (1.48): Opacidade, Áreas públicas (painel), Edificações e Uso do Solo, Condomínios (painel), demais
+    // ordem (1.49): Opacidade, Áreas públicas (+ Área Pública Municipal), Edificações e Uso do Solo, Condomínios (painel),
+    // Circunscrição, Patrimônio Histórico, Documentação de Bairros (+ Regularização Fundiária e Parcelamento em aprovação).
+    // Numeração Predial Oficial, Divisas de Lote e Logradouros saíram (estão na Base Cadastral); Segmentos foram para lá.
+    { tema: 'Mapa_UsoDoSoloNew', ids: [7], sub: 'Áreas públicas' },
     { tema: 'Mapa_Edificios', ids: [7], sub: 'Edificações e Uso do Solo' },
-    { tema: 'Mapa_UsoDoSoloNew', sub: 'Edificações e Uso do Solo' },
-    { tema: 'Mapa_Simplifica_Goiania_UsoDoSolo', sub: 'Edificações e Uso do Solo' },
+    { tema: 'Mapa_UsoDoSoloNew', ids: [0, 14, 16], sub: 'Edificações e Uso do Solo' },
+    { tema: 'Mapa_Simplifica_Goiania_UsoDoSolo', ids: [3], sub: 'Edificações e Uso do Solo' },
     { tema: 'Mapa_Limites', ids: [3], sub: 'Circunscrição do Registro de Imóveis' },
     { tema: 'Mapa_PatrimonioHistorico', sub: 'Patrimônio Histórico' },
     { tema: 'Mapa_PontosNotaveis', ids: [3], sub: 'Patrimônio Histórico' },
-    { tema: 'Mapa_OcupacaoIlegal', sub: 'Regularização Fundiária' },
     { tema: 'Mapa_Documentacao', sub: 'Documentação de Bairros' },
+    { tema: 'Mapa_OcupacaoIlegal', sub: 'Documentação de Bairros' },
+    { tema: 'Mapa_UsoDoSoloNew', ids: [13], sub: 'Documentação de Bairros' },
   ] },
   { chave: 'energia', titulo: 'Energia', semFerramentas: true, fontes: [{ tema: 'Mapa_Energia', ids: [1, 3, 4, 5, 6, 7, 8] }] }, // 1.36: sem "Tipo de Lâmpada"
   { chave: 'saneamento', titulo: 'Saneamento', semFerramentas: true, fontes: [{ tema: 'Mapa_Sanemanento' }] },
@@ -232,6 +236,9 @@ export class Camadas {
         if (!caixaSub) {
           const chaveSub = el('input', { type: 'checkbox', onchange: (ev) => {
             for (const c of caixaSub.querySelectorAll(':scope > ul.arvore > li > label input[data-id]')) {
+              if (c.checked !== ev.target.checked) { c.checked = ev.target.checked; c.dispatchEvent(new Event('change')); }
+            }
+            for (const c of caixaSub.querySelectorAll(':scope > .sub-extra .item-marcacao input')) {
               if (c.checked !== ev.target.checked) { c.checked = ev.target.checked; c.dispatchEvent(new Event('change')); }
             }
           } });
