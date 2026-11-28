@@ -216,7 +216,8 @@ export class Camadas {
           const caixa = el('input', { type: 'checkbox', dataset: { tema: f.tema.chave, id: c.id },
             onchange: (ev) => this._marcar(g, f, c, ev.target.checked) });
           const faixa = this._faixaEscala(f.tema, c);
-          const comoTitulo = c.grupo || !dentroDeSub || misto;
+          const comoTitulo = c.grupo || !dentroDeSub; // item dentro de subtítulo: sempre caixa de marcação (1.50)
+          void misto;
           const rotulo = comoTitulo
             ? el('label', { class: 'linha-chave' }, el('span', { class: c.grupo ? 'abre-sub' : '' }, el('strong', {}, c.nome || `Camada ${c.id}`)), el('span', { class: 'interruptor' }, caixa, el('span', {})))
             : el('label', {}, caixa, el('span', {}, c.nome || `Camada ${c.id}`));
@@ -227,8 +228,18 @@ export class Camadas {
       if (f.sub) for (let r = filhosDe(-1); r.length === 1 && r[0].grupo; r = filhosDe(r[0].id)) inicio = r[0].id;
       // subtítulo que junta mais de uma fonte (ex.: Uso do Solo + Simplifica Goiânia): o primeiro nível de cada fonte fica
       // no nível de subtítulo (interruptor), para todas ficarem iguais
-      const subCompartilhado = !!f.sub && g.fontes.filter((x) => x.sub === f.sub).length > 1;
-      const arvore = montar(inicio, !!f.sub && !subCompartilhado);
+      // Dentro de um subtítulo os itens são caixa de marcação. Só quando o subtítulo mistura pastas e itens soltos (ex.:
+      // "Edificações e Uso do Solo": Cadastro Imobiliário (Proprietário) ao lado de Glebas), os itens soltos ficam no nível
+      // de subtítulo, com interruptor (1.50).
+      const raizDe = (x) => {
+        const fd = (pai) => x.tema.camadas.filter((c) => c.pai === pai && x.nos.has(c.id));
+        let r = fd(-1);
+        while (r.length === 1 && r[0].grupo) r = fd(r[0].id);
+        return r;
+      };
+      const doMesmoSub = g.fontes.filter((x) => x.sub === f.sub);
+      const subMisto = !!f.sub && doMesmoSub.length > 1 && doMesmoSub.some((x) => raizDe(x).some((c) => c.grupo));
+      const arvore = montar(inicio, !!f.sub && !subMisto);
       if (!arvore) continue;
       if (f.sub) {
         // fontes com o mesmo título ficam juntas no mesmo subtópico, com um interruptor que liga e desliga todos os itens
