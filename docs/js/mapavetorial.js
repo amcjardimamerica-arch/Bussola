@@ -422,14 +422,16 @@ export class ProvedorVetorial extends ProvedorCanvas {
     // Áreas públicas (Base Cadastral): verde #00FF00 com contorno branco.
     // Áreas verdes (praças, parques, reservas) em #00FF00 e imóveis públicos (escolas, saúde, institucional…) em
     // azul, os dois com contorno branco; cada grupo tem a sua opção na Base Cadastral.
-    for (const [verde, cor] of [[true, '#00FF00'], [false, '#2979FF']]) {
+    // 1.50: praças e áreas abertas #00FF00; imóveis públicos construídos (saúde, educação e demais) #FFFF00; o limite de
+    // cada área é o mesmo marcador dos lotes (sem o contorno branco grosso), delimitando só aquele lote.
+    for (const [verde, cor] of [[true, '#00FF00'], [false, '#FFFF00']]) {
       if (!(verde ? BASE.areasVerdes : BASE.imoveisPublicos)) continue;
       const lista = areas.filter((f) => ehAreaVerde(f.attributes) === verde && f.geometry?.rings);
       if (!lista.length) continue;
       g.save(); g.beginPath();
       for (const f of lista) q.caminho(g, f.geometry.rings);
       g.globalAlpha = 0.55; g.fillStyle = cor; g.fill('evenodd');
-      g.globalAlpha = 1; g.lineJoin = 'round'; g.strokeStyle = '#FFFFFF'; g.lineWidth = nivel >= 16 ? 2 : 1.3; g.stroke();
+      g.globalAlpha = 1; g.lineJoin = 'round'; g.strokeStyle = e.loteBorda; g.lineWidth = nivel >= 19 ? 1.1 : 0.8; g.stroke();
       g.restore();
     }
     // Vias, das menores para as maiores: contorno de todas e depois o miolo.

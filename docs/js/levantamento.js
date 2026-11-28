@@ -158,6 +158,8 @@ export class Levantamento {
       for (const a of d.areas) a.aneis = a.g.map(decodificarAnel);
       for (const lim of d.limites) lim.aneisLL = lim.aneis.map(decodificarAnel);
       this.lotesEleitorais = (await lotesEleitorais)?.lotes || {};
+      // 1.50: lote público construído (saúde, educação e demais) no amarelo #FFFF00 do sistema
+      for (const f of d.finalidades) if (f.nome === 'Institucional / Público') f.cor = '#FFFF00';
       this.cor = Object.fromEntries(d.finalidades.map((f) => [f.nome, f.cor]));
       // Classificação alterada pela Associação (data/lotes_classificacao.json): troca a finalidade (e a cor) do lote.
       lerClassificacao().then((c) => this.aplicarClassificacao(c));

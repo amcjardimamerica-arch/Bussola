@@ -97,8 +97,9 @@ class ProvedorGeo360 extends ProvedorCanvas {
       for (const it of itens) {
         if (it.k !== 'cond' || !d.condVisivel(it)) continue;
         g.beginPath(); q.caminho(g, it.aneis);
-        g.fillStyle = it.cor; g.globalAlpha = 0.18; g.fill('evenodd'); g.globalAlpha = 1;
-        g.lineWidth = nivel >= 16 ? 2.4 : 1.6; g.strokeStyle = it.cor; g.stroke();
+        g.fillStyle = it.cor; g.globalAlpha = 0.35; g.fill('evenodd'); g.globalAlpha = 1;
+        // limite com o mesmo marcador dos lotes (1.50)
+        g.lineJoin = 'round'; g.lineWidth = nivel >= 19 ? 1.1 : 0.8; g.strokeStyle = 'rgba(255,255,255,.85)'; g.stroke();
       }
     }
     // Risco geológico: hachura e contorno pela gravidade.

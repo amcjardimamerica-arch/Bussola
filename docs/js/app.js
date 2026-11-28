@@ -196,7 +196,7 @@ async function iniciar() {
       };
       // Áreas públicas: os itens próprios (verdes, imóveis, grande equipamento) dentro do subtítulo, com a Área Pública Municipal
       const areas = el('div', { class: 'sub-extra' });
-      [['areasVerdes', 'Áreas verdes e praças (verde)'], ['imoveisPublicos', 'Imóveis públicos (azul)'], ['eq_grande', 'Grande equipamento']].forEach(([k, rot]) => {
+      [['areasVerdes', 'Áreas verdes e praças (verde)'], ['imoveisPublicos', 'Imóveis públicos (amarelo)'], ['eq_grande', 'Grande equipamento']].forEach(([k, rot]) => {
         areas.append(el('label', { class: 'item-marcacao mostrar' }, el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; mudou(); } }), el('span', {}, rot)));
       });
       const ed = el('div', { class: 'sub-extra' });
