@@ -115,6 +115,7 @@ const T = {
       const d = await this._carregar(chave);
       fonte = new C.CustomDataSource(`transito-${chave}`);
       const cor = C.Color.fromCssColorString(d.cor || '#fff');
+      fonte.entities.suspendEvents(); // 1.51: milhares de marcadores de uma vez (um a um travava o mapa por segundos)
       if (d.tipo === 'ponto') {
         const img = icone(this.indice.camadas.find((c) => c.chave === chave)?.icone || d.icone, d.cor); // estudos: ícone de alerta
         const iBairro = d.campos.indexOf('bairro');
@@ -142,6 +143,7 @@ const T = {
           e.transito = { chave, valores: it.p, bairro: iBairro >= 0 ? '' : '' };
         }
       }
+      fonte.entities.resumeEvents();
       await this.viewer.dataSources.add(fonte);
       this.fontes[chave] = fonte;
       this._aplicarFiltro(chave);

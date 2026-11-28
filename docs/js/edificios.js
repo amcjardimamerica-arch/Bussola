@@ -137,6 +137,8 @@ export class Edificios {
    */
   _tetos(lista, altitudes, exagero) {
     if (!this.fonteTetos) { this.fonteTetos = new Cesium.CustomDataSource('tetos'); this.globo.viewer.dataSources.add(this.fonteTetos); }
+    this.fonteTetos.entities.suspendEvents(); // 1.51: todos os tetos de uma vez
+    setTimeout(() => this.fonteTetos.entities.resumeEvents(), 0);
     this.fonteTetos.entities.removeAll();
     const perto = new Cesium.DistanceDisplayCondition(0, 2500);
     lista.forEach((e, j) => {

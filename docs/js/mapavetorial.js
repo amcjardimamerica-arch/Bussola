@@ -454,6 +454,24 @@ export class ProvedorVetorial extends ProvedorCanvas {
       }
     }
 
+    // Segmentos de Logradouro (Base Cadastral, 1.51): desenhados aqui, nos blocos do mapa (leve), com cor alternada entre
+    // trechos vizinhos e um ponto em cada ponta. O clique abre a ficha (segmentos.js).
+    if (BASE.ligado && BASE.segmentos && nivel >= 15) {
+      const CS = ['#ffd600', '#ff6d00'], w = nivel >= 18 ? 4 : nivel >= 16 ? 3 : 2;
+      let n = 0;
+      for (const f of vias) {
+        if (!f.geometry?.paths) continue;
+        g.beginPath(); q.caminho(g, f.geometry.paths); g.strokeStyle = CS[n++ % 2]; g.lineWidth = w; g.stroke();
+      }
+      if (nivel >= 16) {
+        const r = nivel >= 18 ? 3.2 : 2.4;
+        g.fillStyle = '#ffffff'; g.strokeStyle = '#000000'; g.lineWidth = 1.2;
+        for (const f of vias) for (const p of f.geometry?.paths || []) for (const v of [p[0], p[p.length - 1]]) {
+          g.beginPath(); g.arc(q.x(v[0]), q.y(v[1]), r, 0, Math.PI * 2); g.fill(); g.stroke();
+        }
+      }
+    }
+
     // Relevo sombreado multiplicado por cima de tudo (só no mapa).
     if (mapa && relevo) {
       g.save();

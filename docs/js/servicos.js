@@ -134,6 +134,8 @@ export class Servicos {
     };
     await pedir(EXTENSAO_GOIANIA, 0);
     const muitos = feicoes.length > 1500;
+    // 1.51: todos os marcadores de uma vez (um a um travava o mapa); os eventos voltam logo depois
+    this.fonte.entities.suspendEvents(); setTimeout(() => this.fonte.entities.resumeEvents(), 0);
     return feicoes.filter((f) => f.geometry && Number.isFinite(f.geometry.x)).map((f) => {
       const campo = Object.keys(f.attributes).find((k) => CAMPO_NOME.test(k));
       const nome = String((campo && f.attributes[campo]) || '').trim();

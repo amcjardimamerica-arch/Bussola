@@ -9,9 +9,9 @@ import { Postes, escalaMostrador } from './postes.js';
 import { consultarOuServidor } from './banco.js';
 
 const Cesium = window.Cesium;
-const ALTURA_3D = 2500;    // m de câmera: até aqui, o poste em 3D
+const ALTURA_3D = 1500;    // m de câmera: até aqui, o poste em 3D (1.51: menos postes montados de uma vez)
 const ALTURA_MAX = 7000;   // até aqui, os postes como pontos (crescem até 5 km); acima, somem
-const RAIO = 0.012;        // graus em torno do centro da vista (~1,3 km) para o 3D
+const RAIO = 0.006;        // graus em torno do centro da vista (~650 m) para o 3D (1.51: ~4× menos postes, sem travar)
 
 /** Postes da cidade: o desenho de postes.js com dados montados a partir do cadastro da Prefeitura. */
 class PostesCidade extends Postes {

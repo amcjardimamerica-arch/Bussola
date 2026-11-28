@@ -25,18 +25,17 @@ function extensao(paths) {
 export class Segmentos {
   constructor({ globo, identificar }) {
     Object.assign(this, { globo, identificar, ligado: false, _vez: 0 });
-    this.fonte = new Cesium.CustomDataSource('segmentos-logradouro');
-    this.pontas = globo.cena.primitives.add(new Cesium.PointPrimitiveCollection());
-    globo.viewer.dataSources.add(this.fonte);
+    this.lista = [];
     globo.camera.moveEnd.addEventListener(() => this.atualizar());
   }
 
   definir(ligado) { this.ligado = ligado; this._chave = null; this.atualizar(); }
 
+  /** Só guarda os segmentos da área vista (para o clique); o desenho é feito nos blocos do mapa (mapavetorial.js). */
   async atualizar() {
     const vez = ++this._vez;
     const c = this.globo.camera.positionCartographic;
-    if (!this.ligado || c.height > ALTURA_MAX) { this.fonte.entities.removeAll(); this.pontas.removeAll(); this._chave = null; this.globo.redesenhar(); return; }
+    if (!this.ligado || c.height > ALTURA_MAX) { this.lista = []; this._chave = null; return; }
     const lon = Cesium.Math.toDegrees(c.longitude), lat = Cesium.Math.toDegrees(c.latitude);
     const chave = `${Math.round(lon / (RAIO / 2))}:${Math.round(lat / (RAIO / 2))}`;
     if (chave === this._chave) return;
@@ -44,28 +43,24 @@ export class Segmentos {
       geometry: [lon - RAIO, lat - RAIO, lon + RAIO, lat + RAIO].join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326',
       spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true' }).catch(() => ({ features: [] }));
     if (vez !== this._vez) return;
-    this.fonte.entities.suspendEvents();
-    this.fonte.entities.removeAll(); this.pontas.removeAll();
-    // cor alternada entre segmentos vizinhos do mesmo logradouro (pela ordem do cadastro) para não se confundirem
-    const contagem = new Map();
-    for (const f of r.features || []) {
-      const a = f.attributes, paths = f.geometry?.paths || [];
-      const k = a.id_log ?? a.nm_log;
-      const n = (contagem.get(k) || 0); contagem.set(k, n + 1);
-      const cor = Cesium.Color.fromCssColorString(CORES[n % 2]);
-      for (const p of paths) {
-        if (p.length < 2) continue;
-        const ent = this.fonte.entities.add({ polyline: { positions: Cesium.Cartesian3.fromDegreesArray(p.flat()), width: 5, clampToGround: true, material: cor } });
-        ent.segmento = { a, paths };
-        for (const q of [p[0], p[p.length - 1]]) {
-          this.pontas.add({ position: Cesium.Cartesian3.fromDegrees(q[0], q[1], 780), pixelSize: 7, color: Cesium.Color.WHITE,
-            outlineColor: Cesium.Color.BLACK, outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY });
-        }
-      }
-    }
-    this.fonte.entities.resumeEvents();
+    this.lista = (r.features || []).map((f) => ({ a: f.attributes, paths: f.geometry?.paths || [] }));
     this._chave = chave;
-    this.globo.redesenhar();
+  }
+
+  /** Clique no mapa: o segmento mais perto (até ~8 m) abre a ficha. */
+  aoClicarPonto(ponto) {
+    if (!this.ligado || !ponto || !this.lista?.length) return false;
+    const kx = Math.cos((ponto.lat * Math.PI) / 180);
+    let melhor = null, dm = (0.00008) ** 2;
+    for (const s of this.lista) for (const p of s.paths) for (let i = 1; i < p.length; i++) {
+      const ax = (p[i - 1][0] - ponto.lon) * kx, ay = p[i - 1][1] - ponto.lat, bx = (p[i][0] - ponto.lon) * kx, by = p[i][1] - ponto.lat;
+      const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1e-18, t = Math.max(0, Math.min(1, -(ax * vx + ay * vy) / l2));
+      const d = (ax + t * vx) ** 2 + (ay + t * vy) ** 2;
+      if (d < dm) { dm = d; melhor = s; }
+    }
+    if (!melhor) return false;
+    this.abrir(melhor);
+    return true;
   }
 
   aoClicar(pego) {

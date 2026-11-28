@@ -6,6 +6,33 @@
 // As linhas da cidade são montadas para a área vista (até ~9 km de altura); as vias propostas, de uma vez.
 import { consultarOuServidor } from './banco.js';
 import { noChao } from './globo.js';
+import { ProvedorCanvas, Quadro } from './mapavetorial.js';
+
+/**
+ * 1.51: as linhas (rotas de ônibus, vias sem asfalto e vias propostas) são desenhadas nos blocos do mapa, como as ruas —
+ * linhas coladas ao relevo uma a uma travavam o navegador por vários segundos.
+ */
+class ProvedorVias extends ProvedorCanvas {
+  constructor(tipo, retangulo) { super({ retangulo, nivelMinimo: 11 }); this.tipo = tipo; }
+  async requestImage(x, y, nivel) {
+    const ret = this._grade.tileXYToNativeRectangle(x, y, nivel);
+    const T = this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
+    const env = [ret.west, ret.south, ret.east, ret.north].join(',');
+    const consulta = (S, id, onde) => consultarOuServidor(S, id, { f: 'json', where: onde, outFields: 'OBJECTID', geometry: env, geometryType: 'esriGeometryEnvelope',
+      inSR: '102100', outSR: '102100', spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true' }).then((r) => r.features || []).catch(() => []);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const tracar = (lista, cor, w, tracejado) => {
+      if (!lista.length) return;
+      g.beginPath(); for (const f of lista) if (f.geometry?.paths) q.caminho(g, f.geometry.paths);
+      g.setLineDash(tracejado ? [10, 7] : []); g.strokeStyle = cor; g.lineWidth = w; g.stroke(); g.setLineDash([]);
+    };
+    const w = nivel >= 17 ? 5 : nivel >= 15 ? 3.5 : 2.5;
+    if (this.tipo === 'rotas') tracar(await consulta('Mapa_RedeViaria', 8, 'in_onibus = 1'), '#7c4dff', w);
+    else if (this.tipo === 'terra') tracar(await consulta('Mapa_RedeViaria', 8, "in_pavim = 'TER'"), '#ff1744', w + 1);
+    else if (this.tipo === 'propostas') tracar(await consulta('Mapa_RedeViaria', 16, '1=1'), '#ff9800', w, true);
+    return tela;
+  }
+}
 
 const Cesium = window.Cesium;
 const ALTURA_MAX = 9000;
@@ -29,6 +56,8 @@ export class Vias {
     this.globo = globo;
     this.fonte = new Cesium.CustomDataSource('vias-mobilidade');
     globo.viewer.dataSources.add(this.fonte);
+    this.fontePisca = new Cesium.CustomDataSource('vias-sem-asfalto');
+    globo.viewer.dataSources.add(this.fontePisca);
     this.op = { rotas: false, paradas: false, semAsfalto: false, propostas: false };
     this._vez = 0;
     globo.camera.moveEnd.addEventListener(() => this.atualizar());
@@ -36,17 +65,30 @@ export class Vias {
     this._pisca = new Cesium.CallbackProperty(() => Cesium.Color.fromCssColorString('#ff1744').withAlpha(0.35 + 0.65 * Math.abs(Math.sin(Date.now() / 450))), false);
   }
 
+  _camada(tipo, ligar) {
+    this._camadas ||= {};
+    const atual = this._camadas[tipo];
+    if (ligar && !atual) {
+      this._camadas[tipo] = this.globo.viewer.imageryLayers.addImageryProvider(new ProvedorVias(tipo, this.globo.ret));
+      this.globo.organizarPilha?.();
+    } else if (!ligar && atual) { this.globo.viewer.imageryLayers.remove(atual, true); this._camadas[tipo] = null; }
+  }
+
   definir(op) {
     Object.assign(this.op, op);
+    this._camada('rotas', !!this.op.rotas); this._camada('terra', !!this.op.semAsfalto); this._camada('propostas', !!this.op.propostas);
+    clearInterval(this._animando); this._animando = null;
+    if (this.op.semAsfalto) this._animando = setInterval(() => { const c = this._camadas?.terra; if (c) { c.show = !c.show; this.globo.cena.requestRender(); } }, 700);
+    this.globo.redesenhar();
     this._chave = null;
     this.atualizar();
   }
 
   async atualizar() {
     const vez = ++this._vez, op = this.op;
-    const algum = op.rotas || op.paradas || op.semAsfalto || op.propostas;
+    const algum = op.paradas;
     const h = this.globo.camera.positionCartographic.height;
-    if (!algum) { this.fonte.entities.removeAll(); this._chave = null; this.globo.redesenhar(); return; }
+    if (!algum) { this.fonte.entities.removeAll(); this.fontePisca.entities.removeAll(); this._chave = null; this.globo.redesenhar(); return; }
     const c = this.globo.camera.positionCartographic;
     const lon = Cesium.Math.toDegrees(c.longitude), lat = Cesium.Math.toDegrees(c.latitude);
     const perto = h <= ALTURA_MAX;
@@ -57,17 +99,21 @@ export class Vias {
       ...(comArea ? { geometry: env, geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects' } : {}) })
       .then((r) => r.features || []).catch(() => []);
     const [vias, paradas, propostas] = await Promise.all([
-      perto && (op.rotas || op.semAsfalto) ? q('Mapa_RedeViaria', 8, '1=1', 'in_onibus,in_pavim,nm') : [],
+      [], // linhas: nos blocos do mapa (ProvedorVias)
       perto && op.paradas ? q('Mapa_Acessibilidade', 41, '1=1', 'Name') : [],
-      op.propostas ? (this._propostas ||= q('Mapa_RedeViaria', 16, '1=1', 'id,nm_log', false)) : [],
+      [],
     ]);
     if (vez !== this._vez) return;
     this.fonte.entities.suspendEvents();
     this.fonte.entities.removeAll();
+    // vias sem asfalto numa fonte à parte, com cor fixa: o piscar só mostra e esconde a fonte (1.51: sem redesenhar a
+    // cada quadro, que travava o mapa)
+    this.fontePisca.entities.suspendEvents(); this.fontePisca.entities.removeAll();
+    const linhaPisca = (paths) => { for (const p of paths || []) if (p.length > 1) this.fontePisca.entities.add({ polyline: { positions: Cesium.Cartesian3.fromDegreesArray(p.flat()), clampToGround: true, width: 5, material: Cesium.Color.fromCssColorString('#ff1744'), zIndex: 3 } }); };
     const linha = (paths, props) => { for (const p of paths || []) if (p.length > 1) this.fonte.entities.add({ polyline: { positions: Cesium.Cartesian3.fromDegreesArray(p.flat()), clampToGround: true, ...props } }); };
     for (const f of vias) {
       const a = f.attributes;
-      if (op.semAsfalto && a.in_pavim === 'TER') linha(f.geometry?.paths, { width: 5, material: new Cesium.ColorMaterialProperty(this._pisca), zIndex: 3 });
+      if (op.semAsfalto && a.in_pavim === 'TER') linhaPisca(f.geometry?.paths);
       else if (op.rotas && Number(a.in_onibus) === 1) linha(f.geometry?.paths, { width: 3.5, material: Cesium.Color.fromCssColorString('#7c4dff'), zIndex: 2 });
     }
     for (const f of propostas) linha(f.geometry?.paths, { width: 3, zIndex: 1,
@@ -79,11 +125,8 @@ export class Vias {
           distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, ALTURA_MAX) } });
       ent.parada = { nome: f.attributes.Name };
     }
-    this.fonte.entities.resumeEvents();
+    this.fonte.entities.resumeEvents(); this.fontePisca.entities.resumeEvents();
     this._chave = chave;
     this.globo.redesenhar();
-    if (op.semAsfalto && !this._animando) { // mantém a tela redesenhando para o piscar
-      this._animando = setInterval(() => { if (this.op.semAsfalto) this.globo.redesenhar(); else { clearInterval(this._animando); this._animando = null; } }, 120);
-    }
   }
 }
