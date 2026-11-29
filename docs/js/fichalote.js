@@ -55,6 +55,41 @@ function dentro(aneis, x, y) {
  * quadra: atributos da quadra (nm_qdr) ou null; bairro: nome; ponto: { lon, lat, alt };
  * extra: dados da Associação para este lote { colunas, valores, empresas: [{...}] } (só nos bairros com levantamento).
  */
+/**
+ * Números prediais do lote, do menor ao maior, marcando os que fogem da sequência da rua: para cada logradouro, os
+ * números do mesmo lado (mesma paridade) num raio de ~120 m são postos em ordem pela posição ao longo da rua; o número
+ * cuja diferença para a reta ajustada passa de 3× o desvio típico (e de 20) fica marcado.
+ */
+async function numeracaoPredial(cons, lote, ext) {
+  const m = 120, env = [ext[0] - m, ext[1] - m, ext[2] + m, ext[3] + m].join(',');
+  const r = await consultarOuServidor('Feature_Base', 5, { f: 'json', where: '1=1', outFields: 'nm_npo,cd_log', geometry: env, geometryType: 'esriGeometryEnvelope',
+    inSR: '3857', outSR: '3857', spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true' }).then((x) => x.features || []).catch(() => []);
+  const pts = r.map((f) => {
+    const a = f.geometry?.rings?.[0]; if (!a) return null;
+    const cx = a.reduce((s, p) => s + p[0], 0) / a.length, cy = a.reduce((s, p) => s + p[1], 0) / a.length;
+    return { n: String(f.attributes.nm_npo ?? '').trim(), v: parseInt(f.attributes.nm_npo, 10), log: f.attributes.cd_log, x: cx, y: cy, doLote: dentro(lote.geometry.rings, cx, cy) };
+  }).filter((p) => p && p.n);
+  const doLote = pts.filter((p) => p.doLote);
+  for (const p of doLote) {
+    const lado = pts.filter((q) => q.log === p.log && Number.isFinite(q.v) && Number.isFinite(p.v) && q.v % 2 === p.v % 2);
+    if (lado.length < 4 || !Number.isFinite(p.v)) continue;
+    // direção da rua pelos próprios pontos (componente principal) e posição de cada um ao longo dela
+    const mx = lado.reduce((s, q) => s + q.x, 0) / lado.length, my = lado.reduce((s, q) => s + q.y, 0) / lado.length;
+    let sxx = 0, syy = 0, sxy = 0; for (const q of lado) { const dx = q.x - mx, dy = q.y - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+    const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(ang), uy = Math.sin(ang);
+    const t = (q) => (q.x - mx) * ux + (q.y - my) * uy;
+    const xs = lado.map(t), ys = lado.map((q) => q.v), mt = xs.reduce((s, x) => s + x, 0) / xs.length, mv = ys.reduce((s, y) => s + y, 0) / ys.length;
+    let num = 0, den = 0; xs.forEach((x, i) => { num += (x - mt) * (ys[i] - mv); den += (x - mt) ** 2; });
+    const b = den ? num / den : 0, a0 = mv - b * mt;
+    const res = ys.map((y, i) => Math.abs(y - (a0 + b * xs[i]))).sort((x, y) => x - y);
+    const tipico = res[Math.floor(res.length / 2)] || 1;
+    p.fora = Math.abs(p.v - (a0 + b * t(p))) > Math.max(20, 3 * tipico);
+  }
+  const vistos = new Set();
+  return doLote.filter((p) => !vistos.has(p.n) && vistos.add(p.n))
+    .sort((x, y) => (x.v || 0) - (y.v || 0) || x.n.localeCompare(y.n)).map((p) => ({ n: p.n, fora: !!p.fora }));
+}
+
 export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = null, aoEditarPoligono = null }) {
   const n = ++ident.pedido;
   const a = lote?.attributes || {};
@@ -226,6 +261,13 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
       el('dt', {}, 'Valor venal'), el('dd', {}, u.vlvenal ? `R$ ${fmtNum(u.vlvenal, 2)}` : '—'))));
   }
   if (a.id) ident._anexos(t(a.id), s6);
+  // Numeração Predial Oficial do lote (1.55): todos os números, do mais baixo ao mais alto; em vermelho os que fogem
+  // da sequência da rua (comparados com os lotes vizinhos do mesmo logradouro e do mesmo lado).
+  if (ext) numeracaoPredial(cons, lote, ext).then((lista) => {
+    if (!lista.length || n !== ident.pedido) return;
+    s6.append(el('h4', { class: 'subtitulo' }, `Numeração Predial Oficial (${lista.length})`),
+      el('p', { class: 'numeros-prediais' }, ...lista.flatMap((x, i) => [i ? ', ' : '', el('span', { class: x.fora ? 'fora-sequencia' : '', title: x.fora ? 'Fora da sequência dos lotes vizinhos' : '' }, x.n)])));
+  }).catch(() => {});
 
   // 6b. Levantamento da Associação (Earth): todas as descrições do lote, as unidades, empresas, Google e condomínio
   if (extra?.colunas) {

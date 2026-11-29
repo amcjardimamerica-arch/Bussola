@@ -561,6 +561,11 @@ export class ProvedorVetorial extends ProvedorCanvas {
         if (!predialDoLote.get(k).includes(t)) predialDoLote.get(k).push(t);
       }
     }
+    // 1.55: no mapa, só dois números — o mais baixo e o mais alto do lote; a lista completa fica na ficha do lote
+    const doisNumeros = (ts) => {
+      const ord = [...ts].sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) || String(a).localeCompare(String(b)));
+      return ord.length <= 1 ? (ord[0] || '') : `${ord[0]} / ${ord[ord.length - 1]}`;
+    };
     const etiquetaPredial = (t, x, y) => {
       const tam = nivel >= 19 ? 11 : 9;
       g.save(); g.font = `700 ${tam}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -575,7 +580,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       for (const [k, ts] of predialDoLote) {
         const anel = k._solto ? null : k.geometry.rings[0];
         const [cx, cy] = k._solto || centroDoAnel(anel);
-        etiquetaPredial(ts.join(' / '), q.x(cx), q.y(cy));
+        etiquetaPredial(doisNumeros(ts), q.x(cx), q.y(cy));
       }
     }
     if (comNumeroLote) {
@@ -598,13 +603,13 @@ export class ProvedorVetorial extends ProvedorCanvas {
         if (predial) {
           // lote em cima, número predial embaixo
           numeroNoLote(g, nm, px, py - max * 0.6, q.x(l) - q.x(o), q.y(s0) - q.y(n0), { cor: e.loteTexto, halo: e.halo, max });
-          etiquetaPredial(predial.join(' / '), px, py + max * 0.75);
+          etiquetaPredial(doisNumeros(predial), px, py + max * 0.75);
           predialDoLote.delete(f);
         } else numeroNoLote(g, nm, px, py, q.x(l) - q.x(o), q.y(s0) - q.y(n0), { cor: e.loteTexto, halo: e.halo, max });
       }
       for (const [k, ts] of predialDoLote) {
         const [cx, cy] = k._solto || centroDoAnel(k.geometry.rings[0]);
-        etiquetaPredial(ts.join(' / '), q.x(cx), q.y(cy));
+        etiquetaPredial(doisNumeros(ts), q.x(cx), q.y(cy));
       }
     }
     return tela;
