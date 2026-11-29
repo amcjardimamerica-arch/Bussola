@@ -697,7 +697,7 @@ def test_alturas_de_quadras_e_lotes_e_condominio_horizontal(mapa):
         faixas: [m.faixaAltura(6000), m.faixaAltura(4500), m.faixaAltura(3500), m.faixaAltura(2000)],
         quadras: [ver(5500, 'quadras', 16), ver(5000, 'quadras', 16)],
         numQuadra: [ver(4500, 'numeroQuadra', 16), ver(4000, 'numeroQuadra', 16)],
-        numLote: [ver(3000, 'numeroLote', 17), ver(2000, 'numeroLote', 17)]  // 1.53: números dos lotes até 2 km,
+        numLote: [ver(3000, 'numeroLote', 17), ver(2000, 'numeroLote', 17)],
         horizontais: horiz.length, umPavimento: horiz.every((e) => e.p === 1 && (!e.fx || !e.fx.length) && e.f === e.lote),
       };
     }""")
