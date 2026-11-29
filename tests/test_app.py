@@ -694,14 +694,14 @@ def test_alturas_de_quadras_e_lotes_e_condominio_horizontal(mapa):
       const ed = bussola.edificios; await ed.carregar();
       const horiz = ed.lista.filter((e) => e.uso === 'horizontal');
       return {
-        faixas: [m.faixaAltura(6000), m.faixaAltura(4500), m.faixaAltura(3500), m.faixaAltura(2000)],
+        faixas: [m.faixaAltura(6000), m.faixaAltura(4500), m.faixaAltura(3500), m.faixaAltura(2300), m.faixaAltura(1500)],
         quadras: [ver(5500, 'quadras', 16), ver(5000, 'quadras', 16)],
         numQuadra: [ver(4500, 'numeroQuadra', 16), ver(4000, 'numeroQuadra', 16)],
         numLote: [ver(3000, 'numeroLote', 17), ver(2000, 'numeroLote', 17)],
         horizontais: horiz.length, umPavimento: horiz.every((e) => e.p === 1 && (!e.fx || !e.fx.length) && e.f === e.lote),
       };
     }""")
-    assert r["faixas"] == [0, 1, 2, 3]
+    assert r["faixas"] == [0, 1, 2, 3, 4]  # 1.55.1: nova faixa em 2 km
     assert r["quadras"] == [False, True] and r["numQuadra"] == [False, True] and r["numLote"] == [False, True], r
     assert r["horizontais"] > 100 and r["umPavimento"], r
 

@@ -102,7 +102,8 @@ export function blocoNoFiltro(ret) {
   return !e || (ret.west < e[2] && ret.east > e[0] && ret.south < e[3] && ret.north > e[1]);
 }
 
-export const faixaAltura = (h) => (h > 5000 ? 0 : h > 4000 ? 1 : h > 2500 ? 2 : 3);
+// faixas onde o desenho muda (refaz os blocos ao cruzar): 5 km, 4 km, 2,5 km e 2 km (números dos lotes e predial, 1.55.1)
+export const faixaAltura = (h) => (h > 5000 ? 0 : h > 4000 ? 1 : h > 2500 ? 2 : h > 2000 ? 3 : 4);
 
 // ---------------------------------------------------------------- fila de pedidos
 /** Limita as consultas simultâneas ao servidor municipal (não o sobrecarrega). */
