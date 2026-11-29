@@ -1,10 +1,12 @@
 // Vias e Mobilidade (1.37): desenho próprio, sem as escalas nem os rótulos do Mapa Fácil.
 //  - Rotas de ônibus: vias com in_onibus = 1 (Mapa_RedeViaria/8).
-//  - Pontos e paradas de ônibus: Mapa_Acessibilidade/41.
+//  - Pontos e paradas de ônibus: pontos oficiais da RMTC (número, endereço e linhas), só os de Goiânia.
 //  - Vias sem asfalto: in_pavim = 'TER' (terra), em vermelho piscando.
 //  - Vias propostas: Mapa_RedeViaria/16 — ruas ainda não abertas (sem sequer rua de terra), tracejadas.
 // As linhas da cidade são montadas para a área vista (até ~9 km de altura); as vias propostas, de uma vez.
 import { consultarOuServidor } from './banco.js';
+import { CFG } from './config.js';
+import { el } from './util.js';
 import { noChao } from './globo.js';
 import { ProvedorCanvas, Quadro } from './mapavetorial.js';
 
@@ -51,8 +53,36 @@ function paradaIcone() {
   return c;
 }
 
+const URL_RMTC = 'https://www.rmtcgoiania.com.br';
+
 export class Vias {
-  constructor({ globo }) {
+  /** Pontos de ônibus oficiais da RMTC (número, endereço e linhas), só os de Goiânia (dados/transporte/pontos_onibus.json). */
+  async _paradasRmtc(o, s, l, n) {
+    if (!this._rmtc) {
+      this._rmtc = fetch(`${CFG.dados}transporte/pontos_onibus.json`).then((r) => r.json()).then((d) => {
+        const C = Object.fromEntries(d.colunas.map((c, i) => [c, i]));
+        return d.pontos.map((x) => ({ n: x[C.numero], lon: x[C.lon], lat: x[C.lat], endereco: x[C.endereco], linhas: x[C.linhas] }));
+      }).catch(() => []);
+    }
+    return (await this._rmtc).filter((p) => p.lon >= o && p.lon <= l && p.lat >= s && p.lat <= n);
+  }
+
+  /** Clique no ponto de ônibus: número, endereço e linhas que passam, com o link dos horários na RMTC. */
+  aoClicar(pego) {
+    const p = pego?.id?.parada;
+    if (!p || !this.identificar) return false;
+    const id = this.identificar;
+    id.abrir({ titulo: `Ponto ${p.n}`, subtitulo: `Ponto de ônibus · ${p.endereco || 'Goiânia'}`, ponto: { lon: p.lon, lat: p.lat, alt: NaN } });
+    id.corpo.textContent = '';
+    id.corpo.append(id.tabela([['Número do ponto (RMTC)', String(p.n)], ['Endereço', p.endereco || '—'],
+      ['Linhas que passam', p.linhas?.length ? p.linhas.join(', ') : '—'], ['Quantidade de linhas', String(p.linhas?.length || 0)]]));
+    const horarios = `${URL_RMTC}/index.php?option=com_rmtclinhas&view=pedhorarios&format=raw&ponto=${p.n}`;
+    id.corpo.append(el('div', { class: 'linha-botoes centro' }, el('a', { class: 'botao-texto', href: horarios, target: '_blank', rel: 'noopener' }, 'Próximos horários (RMTC)')));
+    return true;
+  }
+
+  constructor({ globo, identificar }) {
+    this.identificar = identificar;
     this.globo = globo;
     this.fonte = new Cesium.CustomDataSource('vias-mobilidade');
     globo.viewer.dataSources.add(this.fonte);
@@ -100,7 +130,7 @@ export class Vias {
       .then((r) => r.features || []).catch(() => []);
     const [vias, paradas, propostas] = await Promise.all([
       [], // linhas: nos blocos do mapa (ProvedorVias)
-      perto && op.paradas ? q('Mapa_Acessibilidade', 41, '1=1', 'Name') : [],
+      perto && op.paradas ? this._paradasRmtc(lon - RAIO, lat - RAIO, lon + RAIO, lat + RAIO) : [],
       [],
     ]);
     if (vez !== this._vez) return;
@@ -118,12 +148,11 @@ export class Vias {
     }
     for (const f of propostas) linha(f.geometry?.paths, { width: 3, zIndex: 1,
       material: new Cesium.PolylineDashMaterialProperty({ color: Cesium.Color.fromCssColorString('#ff9800'), dashLength: 14 }) });
-    for (const f of paradas) {
-      if (f.geometry?.x == null) continue;
-      const ent = this.fonte.entities.add({ position: noChao(f.geometry.x, f.geometry.y),
+    for (const p of paradas) {
+      const ent = this.fonte.entities.add({ position: noChao(p.lon, p.lat),
         billboard: { image: paradaIcone(), width: 20, height: 20, disableDepthTestDistance: Number.POSITIVE_INFINITY,
           distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, ALTURA_MAX) } });
-      ent.parada = { nome: f.attributes.Name };
+      ent.parada = p;
     }
     this.fonte.entities.resumeEvents(); this.fontePisca.entities.resumeEvents();
     this._chave = chave;
