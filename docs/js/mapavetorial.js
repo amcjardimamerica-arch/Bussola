@@ -382,7 +382,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       ver.quadras ? consultar(1, { ...comum, outFields: ver.numeroQuadra ? 'nm_qdr' : 'OBJECTID', where: '1=1' }, cancelada).catch(() => []) : [],
       consultar(7, { ...comum, outFields: 'nm,in_hie', where: filtroVias }, cancelada).catch(() => []),
       // Divisas dos lotes dentro das quadras, carregadas por bloco do mapa conforme a aproximação.
-      ver.lotes ? consultar(0, { ...comum, outFields: ver.numeroLote ? 'nm_lot' : 'OBJECTID', where: '1=1',
+      (ver.lotes || ver.npo) ? consultar(0, { ...comum, outFields: (ver.numeroLote || ver.npo) ? 'nm_lot' : 'OBJECTID', where: '1=1',
         maxAllowableOffset: String(Math.max(0.15, q.mpp * 0.5)) }, cancelada).catch(() => []) : [],
       ver.areas ? consultar(4, { ...comum, outFields: 'nm_destin,nm_grupo_d', where: '1=1' }, cancelada).catch(() => []) : [],
       ver.atividades ? consultar(9, { ...comum, outFields: 'OBJECTID', where: '1=1' }, cancelada).catch(() => []) : [],
@@ -412,7 +412,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       g.strokeStyle = e.quadraBorda; g.lineWidth = nivel >= 17 ? 1.2 : 0.8; g.stroke();
     }
     // Lotes: divisas finas dentro das quadras.
-    if (lotes.length) {
+    if (ver.lotes && lotes.length) { // lotes carregados só como âncora do número predial não são desenhados
       g.save();
       g.beginPath();
       for (const f of lotes) if (f.geometry?.rings) q.caminho(g, f.geometry.rings);
@@ -512,17 +512,6 @@ export class ProvedorVetorial extends ProvedorCanvas {
       g.save(); g.beginPath();
       for (const f of npo) if (f.geometry?.rings) q.caminho(g, f.geometry.rings);
       g.lineWidth = 1; g.strokeStyle = '#3949ab'; g.stroke();
-      g.font = `700 ${nivel >= 19 ? 11 : 9}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-      for (const f of npo) {
-        const a = f.geometry?.rings?.[0], t = String(f.attributes?.nm_npo ?? '').trim();
-        if (!a || !t) continue;
-        const [cx, cy] = centroDoAnel(a);
-        // Etiqueta do número oficial: fundo preto e número branco.
-        const x = q.x(cx), y = q.y(cy), tam = nivel >= 19 ? 11 : 9, w = g.measureText(t).width + 8, h = tam + 6;
-        g.fillStyle = '#000000';
-        g.beginPath(); g.roundRect ? g.roundRect(x - w / 2, y - h / 2, w, h, 3) : g.rect(x - w / 2, y - h / 2, w, h); g.fill();
-        g.fillStyle = '#ffffff'; g.fillText(t, x, y + 0.5);
-      }
       g.restore();
     }
     // Atividades econômicas (Base Cadastral): ponto por estabelecimento.
@@ -559,7 +548,37 @@ export class ProvedorVetorial extends ProvedorCanvas {
     // Número da quadra: camada própria por cima de tudo (ProvedorQuadras), com marcador preto e número amarelo.
     // Número de todos os lotes, por cima da quadra: nenhum é escondido; a fonte se ajusta ao lote.
     // Dentro dos bairros da Associação (painel aberto com "Lotes por finalidade"), o número do lote sai só do levantamento.
-    if (ver.numeroLote && lotes.length && !FILTRO_BAIRROS.semNumeroDeLote) {
+    // Número predial de cada lote (o lote que contém o número oficial): fica logo abaixo do número do lote (1.54).
+    const predialDoLote = new Map();
+    if (npo.length && lotes.length) {
+      for (const f of npo) {
+        const a = f.geometry?.rings?.[0], t = String(f.attributes?.nm_npo ?? '').trim();
+        if (!a || !t) continue;
+        const [cx, cy] = centroDoAnel(a);
+        const lote = lotes.find((l) => l.geometry?.rings && dentroAneis(l.geometry.rings, cx, cy));
+        const k = lote || { _solto: [cx, cy] };
+        if (!predialDoLote.has(k)) predialDoLote.set(k, []);
+        if (!predialDoLote.get(k).includes(t)) predialDoLote.get(k).push(t);
+      }
+    }
+    const etiquetaPredial = (t, x, y) => {
+      const tam = nivel >= 19 ? 11 : 9;
+      g.save(); g.font = `700 ${tam}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const w = g.measureText(t).width + 8, h = tam + 6;
+      g.fillStyle = '#000000'; g.beginPath(); g.roundRect ? g.roundRect(x - w / 2, y - h / 2, w, h, 3) : g.rect(x - w / 2, y - h / 2, w, h); g.fill();
+      g.fillStyle = '#ffffff'; g.fillText(t, x, y + 0.5); g.restore();
+      return h;
+    };
+    const comNumeroLote = ver.numeroLote && lotes.length && !FILTRO_BAIRROS.semNumeroDeLote;
+    if (!comNumeroLote && predialDoLote.size) {
+      // sem os números dos lotes: o número predial fica no centro do lote
+      for (const [k, ts] of predialDoLote) {
+        const anel = k._solto ? null : k.geometry.rings[0];
+        const [cx, cy] = k._solto || centroDoAnel(anel);
+        etiquetaPredial(ts.join(' / '), q.x(cx), q.y(cy));
+      }
+    }
+    if (comNumeroLote) {
       const max = nivel >= 20 ? 14 : nivel >= 19 ? 12.5 : nivel >= 18 ? 11 : 9.5;
       // Caixas dos marcadores de quadra (no centro exato de cada quadra): o número de lote que cair embaixo
       // de um marcador é deslocado um pouco para o lado, para os dois ficarem legíveis.
@@ -575,7 +594,17 @@ export class ProvedorVetorial extends ProvedorCanvas {
         const meia = (nm.length * max * 0.3) + 2, alt = max * 0.6;
         const m = marcas.find((c) => Math.abs(px - c.x) < c.w + meia && Math.abs(py - c.y) < c.h + alt);
         if (m) px = px <= m.x ? m.x - m.w - meia - 1 : m.x + m.w + meia + 1;
-        numeroNoLote(g, nm, px, py, q.x(l) - q.x(o), q.y(s0) - q.y(n0), { cor: e.loteTexto, halo: e.halo, max });
+        const predial = predialDoLote.get(f);
+        if (predial) {
+          // lote em cima, número predial embaixo
+          numeroNoLote(g, nm, px, py - max * 0.6, q.x(l) - q.x(o), q.y(s0) - q.y(n0), { cor: e.loteTexto, halo: e.halo, max });
+          etiquetaPredial(predial.join(' / '), px, py + max * 0.75);
+          predialDoLote.delete(f);
+        } else numeroNoLote(g, nm, px, py, q.x(l) - q.x(o), q.y(s0) - q.y(n0), { cor: e.loteTexto, halo: e.halo, max });
+      }
+      for (const [k, ts] of predialDoLote) {
+        const [cx, cy] = k._solto || centroDoAnel(k.geometry.rings[0]);
+        etiquetaPredial(ts.join(' / '), q.x(cx), q.y(cy));
       }
     }
     return tela;
