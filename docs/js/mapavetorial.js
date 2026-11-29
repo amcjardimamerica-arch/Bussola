@@ -19,7 +19,8 @@ export const NIVEIS = { bairros: 11, quadras: 15, numeroQuadra: 16, lotes: 17, n
 // número da quadra a partir de 4 km e número do lote a partir de 2,5 km (com 3 km não cabiam todos). O nível mínimo do bloco evita pedir a
 // cidade inteira de uma vez quando a câmera está inclinada.
 export const ALTURA = { camera: Infinity };
-export const LIMITE_ALTURA = { quadras: 5000, lotes: 5000, numeroQuadra: 4000, numeroLote: 2500 };
+// 1.53: quadras e linhas dos lotes até 5 km; números dos lotes até 2 km
+export const LIMITE_ALTURA = { quadras: 5000, lotes: 5000, numeroQuadra: 4000, numeroLote: 2000 };
 const NIVEL_MINIMO_DE = { quadras: 13, lotes: 14, numeroQuadra: 14, numeroLote: 15 };
 export const mostraNaAltura = (item, nivel) => ALTURA.camera <= LIMITE_ALTURA[item] && nivel >= NIVEL_MINIMO_DE[item];
 /** Faixa de altura: muda quando a câmera cruza 5, 4 ou 3 km (então os mapas desenhados são refeitos). */
@@ -370,10 +371,11 @@ export class ProvedorVetorial extends ProvedorCanvas {
     const ver = { quadras: baseVe('quadras') && noFiltro && mostraNaAltura('quadras', nivel), lotes: baseVe('lotes') && noFiltro && mostraNaAltura('lotes', nivel),
       numeroQuadra: mostraNaAltura('numeroQuadra', nivel), numeroLote: baseVe('lotes') && mostraNaAltura('numeroLote', nivel),
       // áreas verdes e imóveis públicos: projeto Cadastro Imobiliário (1.41), independente da Base Cadastral
-      ruas: !BASE.ligado || BASE.ruas, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.imoveisPublicos) && nivel >= 12,
+      // nomes das ruas da Base Cadastral até 5 km de altura (1.53)
+      ruas: BASE.ligado ? BASE.ruas && ALTURA.camera <= 5000 : true, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.imoveisPublicos) && nivel >= 12,
       // Cadastro de Atividade Econômica: a partir de 5 km de altura (como quadras e lotes).
       atividades: baseVe('atividades') && ALTURA.camera <= 5000 && nivel >= 13,
-      npo: baseVe('npo') && nivel >= 17 };
+      npo: baseVe('npo') && ALTURA.camera <= 2000 && nivel >= 16 }; // Numeração Predial Oficial até 2 km (1.53)
     const filtroVias = nivel >= (sobre ? 15 : 14) ? '1=1' : nivel >= 12 ? 'in_hie >= 21' : 'in_hie >= 40';
     const [limites, quadras, vias, lotes, areas, atividades, npo] = await Promise.all([
       baseVe('divisas') && nivel >= NIVEIS.bairros ? consultar(2, { ...comum, outFields: 'OBJECTID', where: '1=1', maxAllowableOffset: String(Math.max(1, q.mpp)) }, cancelada).catch(() => []) : [],
@@ -457,11 +459,19 @@ export class ProvedorVetorial extends ProvedorCanvas {
     // Segmentos de Logradouro (Base Cadastral, 1.51): desenhados aqui, nos blocos do mapa (leve), com cor alternada entre
     // trechos vizinhos e um ponto em cada ponta. O clique abre a ficha (segmentos.js).
     if (BASE.ligado && BASE.segmentos && nivel >= 15) {
-      const CS = ['#ffd600', '#ff6d00'], w = nivel >= 18 ? 4 : nivel >= 16 ? 3 : 2;
-      let n = 0;
+      // 1.53: cor pela direção do segmento, do começo ao fim — branco nos horizontais, preto nos verticais e cinza nos
+      // diagonais —, com um contorno fino para o branco aparecer também no fundo claro.
+      const w = nivel >= 18 ? 4 : nivel >= 16 ? 3 : 2;
+      const corDirecao = (paths) => {
+        const p = paths[0], a = p[0], z = paths[paths.length - 1][paths[paths.length - 1].length - 1];
+        let ang = Math.abs(Math.atan2(z[1] - a[1], z[0] - a[0]) * 180 / Math.PI); if (ang > 90) ang = 180 - ang;
+        return ang < 22.5 ? '#ffffff' : ang > 67.5 ? '#000000' : '#9e9e9e';
+      };
       for (const f of vias) {
-        if (!f.geometry?.paths) continue;
-        g.beginPath(); q.caminho(g, f.geometry.paths); g.strokeStyle = CS[n++ % 2]; g.lineWidth = w; g.stroke();
+        if (!f.geometry?.paths?.length) continue;
+        g.beginPath(); q.caminho(g, f.geometry.paths);
+        g.strokeStyle = 'rgba(60,60,60,.55)'; g.lineWidth = w + 1.6; g.stroke();
+        g.strokeStyle = corDirecao(f.geometry.paths); g.lineWidth = w; g.stroke();
       }
       if (nivel >= 16) {
         const r = nivel >= 18 ? 3.2 : 2.4;

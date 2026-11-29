@@ -567,3 +567,7 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
 .tema-corpo .linha-chave > span:first-child { display: flex; align-items: center; gap: 2px; }
 .tema-corpo .linha-chave > span:first-child > strong { display: inline; }
 .tema-corpo .compartimento > .sub-extra { padding-left: 14px; }
+/* 1.53: sem o filtro "Lotes por bairro, ruas e quadras" — campo de busca mais largo, com o fundo do mapa ao lado */
+#busca-opcoes-botao, #busca-opcoes { display: none !important; }
+#topo #caixa-busca { width: min(560px, calc(100vw - 2 * 230px - 150px)); }
+body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw - 220px - 432px - 24px - 150px)); }
