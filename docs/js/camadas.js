@@ -302,6 +302,7 @@ export class Camadas {
         const nome = ev.target.closest('.linha-chave > span:first-child');
         if (!nome || ev.target.closest('.interruptor')) return;
         const lab = nome.parentElement;
+        if (lab.classList.contains('dren-sub-linha') || lab.classList.contains('item-marcacao')) return; // item: o clique só marca (1.59)
         const comp = lab.classList.contains('titulo-sub') ? lab.parentElement : null;
         const li = lab.parentElement?.classList.contains('no-grupo') ? lab.parentElement : null;
         const irmaos = [];

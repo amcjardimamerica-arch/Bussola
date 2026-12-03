@@ -572,3 +572,7 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
 #topo #caixa-busca { width: min(560px, calc(100vw - 2 * 230px - 150px)); }
 body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw - 220px - 432px - 24px - 150px)); }
 .numeros-prediais { line-height: 1.6; } .numeros-prediais .fora-sequencia { color: #EE0000; font-weight: 700; }
+
+/* 1.59: a seta de abrir/fechar só nos títulos que têm itens (não nos próprios itens) */
+.tema-corpo .linha-chave.dren-sub-linha > span:first-child::before, .tema-corpo .item-marcacao > span:first-child::before { content: none !important; }
+.tema-corpo .linha-chave.dren-sub-linha > span:first-child { cursor: default; }

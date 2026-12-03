@@ -15,7 +15,7 @@ import { ProvedorCanvas, Quadro } from './mapavetorial.js';
  * linhas coladas ao relevo uma a uma travavam o navegador por vários segundos.
  */
 class ProvedorVias extends ProvedorCanvas {
-  constructor(tipo, retangulo) { super({ retangulo, nivelMinimo: 11 }); this.tipo = tipo; }
+  constructor(tipo, retangulo, vias) { super({ retangulo, nivelMinimo: tipo === 'eixos' ? 0 : 11 }); this.tipo = tipo; this.vias = vias; }
   async requestImage(x, y, nivel) {
     const ret = this._grade.tileXYToNativeRectangle(x, y, nivel);
     const T = this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
@@ -23,6 +23,15 @@ class ProvedorVias extends ProvedorCanvas {
     const consulta = (S, id, onde) => consultarOuServidor(S, id, { f: 'json', where: onde, outFields: 'OBJECTID', geometry: env, geometryType: 'esriGeometryEnvelope',
       inSR: '102100', outSR: '102100', spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true' }).then((r) => r.features || []).catch(() => []);
     g.lineCap = 'round'; g.lineJoin = 'round';
+    if (this.tipo === 'eixos') {
+      // Avenidas e Eixos Principais (1.59): faixa azul #0000FF em qualquer altura, a partir do arquivo de eixos
+      const lista = await this.vias.eixos();
+      const f = (ret.east - ret.west) * 0.03;
+      g.beginPath();
+      for (const e of lista) if (e.b[2] >= ret.west - f && e.b[0] <= ret.east + f && e.b[3] >= ret.south - f && e.b[1] <= ret.north + f) q.caminho(g, [e.m]);
+      g.strokeStyle = '#0000FF'; g.lineWidth = nivel >= 16 ? 6 : nivel >= 14 ? 4 : nivel >= 12 ? 3 : 2; g.stroke();
+      return tela;
+    }
     const tracar = (lista, cor, w, tracejado) => {
       if (!lista.length) return;
       g.beginPath(); for (const f of lista) if (f.geometry?.paths) q.caminho(g, f.geometry.paths);
@@ -55,7 +64,28 @@ function paradaIcone() {
 
 const URL_RMTC = 'https://www.rmtcgoiania.com.br';
 
+let iconeTerminal = null;
+function terminalIcone() {
+  if (iconeTerminal) return iconeTerminal;
+  const c = document.createElement('canvas'); c.width = c.height = 48;
+  const g = c.getContext('2d');
+  g.fillStyle = '#D50000'; g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.beginPath(); g.arc(24, 24, 20, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#ffffff'; g.font = '800 26px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('T', 24, 25);
+  iconeTerminal = c;
+  return c;
+}
+
 export class Vias {
+  /** Eixos principais (arteriais e expressas) em coordenadas do mapa, com a caixa de cada trecho. */
+  eixos() {
+    const R = 6378137, mx = (lon) => (lon * Math.PI / 180) * R, my = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R;
+    return (this._eixos ||= fetch(`${CFG.dados}transporte/eixos.json`).then((r) => r.json()).then((d) => d.eixos.map((e) => {
+      const m = e.p.map(([x, y]) => [mx(x), my(y)]);
+      const xs = m.map((v) => v[0]), ys = m.map((v) => v[1]);
+      return { m, b: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    })).catch(() => []));
+  }
+
   /** Pontos de ônibus oficiais da RMTC (número, endereço e linhas), só os de Goiânia (dados/transporte/pontos_onibus.json). */
   async _paradasRmtc(o, s, l, n) {
     if (!this._rmtc) {
@@ -69,6 +99,14 @@ export class Vias {
 
   /** Clique no ponto de ônibus: número, endereço e linhas que passam, com o link dos horários na RMTC. */
   aoClicar(pego) {
+    const t = pego?.id?.terminal;
+    if (t && this.identificar) {
+      const nome = t.a.Name || t.a.nome || t.a.NOME || t.a.nm || 'Terminal de ônibus';
+      this.identificar.abrir({ titulo: String(nome), subtitulo: 'Terminal de ônibus · Goiânia', ponto: { lon: t.lon, lat: t.lat, alt: NaN } });
+      this.identificar.corpo.textContent = '';
+      this.identificar.corpo.append(this.identificar.tabela(Object.entries(t.a).filter(([k, v]) => v != null && String(v).trim() !== '' && !/^(OBJECTID|FID|Shape)/i.test(k)).map(([k, v]) => [k, String(v)])));
+      return true;
+    }
     const p = pego?.id?.parada;
     if (!p || !this.identificar) return false;
     const id = this.identificar;
@@ -88,7 +126,7 @@ export class Vias {
     globo.viewer.dataSources.add(this.fonte);
     this.fontePisca = new Cesium.CustomDataSource('vias-sem-asfalto');
     globo.viewer.dataSources.add(this.fontePisca);
-    this.op = { rotas: false, paradas: false, semAsfalto: false, propostas: false };
+    this.op = { rotas: false, paradas: false, semAsfalto: false, propostas: false, eixos: false, terminais: false };
     this._vez = 0;
     globo.camera.moveEnd.addEventListener(() => this.atualizar());
     // vermelho piscando (vias sem asfalto)
@@ -99,13 +137,14 @@ export class Vias {
     this._camadas ||= {};
     const atual = this._camadas[tipo];
     if (ligar && !atual) {
-      this._camadas[tipo] = this.globo.viewer.imageryLayers.addImageryProvider(new ProvedorVias(tipo, this.globo.ret));
+      this._camadas[tipo] = this.globo.viewer.imageryLayers.addImageryProvider(new ProvedorVias(tipo, this.globo.ret, this));
       this.globo.organizarPilha?.();
     } else if (!ligar && atual) { this.globo.viewer.imageryLayers.remove(atual, true); this._camadas[tipo] = null; }
   }
 
   definir(op) {
     Object.assign(this.op, op);
+    this._camada('eixos', !!this.op.eixos);
     this._camada('rotas', !!this.op.rotas); this._camada('terra', !!this.op.semAsfalto); this._camada('propostas', !!this.op.propostas);
     clearInterval(this._animando); this._animando = null;
     if (this.op.semAsfalto) this._animando = setInterval(() => { const c = this._camadas?.terra; if (c) { c.show = !c.show; this.globo.cena.requestRender(); } }, 700);
@@ -116,7 +155,7 @@ export class Vias {
 
   async atualizar() {
     const vez = ++this._vez, op = this.op;
-    const algum = op.paradas;
+    const algum = op.paradas || op.terminais;
     const h = this.globo.camera.positionCartographic.height;
     if (!algum) { this.fonte.entities.removeAll(); this.fontePisca.entities.removeAll(); this._chave = null; this.globo.redesenhar(); return; }
     const c = this.globo.camera.positionCartographic;
@@ -148,6 +187,16 @@ export class Vias {
     }
     for (const f of propostas) linha(f.geometry?.paths, { width: 3, zIndex: 1,
       material: new Cesium.PolylineDashMaterialProperty({ color: Cesium.Color.fromCssColorString('#ff9800'), dashLength: 14 }) });
+    if (op.terminais) {
+      this._terminais ||= consultarOuServidor('Mapa_Acessibilidade', 40, { f: 'json', where: '1=1', outFields: '*', outSR: '4326', returnGeometry: 'true',
+        geometry: '-49.5,-16.9,-49.0,-16.4', geometryType: 'esriGeometryEnvelope', inSR: '4326' }).then((r) => r.features || []).catch(() => []);
+      for (const f of await this._terminais) {
+        if (f.geometry?.x == null) continue;
+        const ent = this.fonte.entities.add({ position: noChao(f.geometry.x, f.geometry.y),
+          billboard: { image: terminalIcone(), width: 30, height: 30, disableDepthTestDistance: Number.POSITIVE_INFINITY } });
+        ent.terminal = { a: f.attributes, lon: f.geometry.x, lat: f.geometry.y };
+      }
+    }
     for (const p of paradas) {
       const ent = this.fonte.entities.add({ position: noChao(p.lon, p.lat),
         billboard: { image: paradaIcone(), width: 20, height: 20, disableDepthTestDistance: Number.POSITIVE_INFINITY,

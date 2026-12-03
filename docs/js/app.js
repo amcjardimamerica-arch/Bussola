@@ -152,9 +152,9 @@ async function iniciar() {
         el('span', { class: 'interruptor' }, el('input', { type: 'checkbox', checked: !!ligado, onchange: (e) => aoMudar(e.target.checked) }), el('span', {})));
       const mudar = (k) => (v) => { est[k] = v; viasGravar(est); aplicarVias(); };
       const marcar = (x) => { x.setAttribute('data-tc', '1'); return x; };
-      const tc = [marcar(chave('Rotas de ônibus', est.rotas, mudar('rotas'), true)), marcar(chave('Pontos e paradas de ônibus', est.paradas, mudar('paradas'), true)),
+      const tc = [marcar(chave('Terminais de ônibus', est.terminais, mudar('terminais'), true)), marcar(chave('Rotas de ônibus', est.rotas, mudar('rotas'), true)), marcar(chave('Pontos e paradas de ônibus', est.paradas, mudar('paradas'), true)),
         marcar(chave(TRANSITO_NOMES.estudo_onibus, est.t.estudo_onibus, (v) => { est.t.estudo_onibus = v; viasGravar(est); aplicarVias(); }, true))];
-      const transporte = [chave('Transporte Coletivo', est.rotas || est.paradas || est.t.estudo_onibus, (v) => { est.rotas = est.paradas = v; est.t.estudo_onibus = v; viasGravar(est); aplicarVias(); tc.forEach((x) => { x.querySelector('input').checked = v; }); }), ...tc];
+      const transporte = [chave('Transporte Coletivo', est.rotas || est.paradas || est.t.estudo_onibus, (v) => { est.rotas = est.paradas = est.terminais = v; est.t.estudo_onibus = v; viasGravar(est); aplicarVias(); tc.forEach((x) => { x.querySelector('input').checked = v; }); }), ...tc];
       caixa.append(
         chave('Avenidas e Eixos Principais', est.avenidas, mudar('avenidas')),
         chave('Vias Sem Asfalto', est.semAsfalto, mudar('semAsfalto')),
@@ -492,8 +492,8 @@ async function iniciar() {
   app.vias = vias;
   aplicarVias = async () => {
     const est = viasEstado(), on = viasLigado;
-    if (BASE.avenidas !== (on && est.avenidas)) { BASE.avenidas = on && est.avenidas; gravarBase(); app.refazerMapas?.(); }
-    vias.definir({ rotas: on && est.rotas, paradas: on && est.paradas, semAsfalto: on && est.semAsfalto, propostas: on && est.propostas });
+    if (BASE.avenidas) { BASE.avenidas = false; gravarBase(); app.refazerMapas?.(); } // 1.59: eixos em azul, em camada própria
+    vias.definir({ eixos: on && est.avenidas, terminais: on && !!est.terminais, rotas: on && est.rotas, paradas: on && est.paradas, semAsfalto: on && est.semAsfalto, propostas: on && est.propostas });
     const T = await esperarTransito().catch(() => null);
     if (!T) return;
     for (const cam of T.indice.camadas) {

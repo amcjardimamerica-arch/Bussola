@@ -49,6 +49,11 @@ function icone(tipo, cor) {
       g.fillStyle = '#fff'; g.beginPath(); g.arc(18, 24, 5, 0, Math.PI * 2); g.fill(); break;
     case 'camera': circulo(cor, '#000'); texto('◉', '#003', 22); break;
     case 'noticia': circulo(cor, '#000'); texto('i', '#000', 26); break;
+    case 'retencao': // linha de retenção: uma faixa branca (girada para ficar atravessada na rua)
+      g.fillStyle = '#000'; g.fillRect(2, 19, 44, 10); g.fillStyle = '#fff'; g.fillRect(4, 21, 40, 6); break;
+    case 'seta': // seta no pavimento, apontando para cima (girada no sentido da via)
+      g.beginPath(); g.moveTo(24, 3); g.lineTo(40, 22); g.lineTo(30, 22); g.lineTo(30, 45); g.lineTo(18, 45); g.lineTo(18, 22); g.lineTo(8, 22); g.closePath();
+      g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#000'; g.stroke(); break;
     case 'alerta':
       g.beginPath(); g.moveTo(24, 3); g.lineTo(45, 43); g.lineTo(3, 43); g.closePath();
       g.fillStyle = cor; g.fill(); g.lineWidth = 3; g.strokeStyle = '#000'; g.stroke(); texto('!', '#000', 24); break;
@@ -117,19 +122,29 @@ const T = {
       const cor = C.Color.fromCssColorString(d.cor || '#fff');
       fonte.entities.suspendEvents(); // 1.51: milhares de marcadores de uma vez (um a um travava o mapa por segundos)
       if (d.tipo === 'ponto') {
-        const img = icone(this.indice.camadas.find((c) => c.chave === chave)?.icone || d.icone, d.cor); // estudos: ícone de alerta
+        const cam = this.indice.camadas.find((c) => c.chave === chave);
+        const girado = /^retencao$/.test(chave) ? 'retencao' : /^setas$/.test(chave) ? 'seta' : null; // 1.59
+        const img = icone(girado || cam?.icone || d.icone, cam?.cor || d.cor); // estudos: ícone de alerta; câmeras: cor do índice
         const iBairro = d.campos.indexOf('bairro');
-        const ddc = d.distancia_max ? new C.DistanceDisplayCondition(0, d.distancia_max) : undefined;
-        for (const it of d.itens) {
+        const faixa = /^faixas(_novas)?$/.test(chave);
+        // 1.59: faixas de pedestres aparecem a partir de 10 km e, quando há várias no mesmo cruzamento (~35 m), um marcador só
+        const ddc = faixa ? new C.DistanceDisplayCondition(0, 10000) : d.distancia_max ? new C.DistanceDisplayCondition(0, d.distancia_max) : undefined;
+        let itens = d.itens;
+        if (faixa) { const vistos = new Map(); for (const it of d.itens) { const k = `${Math.round(it[0] / 0.00033)}:${Math.round(it[1] / 0.00032)}`; if (!vistos.has(k)) vistos.set(k, { it, n: 0 }); vistos.get(k).n++; } itens = [...vistos.values()].map((x) => Object.assign(x.it, { _n: x.n })); }
+        const rot = girado ? await this._rotacoes().then((r) => r[chave] || []) : null;
+        for (let n = 0; n < itens.length; n++) {
+          const it = itens[n];
+          const graus = rot ? rot[d.itens.indexOf(it)] : null;
           const e = fonte.entities.add({
             position: noChao(it[0], it[1]),
             billboard: {
               image: img, scale: 0.55,
               disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: ddc,
               scaleByDistance: new C.NearFarScalar(300, 1.0, 20000, 0.45),
+              ...(graus != null ? { rotation: -C.Math.toRadians(graus + (girado === 'retencao' ? 90 : 0)), alignedAxis: C.Cartesian3.UNIT_Z } : {}),
             },
           });
-          e.transito = { chave, valores: it.slice(2), bairro: iBairro >= 0 ? String(it[2 + iBairro] || '') : '' };
+          e.transito = { chave, valores: it.slice(2), bairro: iBairro >= 0 ? String(it[2 + iBairro] || '') : '', faixasNoCruzamento: it._n };
         }
       } else {
         const iBairro = -1;
@@ -146,9 +161,11 @@ const T = {
       fonte.entities.resumeEvents();
       await this.viewer.dataSources.add(fonte);
       this.fontes[chave] = fonte;
+      // 1.59: quebra-molas e faixas elevadas piscando (a fonte aparece e some enquanto estiver ligada)
+      if (/^quebra_molas/.test(chave)) { fonte._ligada = true; setInterval(() => { if (fonte._ligada) { fonte.show = !fonte.show; this.viewer.scene.requestRender(); } }, 650); }
       this._aplicarFiltro(chave);
     }
-    if (fonte) fonte.show = ligado;
+    if (fonte) { fonte.show = ligado; if ('_ligada' in fonte) fonte._ligada = ligado; }
     this.viewer.scene.requestRender();
   },
 
@@ -210,7 +227,9 @@ const T = {
     const d = this.dados[e.transito.chave];
     return { titulo: d.titulo, linhas: d.campos.map((c, i) => [d.rotulos[i], e.transito.valores[i]]).filter(([, v]) => v !== '' && v != null) };
   },
-  ligada(chave) { return !!this.fontes[chave]?.show; },
+  ligada(chave) { const f = this.fontes[chave]; return !!(f && ('_ligada' in f ? f._ligada : f.show)); },
+  /** Ângulo da rua em cada linha de retenção e seta (dados/transito/rotacoes.json), para girar o marcador. */
+  _rotacoes() { return (this._rot ||= fetch(new URL('rotacoes.json', BASE)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))); },
 
   _destacar(e) {
     const C = Cesium(), ant = this.selecionada;
