@@ -24,8 +24,8 @@ export const COR = {
   poco: '#263238', pocoFechado: '#ff5252', lancamento: '#00b0ff', semBoca: '#ff9100', baixo: '#ff1744',
 };
 
-const PADRAO = { bocas: true, simples: true, grelha: true, combinada: true, ruins: true, naoImplantadas: false, conferencia: false,
-  rede: true, sentido: true, pocos: true, lancamentos: true, semBoca: false, baixos: true };
+// 1.65: nada marcado ao abrir e nada lembrado da abertura anterior
+const PADRAO = { bocas: false, simples: false, grelha: false, combinada: false, ruins: false, naoImplantadas: false, conferencia: false, rede: false, sentido: false, pocos: false, lancamentos: false, semBoca: false, baixos: false };
 
 function decodificar(a) {
   const pts = []; let x = 0, y = 0;
@@ -161,7 +161,7 @@ function iconeColeta(n, ruim, prevista) {
 export class Drenagem {
   constructor({ globo, identificar }) {
     Object.assign(this, { globo, identificar });
-    this.opcoes = { ...PADRAO, ...memoria.ler('bussola:drenagem', {}) };
+    this.opcoes = { ...PADRAO };
     this.ligado = false;
     this.camada = null;
   }
@@ -261,7 +261,10 @@ export class Drenagem {
     const chave = (id, titulo, n, sub = false) => el('label', { class: `linha-chave${sub ? ' dren-sub-linha' : ''}` },
       el('span', {}, sub ? titulo : el('strong', {}, titulo)),
       n != null ? el('small', { class: 'dren-n' }, fmtNum(n)) : null,
-      el('span', { class: 'interruptor' }, el('input', { type: 'checkbox', checked: !!op[id], onchange: (e) => { op[id] = e.target.checked; this._gravar(); this.redesenhar(); } }), el('span', {})));
+      el('span', { class: 'interruptor' }, el('input', { type: 'checkbox', checked: !!op[id], onchange: (e) => { op[id] = e.target.checked;
+        // o título liga e desliga os seus itens (Coleta: tipos e estado; Galeria: sentido)
+        if (id === 'bocas') { for (const k of ['simples', 'grelha', 'combinada', 'ruins']) op[k] = op.bocas; this._montarPainel(); }
+        this._gravar(); this.redesenhar(); } }), el('span', {})));
     const rs = this.resumo?.cidade;
     const existe = (b) => b.estado !== 'Não implantada';
     c.append(

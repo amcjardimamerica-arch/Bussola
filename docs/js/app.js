@@ -59,12 +59,10 @@ const TRANSITO_NOMES = { semaforos: 'Cruzamentos semaforizados', direita_livre: 
   ciclovias: 'Ciclovias, ciclofaixas e sinalização de bicicleta', faixas_onibus: 'Faixas exclusivas de ônibus',
   estudo_escolas: '⚠ Escolas sem faixa de pedestres', estudo_saude: '⚠ Unidades de saúde sem faixa de pedestres', estudo_onibus: '⚠ Pontos de ônibus sem travessia',
   fiscalizacao: 'Radares e lombadas eletrônicas', videomonitoramento: 'Câmeras de monitoramento' };
-const viasEstado = () => {
-  const padrao = { avenidas: true, rotas: false, paradas: false, semAsfalto: false, propostas: false,
-    t: { semaforos: true, direita_livre: true, faixas: true, quebra_molas: true, fiscalizacao: true } };
-  try { const d = JSON.parse(localStorage.getItem('bussola:vias') || 'null'); return d ? { ...padrao, ...d, t: { ...padrao.t, ...(d.t || {}) } } : padrao; } catch { return padrao; }
-};
-const viasGravar = (e) => { try { localStorage.setItem('bussola:vias', JSON.stringify(e)); } catch { /* */ } };
+// 1.65: nada marcado ao abrir; as escolhas valem enquanto o sistema está aberto
+const VIAS_ESTADO = { avenidas: false, rotas: false, paradas: false, terminais: false, semAsfalto: false, propostas: false, t: {} };
+const viasEstado = () => VIAS_ESTADO;
+const viasGravar = () => {};
 let viasLigado = false;
 let aplicarVias = () => {};
 
@@ -373,7 +371,7 @@ async function iniciar() {
 
   // ------------------------------------------- nomes, relevo, máscara, 3D
   const realce = $('#realce-liga');
-  realce.checked = hash.n === '1'; // 1.34: mapa limpo; liga só quando escolhido
+  realce.checked = false; // 1.65: o mapa abre sempre limpo (o endereço não religa "Ruas e quadras")
   realce.addEventListener('change', () => { globo.definirRealce(realce.checked); marcarBase(); atualizarLink(); });
   globo.definirRealce(realce.checked);
 
@@ -445,11 +443,12 @@ async function iniciar() {
 
   edificios.aoMudar = () => atualizarLink();
   camadas.aoMudar = () => atualizarLink();
-  if (hash.t) camadas.restaurarDe(hash.t);
+  // 1.65: o mapa abre sempre limpo — o endereço só guarda a posição, o fundo e o relevo
+  // if (hash.t) camadas.restaurarDe(hash.t);
   lotes.aoMudar = () => atualizarLink();
-  if (hash.l) lotes.restaurar(hash.l);
+  // if (hash.l) lotes.restaurar(hash.l);
   levantamento.aoMudar = () => atualizarLink();
-  if (hash.lv === '1') levantamento.mostrarBairros().catch(() => {});
+  // if (hash.lv === '1') levantamento.mostrarBairros().catch(() => {});
 
   // ----------------------------------------------------------- navegação
   const rad = Cesium.Math.toRadians;
@@ -706,8 +705,8 @@ async function iniciar() {
 
   // Relevo e edifícios entram depois do primeiro quadro, para o globo abrir rápido.
   if (hash.r !== '0') await ligarRelevo(true);
-  if (hash.ed === '1') await edificios.ligar(true);
-  for (const id of String(hash.eb || '').split('.').filter(Boolean)) {
+  // if (hash.ed === '1') await edificios.ligar(true);
+  for (const id of []) { // 1.65: prédios por bairro não são religados ao abrir (era hash.eb)
     const b = bairros.bairros.find((x) => x.id === id);
     if (b) edificios.definirBairro(id, b.n, true).catch(() => {});
   }

@@ -176,6 +176,8 @@ def test_drenagem_pluvial(mapa):
     """Camadas → Drenagem Pluvial: base própria da A.M.C. (bocas de lobo, galerias, pontos de inspeção e análises)."""
     r = mapa.evaluate("""async () => {
       const d = bussola.drenagem;
+      // 1.65: nada vem marcado; o teste marca a Coleta, a Galeria, a inspeção e o despejo
+      Object.assign(d.opcoes, { bocas: true, simples: true, grelha: true, combinada: true, ruins: true, rede: true, pocos: true, lancamentos: true });
       bussola.camadas.ligar('drenagem', true);
       await d.carregar(); await new Promise((ok) => setTimeout(ok, 300));
       const b = d.bocas.find((x) => x.origem.startsWith('PDDU + '));
@@ -1009,7 +1011,9 @@ def test_transito_no_painel_camadas(mapa):
     r = mapa.evaluate("""async () => {
       const cam = bussola.camadas; const g = cam.grupo('viario');
       if (!g.corpo.dataset.pronto) { await cam._montarCorpo(g, g.corpo); g.corpo.dataset.pronto = '1'; }
+      // 1.65: nada vem marcado; marca o grupo da Sinalização Semafórica pelo interruptor do título
       cam.ligar('viario', true);
+      [...g.corpo.querySelectorAll('.linha-chave:not(.dren-sub-linha)')].find((x) => x.textContent.startsWith('Sinalização Semafórica')).querySelector('input').click();
       for (let i = 0; i < 80 && !(window.BussolaTransito?.ligada('semaforos')); i++) await new Promise((o) => setTimeout(o, 250));
       const T = window.BussolaTransito;
       const r = { titulo: g.titulo, transito: !!cam.grupos.find((x) => x.chave === 'transito'), subt: [...g.corpo.querySelectorAll('.linha-chave:not(.dren-sub-linha) > span:first-child')].map((x) => x.textContent).filter((t) => /^Sinaliza|^Fiscaliza/.test(t)),

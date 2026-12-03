@@ -72,10 +72,11 @@ export function idsDaFicha() {
  */
 // 1.34: o mapa abre limpo — nada da Base Cadastral (nem o destaque das avenidas) aparece sem ser escolhido.
 // As escolhas da pessoa ficam guardadas (chave nova: as antigas, que ligavam tudo por padrão, não valem mais).
-export const BASE = Object.assign({ ligado: false, ruas: true, quadras: true, lotes: true, divisas: true, nomesBairros: true, areasVerdes: false, imoveisPublicos: false, atividades: false,
-  npo: false, avenidas: false },
-  (() => { try { return JSON.parse(localStorage.getItem('bussola:base2') || '{}'); } catch { return {}; } })());
-export const gravarBase = () => { try { localStorage.setItem('bussola:base2', JSON.stringify(BASE)); } catch { /* nada */ } };
+// 1.65: ao abrir, nada marcado — as escolhas valem só enquanto o sistema está aberto (não são lembradas de uma
+// abertura para a outra, para o mapa e o painel começarem sempre limpos).
+export const BASE = { ligado: false, ruas: false, quadras: false, lotes: false, divisas: false, nomesBairros: false, areasVerdes: false, imoveisPublicos: false,
+  atividades: false, npo: false, avenidas: false, segmentos: false };
+export const gravarBase = () => {}; // mantido para os chamadores; nada é guardado
 const baseVe = (k) => BASE.ligado && BASE[k];
 function dentroAneis(aneis, x, y) {
   let d = false;

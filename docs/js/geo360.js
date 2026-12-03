@@ -135,7 +135,7 @@ class ProvedorGeo360 extends ProvedorCanvas {
 export class Geo360 {
   constructor({ globo, identificar }) {
     Object.assign(this, { globo, identificar });
-    this.opcoes = { ...PADRAO, ...memoria.ler('bussola:geo360', {}) };
+    this.opcoes = { ...PADRAO, gcm: false, cultura: false, assist: false }; // 1.65: nada marcado ao abrir
     this.ligado = false;
     // 1.40: Planta de Valores (Edificações) e Risco Geológico (Meio Ambiente) usam estes dados nas camadas que já
     // existiam; condomínios entram na ficha do lote. O projeto "Serviços Públicos" mostra os equipamentos.

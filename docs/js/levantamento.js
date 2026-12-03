@@ -520,9 +520,11 @@ export class Levantamento {
     this._montarFixos();
     for (const ent of this.fixos.entities.values) {
       const f = ent.lvFixo;
-      ent.show = this.mostrar && (f.grupo === 'limite' ? this.opcoes.bairros[f.i] !== false
+      // 1.65: sempre verdadeiro ou falso — com o mapa da Associação fechado, "mostrar" era indefinido e o objeto
+      // (divisa do bairro, praça, área pública) podia ficar visível ao abrir o sistema
+      ent.show = !!(this.mostrar && (f.grupo === 'limite' ? this.opcoes.bairros[f.i] !== false
         : f.grupo === 'boca' ? !!this.opcoes.bocas && bairroVisivel(f.bairro)
-        : (f.verde ? !!this.opcoes.verdes : !!this.opcoes.imoveis) && (f.i < 0 || this.opcoes.bairros[f.i] !== false));
+        : (f.verde ? !!this.opcoes.verdes : !!this.opcoes.imoveis) && (f.i < 0 || this.opcoes.bairros[f.i] !== false)));
     }
     // Postes em 3D (haste, bola da tensão, transformador e braço da luminária), só nos bairros visíveis.
     this.postes.mostrar(this.mostrar && !!this.opcoes.postes, bairroVisivel).catch((e) => aviso(`Postes indisponíveis: ${e.message}`, 'alerta'));
