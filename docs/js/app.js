@@ -38,22 +38,23 @@ let aplicarEquipamentos = () => {};
 let aplicarSegmentos = () => {};
 
 // Vias e Mobilidade: estado das opções (guardado no aparelho) e o que cada uma liga.
+// 1.56: ordem pedida — Semafórica, Fiscalização, Horizontal; o estudo de pontos de ônibus fica em Transporte Coletivo;
+// os locais da licitação de 2023 já são radares em funcionamento; sem referências a Mapillary.
 const TRANSITO_GRUPOS = [
   ['Sinalização Semafórica', ['semaforos', 'direita_livre', 'estudo_cruzamentos']],
+  ['Fiscalização Eletrônica', ['fiscalizacao', 'videomonitoramento']],
   ['Sinalização Horizontal e Dispositivos', ['faixas', 'quebra_molas', 'pare', 'rotatorias', 'retencao', 'setas', 'ciclovias', 'faixas_onibus',
-    'estudo_escolas', 'estudo_saude', 'estudo_onibus']],
-  ['Fiscalização Eletrônica', ['fiscalizacao', 'videomonitoramento', 'licitacao_2023']],
+    'estudo_escolas', 'estudo_saude']],
 ];
-// Mesmo indicador de fontes diferentes = um botão só (1.38.2): o que importa é o ponto, não a fonte.
+const TRANSITO_TRANSPORTE = ['estudo_onibus'];
 const TRANSITO_JUNTOS = { semaforos_novos: 'semaforos', faixas_novas: 'faixas', quebra_molas_novos: 'quebra_molas', pare_novos: 'pare',
-  radares_fora_set: 'fiscalizacao', cameras_mapillary: 'videomonitoramento', bicicleta: 'ciclovias' };
-// Nomes do painel. Estudos (onde ainda não há a sinalização): ícone de alerta; notícias ficam de fora.
+  radares_fora_set: 'fiscalizacao', licitacao_2023: 'fiscalizacao', cameras_mapillary: 'videomonitoramento', bicicleta: 'ciclovias' };
 const TRANSITO_NOMES = { semaforos: 'Cruzamentos semaforizados', direita_livre: 'Direita Livre e Esquerda Livre',
   estudo_cruzamentos: '⚠ Cruzamentos sem semáforo', faixas: 'Faixas de pedestres', quebra_molas: 'Quebra-molas e faixas elevadas',
   pare: 'PARE (parada obrigatória)', rotatorias: 'Rotatórias', retencao: 'Linhas de retenção', setas: 'Setas no pavimento',
   ciclovias: 'Ciclovias, ciclofaixas e sinalização de bicicleta', faixas_onibus: 'Faixas exclusivas de ônibus',
   estudo_escolas: '⚠ Escolas sem faixa de pedestres', estudo_saude: '⚠ Unidades de saúde sem faixa de pedestres', estudo_onibus: '⚠ Pontos de ônibus sem travessia',
-  fiscalizacao: 'Radares e lombadas eletrônicas', videomonitoramento: 'Câmeras de monitoramento', licitacao_2023: 'Locais previstos para fiscalização (licitação 2023)' };
+  fiscalizacao: 'Radares e lombadas eletrônicas', videomonitoramento: 'Câmeras de monitoramento' };
 const viasEstado = () => {
   const padrao = { avenidas: true, rotas: false, paradas: false, semAsfalto: false, propostas: false,
     t: { semaforos: true, direita_livre: true, faixas: true, quebra_molas: true, fiscalizacao: true } };
@@ -150,13 +151,13 @@ async function iniciar() {
         el('span', { class: 'interruptor' }, el('input', { type: 'checkbox', checked: !!ligado, onchange: (e) => aoMudar(e.target.checked) }), el('span', {})));
       const mudar = (k) => (v) => { est[k] = v; viasGravar(est); aplicarVias(); };
       const marcar = (x) => { x.setAttribute('data-tc', '1'); return x; };
+      const tc = [marcar(chave('Rotas de ônibus', est.rotas, mudar('rotas'), true)), marcar(chave('Pontos e paradas de ônibus', est.paradas, mudar('paradas'), true)),
+        marcar(chave(TRANSITO_NOMES.estudo_onibus, est.t.estudo_onibus, (v) => { est.t.estudo_onibus = v; viasGravar(est); aplicarVias(); }, true))];
+      const transporte = [chave('Transporte Coletivo', est.rotas || est.paradas || est.t.estudo_onibus, (v) => { est.rotas = est.paradas = v; est.t.estudo_onibus = v; viasGravar(est); aplicarVias(); tc.forEach((x) => { x.querySelector('input').checked = v; }); }), ...tc];
       caixa.append(
-        chave('Avenidas Principais', est.avenidas, mudar('avenidas')),
-        chave('Transporte Coletivo', est.rotas || est.paradas, (v) => { est.rotas = est.paradas = v; viasGravar(est); aplicarVias(); caixa.querySelectorAll('[data-tc] input').forEach((x) => { x.checked = v; }); }),
-        marcar(chave('Rotas de ônibus', est.rotas, mudar('rotas'), true)),
-        marcar(chave('Pontos e paradas de ônibus', est.paradas, mudar('paradas'), true)),
-        chave('Vias sem asfalto', est.semAsfalto, mudar('semAsfalto')),
-        chave('Vias propostas (sem abertura)', est.propostas, mudar('propostas')));
+        chave('Avenidas e Eixos Principais', est.avenidas, mudar('avenidas')),
+        chave('Vias Sem Asfalto', est.semAsfalto, mudar('semAsfalto')),
+        chave('Vias Sem Abertura', est.propostas, mudar('propostas')));
       const T = await esperarTransito();
       for (const [g, itens] of TRANSITO_GRUPOS) {
         const presentes = itens.filter((k) => T.indice.camadas.some((x) => x.chave === k));
@@ -175,6 +176,7 @@ async function iniciar() {
           subs.push(linha); caixa.append(linha);
         }
       }
+      caixa.append(...transporte); // Transporte Coletivo por último, com as rotas, os pontos e o estudo
     },
     viarioLigar: (ligado) => { viasLigado = ligado; aplicarVias(); },
     // Mapas de eleição: Zonas Eleitorais (TSE) e Conselho Tutelar (regiões e locais da eleição de 2023).
@@ -488,7 +490,8 @@ async function iniciar() {
       if (TRANSITO_NOMES[cam.chave]) cam.titulo = TRANSITO_NOMES[cam.chave];
       if (cam.chave.startsWith('estudo_')) cam.icone = 'alerta';
       const k = TRANSITO_JUNTOS[cam.chave] || cam.chave;
-      const quer = on && !!est.t[k] && TRANSITO_GRUPOS.some(([, l]) => l.includes(k));
+      const quer = on && !!est.t[k] && (TRANSITO_GRUPOS.some(([, l]) => l.includes(k)) || TRANSITO_TRANSPORTE.includes(k));
+      if (k === 'videomonitoramento') cam.cor = '#FF00FF'; // câmeras em rosa (1.56)
       if (quer !== T.ligada(cam.chave)) await T.ligar(cam.chave, quer);
     }
   };
@@ -518,8 +521,12 @@ async function iniciar() {
     // Trânsito: a ficha do objeto (semáforo, faixa, radar…) na janela de informações do sistema.
     if (pego?.id?.transito && window.BussolaTransito) {
       const T = window.BussolaTransito, f = T.linhas(pego.id);
+      // 1.56: sem referências a Mapillary (nome, fonte e link)
+      const semM = (x) => String(x ?? '').replace(/\s*[-–(]?\s*(detec\w+ (do|no|pelo) )?Mapillary\)?/gi, '').replace(/\s+novos?\b|\s+novas?\b/gi, '').trim();
+      f.titulo = semM(f.titulo);
+      f.linhas = f.linhas.filter(([r, v]) => !/mapillary/i.test(`${r} ${v}`) && !/^fonte$/i.test(String(r).trim())).map(([r, v]) => [r, v]);
       T._destacar(pego.id);
-      identificar.abrir({ titulo: f.titulo, subtitulo: 'Trânsito · Goiânia', ponto });
+      identificar.abrir({ titulo: f.titulo, subtitulo: 'Vias e Mobilidade · Goiânia', ponto });
       identificar.corpo.textContent = '';
       identificar.corpo.append(identificar.tabela(f.linhas.filter(([, v]) => !/^https?:\/\//.test(String(v))).map(([r, v]) => [r, String(v)])));
       const links = f.linhas.filter(([, v]) => /^https?:\/\//.test(String(v)));

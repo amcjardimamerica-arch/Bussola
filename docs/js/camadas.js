@@ -17,23 +17,30 @@ export const ORGANIZACAO = [
   { chave: 'base', titulo: 'Base Cadastral', especial: 'base', fontes: [{ tema: 'Feature_Base' }] },
   // Cadastro Imobiliário (1.41): áreas verdes e imóveis públicos (com os equipamentos), edificações em 3D, Planta de
   // Valores, Patrimônio Histórico, Regularização Fundiária, Documentação de Bairros e Uso do Solo, num título só.
-  { chave: 'edificacoes', titulo: 'Cadastro Imobiliário', especial: 'cadastro', semFerramentas: true, fontes: [
+  { chave: 'edificacoes', titulo: 'Cadastro Imobiliário', especial: 'cadastro', semFerramentas: true, semOpacidade: true, fontes: [
     // ordem (1.49): Opacidade, Áreas públicas (+ Área Pública Municipal), Edificações e Uso do Solo, Condomínios (painel),
     // Circunscrição, Patrimônio Histórico, Documentação de Bairros (+ Regularização Fundiária e Parcelamento em aprovação).
     // Numeração Predial Oficial, Divisas de Lote e Logradouros saíram (estão na Base Cadastral); Segmentos foram para lá.
+    { tema: 'Mapa_Limites', ids: [3], sub: 'Circunscrição do Registro de Imóveis' },
     { tema: 'Mapa_UsoDoSoloNew', ids: [7], sub: 'Áreas públicas' },
     { tema: 'Mapa_Edificios', ids: [7], sub: 'Edificações e Uso do Solo' },
     { tema: 'Mapa_UsoDoSoloNew', ids: [0, 14, 16], sub: 'Edificações e Uso do Solo' },
     { tema: 'Mapa_Simplifica_Goiania_UsoDoSolo', ids: [3], sub: 'Edificações e Uso do Solo' },
-    { tema: 'Mapa_Limites', ids: [3], sub: 'Circunscrição do Registro de Imóveis' },
     { tema: 'Mapa_PatrimonioHistorico', sub: 'Patrimônio Histórico' },
     { tema: 'Mapa_PontosNotaveis', ids: [3], sub: 'Patrimônio Histórico' },
     { tema: 'Mapa_Documentacao', sub: 'Documentação de Bairros' },
     { tema: 'Mapa_OcupacaoIlegal', sub: 'Documentação de Bairros' },
     { tema: 'Mapa_UsoDoSoloNew', ids: [13], sub: 'Documentação de Bairros' },
   ] },
-  { chave: 'energia', titulo: 'Energia', semFerramentas: true, fontes: [{ tema: 'Mapa_Energia', ids: [1, 3, 4, 5, 6, 7, 8] }] }, // 1.36: sem "Tipo de Lâmpada"
-  { chave: 'saneamento', titulo: 'Saneamento', semFerramentas: true, fontes: [{ tema: 'Mapa_Sanemanento' }] },
+  // Energia (1.56): sem opacidade; Postes e Iluminação pública (Poste, Barramento Poste, Potência da Lâmpada) e as redes na ordem pedida
+  { chave: 'energia', titulo: 'Energia', semFerramentas: true, semOpacidade: true, fontes: [
+    { tema: 'Mapa_Energia', ids: [4, 1, 3], sub: 'Postes e Iluminação pública', plano: true },
+    { tema: 'Mapa_Energia', ids: [7], sub: 'Rede Elétrica Primária' },
+    { tema: 'Mapa_Energia', ids: [8], sub: 'Rede Elétrica Secundária' },
+    { tema: 'Mapa_Energia', ids: [6], sub: 'Rede Elétrica Abastecimento' },
+    { tema: 'Mapa_Energia', ids: [5], sub: 'Subestação de Energia' },
+  ] },
+  { chave: 'saneamento', titulo: 'Saneamento', semFerramentas: true, semOpacidade: true, fontes: [{ tema: 'Mapa_Sanemanento' }] },
   // Drenagem Pluvial: base própria da A.M.C. (drenagem.js), ligada à parte, sem desligar os mapas de eleição.
   { chave: 'drenagem', titulo: 'Drenagem Pluvial', especial: 'drenagem', proprio: true, independente: true, semConta: true, fontes: [{ tema: 'Mapa_Sanemanento', ids: [] }] },
   // Vias e Mobilidade (1.37): avenidas, transporte coletivo, vias sem asfalto e propostas (viario.js) e o Trânsito
@@ -45,8 +52,18 @@ export const ORGANIZACAO = [
   { chave: 'servicos', titulo: 'Acessibilidade e Serviços', marcadores: true, especial: 'geo360', fontes: [{ tema: 'Mapa_Acessibilidade',
     ids: [1, 2, 3, 5, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 19, 22, 23, 24, 25, 28, 29, 30, 33, 35, 36, 37, 40] },
     { tema: 'Mapa_COMURG', sub: 'COMURG' }] },
-  { chave: 'telecom', titulo: 'Telecomunicação', fontes: [{ tema: 'Mapa_TelecomunicacaoNew' }] },
-  { chave: 'meio', titulo: 'Meio Ambiente', fontes: [{ tema: 'Mapa_MeioAmbiente' }, { tema: 'Mapa_PUAMA', sub: 'PUAMA' }] },
+  // Telecomunicação (1.56): sem opacidade; Pontos de Interesse e Fibra MetroGyn num botão só
+  { chave: 'telecom', titulo: 'Telecomunicação', semFerramentas: true, semOpacidade: true, fontes: [
+    { tema: 'Mapa_TelecomunicacaoNew', ids: [0] },
+    { tema: 'Mapa_TelecomunicacaoNew', ids: [1, 2], sub: 'Fibra MetroGyn', fundido: true },
+  ] },
+  // Meio Ambiente (1.56): sem opacidade; Vegetação (árvores, plantios e vegetação; sem "Remoção de Toco") e Topografia
+  { chave: 'meio', titulo: 'Meio Ambiente', semFerramentas: true, semOpacidade: true, fontes: [
+    { tema: 'Mapa_MeioAmbiente', ids: [0, 1, 8, 10, 11, 12, 13] },
+    { tema: 'Mapa_MeioAmbiente', ids: [3, 4, 9], sub: 'Vegetação', plano: true },
+    { tema: 'Mapa_MeioAmbiente', ids: [6, 7, 14], sub: 'Topografia' },
+    { tema: 'Mapa_PUAMA', sub: 'PUAMA' },
+  ] },
   // Regulação e Arrecadação (1.39): legislação, Modelo Espacial, documentação de bairros, tributário e fiscalização.
   { chave: 'legislacao', titulo: 'Regulação e Arrecadação', semFerramentas: true, fontes: [
     { tema: 'Mapa_Legislacao', sub: 'Legislação Municipal' },
@@ -129,7 +146,7 @@ export class Camadas {
         if (t.chave === 'Mapa_Energia') for (const id of [1, 4]) if (folhas.has(id) && !padrao.includes(id)) padrao.push(id);
         // 1.43: nada marcado de saída (o mapa só mostra o que a pessoa marcar); só a Energia já vem com postes e
         // iluminação, a pedido do titular. O "padrão do portal" continua guardado em `padrao`.
-        fontes.push({ tema: t, sub: f.sub || '', folhas, nos, padrao, sel: new Set() }); // nada marcado de saída: cada item é independente
+        fontes.push({ tema: t, sub: f.sub || '', plano: !!f.plano, fundido: !!f.fundido, ordem: f.ids || [], folhas, nos, padrao, sel: new Set() }); // nada marcado de saída: cada item é independente
       }
       if (!fontes.length) return;
       const consulta = fontes.every((f) => f.tema.somente_consulta);
@@ -196,7 +213,7 @@ export class Camadas {
       const legenda = el('div', { class: 'legenda', hidden: true });
       // 1.44: padrão único — só a opacidade, no fim do projeto (sem Legenda, Padrão nem textos)
       void legenda;
-      noFim = () => corpo.prepend(el('div', { class: 'tema-ferramentas' }, el('label', { class: 'rotulo-faixa' }, 'Opacidade', faixa))); // primeira opção, logo abaixo do título
+      if (!g.semOpacidade) noFim = () => corpo.prepend(el('div', { class: 'tema-ferramentas' }, el('label', { class: 'rotulo-faixa' }, 'Opacidade', faixa))); // primeira opção, logo abaixo do título
     }
     // Base Cadastral: as camadas são controladas pelas opções do próprio projeto (sem lista repetida).
     for (const f of (g.proprio || g.chave === 'base' ? [] : g.fontes)) {
@@ -206,9 +223,14 @@ export class Camadas {
       // DENTRO de um subtítulo (todos do mesmo nível sem pastas) usam caixa de marcação.
       const montar = (pai, dentroDeSub) => {
         // pasta com uma camada só, de mesmo nome (ex.: Planta de Valores): uma marcação só
-        const itens = filhosDe(pai).map((c) => {
+        const soEscalas = (c) => c.grupo && filhosDe(c.id).length > 0 && filhosDe(c.id).every((x) => /^Escala/i.test(String(x.nome || '')));
+        // fonte "plana": só as camadas finais, sem as pastas (ex.: Postes e Iluminação pública)
+        const base = f.plano && pai === inicioPlano ? f.tema.camadas.filter((c) => !c.grupo && f.folhas.has(c.id)).sort((a, b) => f.ordem.indexOf(a.id) - f.ordem.indexOf(b.id)) : filhosDe(pai);
+        const itens = base.map((c) => {
           const f1 = c.grupo ? filhosDe(c.id) : [];
-          return f1.length === 1 && String(f1[0].nome || '').trim() === String(c.nome || '').trim() ? f1[0] : c;
+          const x = f1.length === 1 && String(f1[0].nome || '').trim() === String(c.nome || '').trim() ? f1[0] : c;
+          // pasta só com "Escala 64000 / 256000": um item só, com as escalas incorporadas (1.56)
+          return soEscalas(x) ? { ...x, grupo: false, _pasta: true } : x;
         });
         if (!itens.length) return null;
         const misto = itens.some((c) => c.grupo);
@@ -224,8 +246,9 @@ export class Camadas {
           return el('li', { class: c.grupo ? 'no-grupo' : 'no-folha', dataset: { min: faixa.min, max: faixa.max } }, rotulo, c.grupo ? montar(c.id, true) : null);
         }));
       };
+      const inicioPlano = -1;
       let inicio = -1;
-      if (f.sub) for (let r = filhosDe(-1); r.length === 1 && r[0].grupo; r = filhosDe(r[0].id)) inicio = r[0].id;
+      if (f.sub && !f.plano) for (let r = filhosDe(-1); r.length === 1 && r[0].grupo; r = filhosDe(r[0].id)) inicio = r[0].id;
       // subtítulo que junta mais de uma fonte (ex.: Uso do Solo + Simplifica Goiânia): o primeiro nível de cada fonte fica
       // no nível de subtítulo (interruptor), para todas ficarem iguais
       // Dentro de um subtítulo os itens são caixa de marcação. Só quando o subtítulo mistura pastas e itens soltos (ex.:
@@ -264,7 +287,7 @@ export class Camadas {
     noFim?.();
     // subtítulo com um item só (contado depois de todas as fontes): o interruptor basta, sem a lista
     for (const comp of corpo.querySelectorAll('.compartimento')) {
-      const unico = comp.querySelectorAll('ul.arvore input[data-id]').length === 1;
+      const unico = comp.querySelectorAll('ul.arvore input[data-id]').length === 1 || g.fontes.some((x) => x.sub === comp.dataset.sub && x.fundido);
       comp.classList.toggle('unico', unico);
       for (const ul of comp.querySelectorAll(':scope > ul.arvore')) ul.hidden = unico;
     }
@@ -478,7 +501,7 @@ export class Camadas {
     }
     if (chave === 'Mapa_Energia' && this.energia3d) {
       const g = this.grupos.find((x) => x.chave === 'energia');
-      const sel = g?.ligado ? [...(g.fontes[0]?.sel || [])] : [];
+      const sel = g?.ligado ? g.fontes.filter((x) => x.tema.chave === 'Mapa_Energia').flatMap((x) => [...x.sel]) : [];
       this.energia3d.definir({ postes: sel.includes(4), luz: sel.includes(1) || sel.includes(3) });
     }
     if (t.somente_consulta) return;

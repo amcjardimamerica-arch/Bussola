@@ -60,7 +60,8 @@ export class Quadras {
       if (g.roundRect) g.roundRect(1, 1, w, h, h * 0.35); else g.rect(1, 1, w, h);
       g.fillStyle = '#000000'; g.fill();
       g.lineWidth = 1.2; g.strokeStyle = 'rgba(255,255,0,.6)'; g.stroke();
-      g.fillStyle = '#FFFF00'; g.fillText(texto, w / 2 + 1, h / 2 + 1 + px * 0.06 * esc);
+      // áreas e praças públicas com a letra branca; as demais quadras em amarelo (1.56)
+      g.fillStyle = /^(ÁREA|AREA|Pça|Praça|APM)/i.test(texto) ? '#FFFFFF' : '#FFFF00'; g.fillText(texto, w / 2 + 1, h / 2 + 1 + px * 0.06 * esc);
       this.imagens.set(chave, { tela, w: tela.width / esc, h: tela.height / esc });
     }
     return this.imagens.get(chave);

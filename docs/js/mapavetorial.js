@@ -20,7 +20,7 @@ export const NIVEIS = { bairros: 11, quadras: 15, numeroQuadra: 16, lotes: 17, n
 // cidade inteira de uma vez quando a câmera está inclinada.
 export const ALTURA = { camera: Infinity };
 // 1.53: quadras e linhas dos lotes até 5 km; números dos lotes até 2 km
-export const LIMITE_ALTURA = { quadras: 5000, lotes: 5000, numeroQuadra: 4000, numeroLote: 2000 };
+export const LIMITE_ALTURA = { quadras: 4000, lotes: 5000, numeroQuadra: 4000, numeroLote: 2000 }; // quadras abaixo de 4 km (1.56)
 const NIVEL_MINIMO_DE = { quadras: 13, lotes: 14, numeroQuadra: 14, numeroLote: 15 };
 export const mostraNaAltura = (item, nivel) => ALTURA.camera <= LIMITE_ALTURA[item] && nivel >= NIVEL_MINIMO_DE[item];
 /** Faixa de altura: muda quando a câmera cruza 5, 4 ou 3 km (então os mapas desenhados são refeitos). */
@@ -103,7 +103,7 @@ export function blocoNoFiltro(ret) {
 }
 
 // faixas onde o desenho muda (refaz os blocos ao cruzar): 5 km, 4 km, 2,5 km e 2 km (números dos lotes e predial, 1.55.1)
-export const faixaAltura = (h) => (h > 5000 ? 0 : h > 4000 ? 1 : h > 2500 ? 2 : h > 2000 ? 3 : 4);
+export const faixaAltura = (h) => (h > 8000 ? -1 : h > 5000 ? 0 : h > 4000 ? 1 : h > 2500 ? 2 : h > 2000 ? 3 : 4);
 
 // ---------------------------------------------------------------- fila de pedidos
 /** Limita as consultas simultâneas ao servidor municipal (não o sobrecarrega). */
@@ -224,6 +224,14 @@ export function numeroNoLote(g, texto, cx, cy, larguraPx, alturaPx, { cor, halo,
   g.save();
   g.font = `600 ${px.toFixed(1)}px system-ui, "Segoe UI", Roboto, sans-serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  if (BASE.ligado) {
+    // quadro branco com número preto: o inverso da etiqueta do número predial (1.56)
+    const w = g.measureText(texto).width + 6, h = px + 4;
+    g.fillStyle = '#FFFFFF'; g.beginPath(); g.roundRect ? g.roundRect(cx - w / 2, cy - h / 2, w, h, 3) : g.rect(cx - w / 2, cy - h / 2, w, h); g.fill();
+    g.fillStyle = '#000000'; g.fillText(texto, cx, cy + 0.5);
+    g.restore();
+    return;
+  }
   g.lineWidth = Math.max(2, px / 4); g.strokeStyle = halo; g.strokeText(texto, cx, cy);
   g.fillStyle = cor; g.fillText(texto, cx, cy);
   g.restore();
@@ -373,7 +381,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       numeroQuadra: mostraNaAltura('numeroQuadra', nivel), numeroLote: baseVe('lotes') && mostraNaAltura('numeroLote', nivel),
       // áreas verdes e imóveis públicos: projeto Cadastro Imobiliário (1.41), independente da Base Cadastral
       // nomes das ruas da Base Cadastral até 5 km de altura (1.53)
-      ruas: BASE.ligado ? BASE.ruas && ALTURA.camera <= 5000 : true, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.imoveisPublicos) && nivel >= 12,
+      ruas: BASE.ligado ? (BASE.ruas ? (ALTURA.camera <= 4000 ? true : ALTURA.camera <= 8000 ? 'principais' : false) : false) : true, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.imoveisPublicos) && nivel >= 12,
       // Cadastro de Atividade Econômica: a partir de 5 km de altura (como quadras e lotes).
       atividades: baseVe('atividades') && ALTURA.camera <= 5000 && nivel >= 13,
       npo: baseVe('npo') && ALTURA.camera <= 2000 && nivel >= 16 }; // Numeração Predial Oficial até 2 km (1.53)
@@ -383,7 +391,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       ver.quadras ? consultar(1, { ...comum, outFields: ver.numeroQuadra ? 'nm_qdr' : 'OBJECTID', where: '1=1' }, cancelada).catch(() => []) : [],
       consultar(7, { ...comum, outFields: 'nm,in_hie', where: filtroVias }, cancelada).catch(() => []),
       // Divisas dos lotes dentro das quadras, carregadas por bloco do mapa conforme a aproximação.
-      (ver.lotes || ver.npo) ? consultar(0, { ...comum, outFields: (ver.numeroLote || ver.npo) ? 'nm_lot' : 'OBJECTID', where: '1=1',
+      (ver.lotes || ver.npo || ver.atividades) ? consultar(0, { ...comum, outFields: (ver.numeroLote || ver.npo) ? 'nm_lot' : 'OBJECTID', where: '1=1',
         maxAllowableOffset: String(Math.max(0.15, q.mpp * 0.5)) }, cancelada).catch(() => []) : [],
       ver.areas ? consultar(4, { ...comum, outFields: 'nm_destin,nm_grupo_d', where: '1=1' }, cancelada).catch(() => []) : [],
       ver.atividades ? consultar(9, { ...comum, outFields: 'OBJECTID', where: '1=1' }, cancelada).catch(() => []) : [],
@@ -413,12 +421,12 @@ export class ProvedorVetorial extends ProvedorCanvas {
       g.strokeStyle = e.quadraBorda; g.lineWidth = nivel >= 17 ? 1.2 : 0.8; g.stroke();
     }
     // Lotes: divisas finas dentro das quadras.
-    if (ver.lotes && lotes.length) { // lotes carregados só como âncora do número predial não são desenhados
+    if ((ver.lotes || ver.atividades) && lotes.length) { // com Atividade Econômica, as divisas dos lotes também aparecem
       g.save();
       g.beginPath();
       for (const f of lotes) if (f.geometry?.rings) q.caminho(g, f.geometry.rings);
       g.lineJoin = 'round';
-      g.strokeStyle = e.loteBorda; g.lineWidth = nivel >= 19 ? 1.1 : 0.8; g.stroke();
+      g.strokeStyle = BASE.ligado ? (mapa ? '#000000' : '#FFFFFF') : e.loteBorda; g.lineWidth = nivel >= 19 ? 1.1 : 0.8; g.stroke(); // branco no satélite, preto no mapa (1.56)
       g.restore();
     }
 
@@ -472,7 +480,8 @@ export class ProvedorVetorial extends ProvedorCanvas {
         if (!f.geometry?.paths?.length) continue;
         g.beginPath(); q.caminho(g, f.geometry.paths);
         g.strokeStyle = 'rgba(60,60,60,.55)'; g.lineWidth = w + 1.6; g.stroke();
-        g.strokeStyle = corDirecao(f.geometry.paths); g.lineWidth = w; g.stroke();
+        g.strokeStyle = '#FFFFFF'; g.lineWidth = w; g.stroke(); // 1.56: todos os segmentos em branco
+        void corDirecao;
       }
       if (nivel >= 16) {
         const r = nivel >= 18 ? 3.2 : 2.4;
@@ -512,7 +521,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
     if (npo.length) {
       g.save(); g.beginPath();
       for (const f of npo) if (f.geometry?.rings) q.caminho(g, f.geometry.rings);
-      g.lineWidth = 1; g.strokeStyle = '#3949ab'; g.stroke();
+      g.lineWidth = 1; g.strokeStyle = this.modo === 'sobre' ? '#FFFFFF' : '#000000'; g.stroke(); // branco no satélite, preto no mapa (1.56)
       g.restore();
     }
     // Atividades econômicas (Base Cadastral): ponto por estabelecimento.
@@ -535,7 +544,9 @@ export class ProvedorVetorial extends ProvedorCanvas {
       }
     }
     // Nomes de rua: arteriais desde o nível 14, todas a partir do 16.
-    const nomeadas = ver.ruas === false ? [] : [...porClasse.expressa, ...porClasse.arterial, ...(nivel >= 15 ? porClasse.coletora : []), ...(nivel >= 16 ? porClasse.local : [])];
+    // 1.56: entre 8 km e 4 km de altura, só as avenidas principais e corredores; abaixo de 4 km, todas as ruas
+    const nomeadas = ver.ruas === false ? [] : ver.ruas === 'principais' ? [...porClasse.expressa, ...porClasse.arterial]
+      : [...porClasse.expressa, ...porClasse.arterial, ...(nivel >= 15 || BASE.ligado ? porClasse.coletora : []), ...(nivel >= 16 || (BASE.ligado && nivel >= 15) ? porClasse.local : [])];
     for (const f of nomeadas) {
       const t = nomeVia(f.attributes.nm);
       if (!t || nivel < 14) continue;

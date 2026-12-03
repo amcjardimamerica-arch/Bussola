@@ -58,9 +58,46 @@ export class Segmentos {
       const d = (ax + t * vx) ** 2 + (ay + t * vy) ** 2;
       if (d < dm) { dm = d; melhor = s; }
     }
+    // cruzamento: clique perto de uma ponta (até ~6 m) abre as ruas que se encontram ali
+    let ponta = null, dp = (0.00006) ** 2;
+    for (const s of this.lista) for (const p of s.paths) for (const v of [p[0], p[p.length - 1]]) {
+      const d = ((v[0] - ponto.lon) * kx) ** 2 + (v[1] - ponto.lat) ** 2;
+      if (d < dp) { dp = d; ponta = v; }
+    }
+    if (ponta) { this.abrirCruzamento(ponta); return true; }
     if (!melhor) return false;
     this.abrir(melhor);
     return true;
+  }
+
+  /** Ruas que se cruzam num ponto (pontas de segmentos a até ~5 m). */
+  abrirCruzamento(v) {
+    const kx = Math.cos((v[1] * Math.PI) / 180), perto = (q) => Math.hypot((q[0] - v[0]) * kx, q[1] - v[1]) < 0.00005;
+    const ruas = new Map();
+    for (const s of this.lista) if (s.paths.some((p) => perto(p[0]) || perto(p[p.length - 1]))) {
+      const nome = [s.a.tp_log, s.a.nm_log || s.a.nm].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+      if (nome) ruas.set(nome, (ruas.get(nome) || 0) + 1);
+    }
+    const id = this.identificar, nomes = [...ruas.keys()];
+    id.abrir({ titulo: nomes.length > 1 ? `${nomes[0]} × ${nomes[1]}` : (nomes[0] || 'Cruzamento'), subtitulo: 'Cruzamento de logradouros', ponto: { lon: v[0], lat: v[1], alt: NaN } });
+    id.corpo.textContent = '';
+    id.corpo.append(id.tabela(nomes.map((n, i) => [`Logradouro ${i + 1}`, n]).concat([['Segmentos que chegam ao ponto', String([...ruas.values()].reduce((a, b) => a + b, 0))]])));
+    this._piscar([]);
+  }
+
+  /** Destaca, piscando, todos os segmentos do logradouro escolhido (a sua extensão inteira na área vista). */
+  _piscar(segs) {
+    if (!this.fontePisca) { this.fontePisca = new Cesium.CustomDataSource('segmento-escolhido'); this.globo.viewer.dataSources.add(this.fontePisca); }
+    clearInterval(this._tPisca);
+    this.fontePisca.entities.removeAll();
+    if (!segs.length) { this.globo.redesenhar(); return; }
+    for (const s of segs) for (const p of s.paths) if (p.length > 1) this.fontePisca.entities.add({ polyline: { positions: Cesium.Cartesian3.fromDegreesArray(p.flat()), clampToGround: true, width: 7, material: Cesium.Color.fromCssColorString('#00E5FF') } });
+    this.fontePisca.show = true;
+    this._tPisca = setInterval(() => {
+      if (document.querySelector('#ficha')?.hidden) { this._piscar([]); return; } // ficha fechada: para de piscar
+      this.fontePisca.show = !this.fontePisca.show; this.globo.cena.requestRender();
+    }, 550);
+    this.globo.redesenhar();
   }
 
   aoClicar(pego) {
@@ -77,6 +114,7 @@ export class Segmentos {
     const meio = p0[Math.floor(p0.length / 2)] || [0, 0];
     id.abrir({ titulo: nome, subtitulo: `Segmento de logradouro · ${a.logbai || 'Goiânia'}`, ponto: { lon: meio[0], lat: meio[1], alt: NaN } });
     id.corpo.textContent = '';
+    this._piscar(this.lista.filter((s) => (a.id_log != null ? s.a.id_log === a.id_log : s.a.nm_log === a.nm_log)));
     const chave = `segmentos/${a.id || `${a.id_log}-${meio[0].toFixed(5)}-${meio[1].toFixed(5)}`}.json`;
     const local = `bussola:${chave}`;
     let d = guardado(local) || {};
