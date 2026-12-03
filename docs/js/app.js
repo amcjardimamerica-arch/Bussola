@@ -27,6 +27,7 @@ import { Energia3D } from './energia3d.js';
 import { Vias } from './viario.js';
 import { Equipamentos } from './equipamentos.js';
 import { Segmentos } from './segmentos.js';
+import { Sinaliza } from './sinaliza.js';
 import { CONTORNO } from './banco-desenho.js';
 import { restaurarGravacao, gravacaoAberta, gravacaoAte } from './gravacao.js';
 import { sincronizarManutencao } from './manutencao.js';
@@ -36,6 +37,7 @@ const Cesium = window.Cesium;
 // Botões de edição das divisas (Conselho Tutelar e Zonas Eleitorais), enquanto as divisas não forem travadas.
 let botoesEdicao = () => null;
 let aplicarEquipamentos = () => {};
+let sinaliza = null; // edição da sinalização (engrenagem), criada quando o Trânsito carrega
 let aplicarSegmentos = () => {};
 
 // Vias e Mobilidade: estado das opções (guardado no aparelho) e o que cada uma liga.
@@ -174,6 +176,15 @@ async function iniciar() {
             est.t[k] = v; viasGravar(est); aplicarVias();
             geral.querySelector('input').checked = presentes.some((x) => est.t[x]);
           }, true);
+          if (!['ciclovias', 'faixas_onibus'].includes(k)) { // rotas não têm engrenagem
+            const eng = el('button', { class: 'engrenagem', type: 'button', title: 'Incluir esta sinalização no mapa (clique de novo para sair)', onclick: (ev) => {
+              ev.preventDefault(); ev.stopPropagation();
+              const ligado = sinaliza?.alternar(k);
+              caixa.querySelectorAll('.engrenagem.ativa').forEach((x) => x.classList.remove('ativa'));
+              if (ligado) eng.classList.add('ativa');
+            } }, '⚙');
+            linha.append(eng);
+          }
           subs.push(linha); caixa.append(linha);
         }
       }
@@ -489,6 +500,7 @@ async function iniciar() {
     saude: false, social: false }).catch(() => {}); };
   aplicarEquipamentos();
   const vias = new Vias({ globo, identificar });
+  esperarTransito().then((T) => { sinaliza = new Sinaliza({ globo, identificar, transito: T, nomes: TRANSITO_NOMES }); app.sinaliza = sinaliza; }).catch(() => {});
   app.vias = vias;
   aplicarVias = async () => {
     const est = viasEstado(), on = viasLigado;
@@ -503,6 +515,7 @@ async function iniciar() {
       const quer = on && !!est.t[k] && (TRANSITO_GRUPOS.some(([, l]) => l.includes(k)) || TRANSITO_TRANSPORTE.includes(k));
       if (k === 'videomonitoramento') cam.cor = '#FF00FF'; // câmeras em rosa (1.56)
       if (quer !== T.ligada(cam.chave)) await T.ligar(cam.chave, quer);
+      if (quer) sinaliza?.aplicar(cam.chave); // exclusões, mudanças de lugar e de ângulo salvas
     }
   };
   esperarTransito().then((T) => { for (const cam of T.indice.camadas) { if (TRANSITO_NOMES[cam.chave]) cam.titulo = TRANSITO_NOMES[cam.chave]; if (cam.chave.startsWith('estudo_')) cam.icone = 'alerta'; } }).catch(() => {});
@@ -522,6 +535,7 @@ async function iniciar() {
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK, Cesium.KeyboardEventModifier.CTRL);
   maos.setInputAction((ev) => {
     const ponto = globo.pontoNaTela(ev.position);
+    if (sinaliza && (sinaliza.modo || sinaliza.mover) && sinaliza.aoClicarPonto(ponto)) return; // engrenagem: incluir ou reposicionar sinalização
     if (poligonos.desenho) { poligonos.clique(ponto); return; }
     if (medir.ativo) { medir.clique(ponto); return; }
     if (marcadores.aguardando) { if (ponto) marcadores.adicionar(ponto); return; }
@@ -541,9 +555,11 @@ async function iniciar() {
       identificar.corpo.append(identificar.tabela(f.linhas.filter(([, v]) => !/^https?:\/\//.test(String(v))).map(([r, v]) => [r, String(v)])));
       const links = f.linhas.filter(([, v]) => /^https?:\/\//.test(String(v)));
       if (links.length) identificar.corpo.append(el('div', { class: 'linha-botoes centro' }, ...links.map(([r, v]) => el('a', { class: 'botao-texto', href: String(v), target: '_blank', rel: 'noopener' }, r))));
+      const edicao = pego.id.billboard ? sinaliza?.botoesExistente(pego.id) : null; // girar, reposicionar, excluir (1.62)
+      if (edicao) identificar.corpo.append(edicao);
       return;
     }
-    if (vias.aoClicar(pego) || equipamentos.aoClicar(pego) || energia3d.aoClicar(pego) || poligonos.aoClicar(pego) || edificios.aoClicar(pego) || servicos.aoClicar(pego) || marcadores.aoClicar(pego) || drenagem.aoClicar(ponto) || vias.aoClicarPonto(ponto) || segmentos.aoClicarPonto(ponto) || geo360.aoClicar(ponto) || levantamento.aoClicar(pego, ponto)) return;
+    if (sinaliza?.aoClicar(pego) || vias.aoClicar(pego) || equipamentos.aoClicar(pego) || energia3d.aoClicar(pego) || poligonos.aoClicar(pego) || edificios.aoClicar(pego) || servicos.aoClicar(pego) || marcadores.aoClicar(pego) || drenagem.aoClicar(ponto) || vias.aoClicarPonto(ponto) || segmentos.aoClicarPonto(ponto) || geo360.aoClicar(ponto) || levantamento.aoClicar(pego, ponto)) return;
     if (eleicoes.aoClicar(ponto)) return; // mapa de eleição ligado: zona ou região inteira, nunca quadra ou lote
     if (ponto) identificar.emPonto(ponto);
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK);

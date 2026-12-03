@@ -228,6 +228,11 @@ const T = {
     return { titulo: d.titulo, linhas: d.campos.map((c, i) => [d.rotulos[i], e.transito.valores[i]]).filter(([, v]) => v !== '' && v != null) };
   },
   ligada(chave) { const f = this.fontes[chave]; return !!(f && ('_ligada' in f ? f._ligada : f.show)); },
+  /** Ícone de uma camada (para incluir sinalização nova pela engrenagem). */
+  iconeDe(chave) {
+    const cam = this.indice?.camadas.find((c) => c.chave === chave); if (!cam) return null;
+    return icone(chave === 'retencao' ? 'retencao' : chave === 'setas' ? 'seta' : cam.icone, cam.cor);
+  },
   /** Ângulo da rua em cada linha de retenção e seta (dados/transito/rotacoes.json), para girar o marcador. */
   _rotacoes() { return (this._rot ||= fetch(new URL('rotacoes.json', BASE)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))); },
 
