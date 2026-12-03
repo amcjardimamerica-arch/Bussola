@@ -673,7 +673,11 @@ def test_logs_de_acesso(mapa, servidor):
     pagina.wait_for_selector("#abrir-logs")
     assert not pagina.is_visible("#logs")
     pagina.evaluate("document.querySelector('#abrir-logs').click()")  # a validação ocupa a página ao carregar
-    assert pagina.is_visible("#logs") and pagina.is_visible("#logs-chave") and "Logs de acesso" in pagina.text_content("#logs")
+    # Desde a 1.33.1 a chave dos logs é a mesma senha do campo único da validação: #logs-chave é um
+    # campo oculto preenchido por ela, e o painel mostra só o botão "Ver logs".
+    assert pagina.is_visible("#logs") and pagina.is_visible("#logs-ver") and "Logs de acesso" in pagina.text_content("#logs")
+    assert pagina.get_attribute("#logs-chave", "type") == "hidden" and not pagina.is_visible("#logs-chave")
+    assert pagina.locator("#senha-corpo input[type=password]").count() == 1
     pagina.close()
 
 
