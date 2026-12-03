@@ -537,7 +537,7 @@ export class Camadas {
     for (const id of piscam) ids.delete(id);
     if (piscam.length && temServico(t.chave)) {
       e.camadaPisca = this.globo.adicionarTema(new ProvedorTema({ servico: t.chave, camadas: piscam, retangulo: this.globo.ret, credito: `${t.titulo}: Prefeitura de Goiânia (Mapa Fácil) · banco local` }), e.opacidade);
-      e.tPisca = setInterval(() => { if (e.camadaPisca) { e.camadaPisca.show = !e.camadaPisca.show; this.globo.cena.requestRender(); } }, 700);
+      e.tPisca = setInterval(() => { if (document.hidden) return; if (e.camadaPisca) { e.camadaPisca.show = !e.camadaPisca.show; this.globo.cena.requestRender(); } }, 1000);
     }
     if (ids.size) {
       const lista = [...ids].sort((a, b) => a - b);

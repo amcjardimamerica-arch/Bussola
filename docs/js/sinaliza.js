@@ -33,7 +33,10 @@ export class Sinaliza {
   alternar(chave) {
     this.modo = this.modo === chave ? null : chave;
     this.mover = null;
-    this.globo.cena.canvas.style.cursor = this.modo ? 'copy' : '';
+    // o cursor vira o ícone da sinalização escolhida
+    const ic = this.modo ? this._icone(this.modo) : null;
+    const url = ic ? (typeof ic === 'string' ? ic : ic.toDataURL?.()) : null;
+    this.globo.cena.canvas.style.cursor = this.modo ? (url ? `url(${url}) 24 24, copy` : 'copy') : '';
     return this.modo === chave;
   }
 

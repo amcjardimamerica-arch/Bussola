@@ -162,7 +162,7 @@ const T = {
       await this.viewer.dataSources.add(fonte);
       this.fontes[chave] = fonte;
       // 1.59: quebra-molas e faixas elevadas piscando (a fonte aparece e some enquanto estiver ligada)
-      if (/^quebra_molas/.test(chave)) { fonte._ligada = true; setInterval(() => { if (fonte._ligada) { fonte.show = !fonte.show; this.viewer.scene.requestRender(); } }, 650); }
+      if (/^quebra_molas/.test(chave)) { fonte._ligada = true; setInterval(() => { if (document.hidden) return; if (fonte._ligada) { fonte.show = !fonte.show; this.viewer.scene.requestRender(); } }, 1000); }
       this._aplicarFiltro(chave);
     }
     if (fonte) { fonte.show = ligado; if ('_ligada' in fonte) fonte._ligada = ligado; }

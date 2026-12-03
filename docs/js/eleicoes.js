@@ -6,6 +6,7 @@
 // As divisas são duas linhas pretas com uma vermelha (#FF0000) no meio, as três da mesma largura (1.26.0) — diferentes das divisas de
 // bairro (preta, amarela, preta) — e cada área tem uma cor clara própria. Com um desses mapas ligado, o clique
 // seleciona a zona/região inteira (ou o colégio de votação), nunca quadra ou lote.
+import { noChao } from './globo.js';
 import { gravacaoAberta, gravarDado, repoDoSite } from './gravacao.js';
 import { CFG, VERSAO } from './config.js';
 import { el, pedirJSON, fmtNum, aviso } from './util.js';
@@ -157,22 +158,35 @@ export class Eleicoes {
     await this.globo.viewer.dataSources.add(this._alcas);
     const cena = this.globo.cena, ctrl = cena.screenSpaceCameraController;
     this._h = new Cesium.ScreenSpaceEventHandler(cena.canvas);
+    // 1.64: o ponto segue o relevo (antes ficava na altura zero e, com o mapa inclinado, aparecia fora da linha);
+    // ponto do meio da linha cria um vértice novo; botão direito (ou Delete) exclui o vértice — como no Google Earth.
+    const lonLatDaTela = (pos) => {
+      const pt = this.globo.pontoNaTela?.(pos);
+      if (pt) return [pt.lon, pt.lat];
+      const c = this.globo.camera.pickEllipsoid(pos); if (!c) return null;
+      const g = Cesium.Cartographic.fromCartesian(c); return [Cesium.Math.toDegrees(g.longitude), Cesium.Math.toDegrees(g.latitude)];
+    };
     let arrasto = null;
     this._h.setInputAction((m) => {
       const pk = cena.pick(m.position);
+      if (pk?.id?.meio) { // ponto do meio: vira um vértice novo em todas as áreas que têm esse trecho
+        const { segs, lon, lat } = pk.id.meio, pontos = [];
+        for (const sg of segs) { const novo = [lon, lat]; const k = sg.anel.indexOf(sg.b); if (k < 0) continue; sg.anel.splice(k, 0, novo); pontos.push(novo); }
+        if (!pontos.length) return;
+        arrasto = { v: { pontos }, ent: pk.id }; this._ultimo = arrasto.v; ctrl.enableInputs = false;
+        return;
+      }
       const v = pk?.id?.vertice;
       if (!v) return;
-      arrasto = { v, ent: pk.id };
+      arrasto = { v, ent: pk.id }; this._ultimo = v;
       ctrl.enableInputs = false;
     }, Cesium.ScreenSpaceEventType.LEFT_DOWN);
     this._h.setInputAction((m) => {
       if (!arrasto) return;
-      const c = this.globo.camera.pickEllipsoid(m.endPosition);
-      if (!c) return;
-      const g = Cesium.Cartographic.fromCartesian(c);
-      const lon = Cesium.Math.toDegrees(g.longitude), lat = Cesium.Math.toDegrees(g.latitude);
-      for (const p of arrasto.v.pontos) { p[0] = lon; p[1] = lat; }
-      arrasto.ent.position = Cesium.Cartesian3.fromDegrees(lon, lat);
+      const ll = lonLatDaTela(m.endPosition);
+      if (!ll) return;
+      for (const p of arrasto.v.pontos) { p[0] = ll[0]; p[1] = ll[1]; }
+      arrasto.ent.position = noChao(ll[0], ll[1]);
       this.globo.redesenhar();
     }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
     this._h.setInputAction(() => {
@@ -182,6 +196,22 @@ export class Eleicoes {
       this.alterado = true;
       this._redesenharDivisas();
     }, Cesium.ScreenSpaceEventType.LEFT_UP);
+    const excluir = (v) => {
+      if (!v) return;
+      for (const a of this.areas) for (const r of a.aneis) {
+        if (r.length <= 4) continue; // o anel precisa de ao menos 3 vértices
+        for (const p of v.pontos) {
+          const k = r.indexOf(p); if (k < 0) continue;
+          const fechado = r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1];
+          r.splice(k, 1);
+          if (fechado && (k === 0 || k === r.length)) { if (k === 0) r.pop(); r.push([r[0][0], r[0][1]]); } // refaz o fechamento do anel
+        }
+      }
+      this._ultimo = null; this.alterado = true; this._redesenharDivisas();
+    };
+    this._h.setInputAction((m) => { const pk = cena.pick(m.position); if (pk?.id?.vertice) excluir(pk.id.vertice); }, Cesium.ScreenSpaceEventType.RIGHT_CLICK);
+    this._tecla = (ev) => { if ((ev.key === 'Delete' || ev.key === 'Backspace') && this._ultimo && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) { ev.preventDefault(); excluir(this._ultimo); } };
+    document.addEventListener('keydown', this._tecla);
     this._aoMover = () => this._mostrarAlcas();
     this.globo.camera.moveEnd.addEventListener(this._aoMover);
     this._mostrarAlcas();
@@ -192,6 +222,7 @@ export class Eleicoes {
     if (!this.editando) return;
     this.editando = false;
     this._h?.destroy(); this._h = null;
+    if (this._tecla) document.removeEventListener('keydown', this._tecla);
     if (this._aoMover) this.globo.camera.moveEnd.removeEventListener(this._aoMover);
     if (this._alcas) this.globo.viewer.dataSources.remove(this._alcas, true);
     this._alcas = null;
@@ -219,15 +250,32 @@ export class Eleicoes {
       gr.areas.add(a);
     }
     const lista = [...grupos.values()];
-    const passo = Math.max(1, Math.ceil(lista.length / 900));
-    lista.forEach((v, i) => {
-      if (i % passo) return;
+    if (lista.length > 1500) { // muitos pontos na tela: aproxime (antes só parte dos pontos aparecia, fora da linha)
+      aviso('Aproxime o mapa para editar: há pontos demais nesta vista.');
+      this.globo.redesenhar();
+      return;
+    }
+    for (const v of lista) {
       const [lon, lat] = v.pontos[0];
       const divisa = v.areas.size > 1;
-      this._alcas.entities.add({ vertice: v, position: Cesium.Cartesian3.fromDegrees(lon, lat),
+      this._alcas.entities.add({ vertice: v, position: noChao(lon, lat),
         point: { pixelSize: divisa ? 11 : 8, color: divisa ? Cesium.Color.fromCssColorString('#FF0000') : Cesium.Color.WHITE,
           outlineColor: Cesium.Color.BLACK, outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY } });
-    });
+    }
+    // pontos do meio de cada trecho (menores e translúcidos): arrastar um deles cria um vértice novo ali
+    const meios = new Map();
+    for (const a of this.areas) for (const r of a.aneis) for (let i = 0; i + 1 < r.length; i++) {
+      const p = r[i], q2 = r[i + 1];
+      const mx = (p[0] + q2[0]) / 2, my = (p[1] + q2[1]) / 2;
+      if (mx < o || mx > l || my < s || my > n) continue;
+      const k = [chave(p), chave(q2)].sort().join('|');
+      if (!meios.has(k)) meios.set(k, { lon: mx, lat: my, segs: [] });
+      meios.get(k).segs.push({ anel: r, b: q2 });
+    }
+    if (meios.size <= 2500) for (const m of meios.values()) {
+      this._alcas.entities.add({ meio: m, position: noChao(m.lon, m.lat),
+        point: { pixelSize: 6, color: Cesium.Color.WHITE.withAlpha(0.55), outlineColor: Cesium.Color.BLACK.withAlpha(0.6), outlineWidth: 1, disableDepthTestDistance: Number.POSITIVE_INFINITY } });
+    }
     this.globo.redesenhar();
   }
 

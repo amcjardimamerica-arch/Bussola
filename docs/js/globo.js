@@ -109,7 +109,8 @@ export class Globo {
       fullscreenButton: false, infoBox: false, selectionIndicator: false, scene3DOnly: true,
       requestRenderMode: true, maximumRenderTimeChange: Infinity,
       creditContainer: document.getElementById('creditos-cesium'),
-      contextOptions: { webgl: { preserveDrawingBuffer: true } }, // permite "Salvar imagem"
+      // 1.64 (GPU): sem preserveDrawingBuffer — a imagem do "Salvar imagem" é capturada logo depois de um desenho
+      useBrowserRecommendedResolution: true, // resolução recomendada pelo navegador (sem multiplicar por telas de alta densidade)
     });
     this.viewer = viewer;
     const cena = viewer.scene;
@@ -118,7 +119,7 @@ export class Globo {
     cena.globe.depthTestAgainstTerrain = true;
     cena.globe.enableLighting = false;
     cena.globe.showGroundAtmosphere = false;
-    cena.fog.enabled = true;
+    cena.fog.enabled = false; // 1.64 (GPU): sem neblina
     cena.highDynamicRange = false;
     cena.screenSpaceCameraController.minimumZoomDistance = CFG.camera.distanciaMinima;
     cena.screenSpaceCameraController.maximumZoomDistance = 3e7;
@@ -160,7 +161,7 @@ export class Globo {
    * globo segue redesenhando por mais 2,5 s e enquanto houver algo ainda sendo montado (ver _vigiarMontagem).
    */
   redesenhar() {
-    this._redesenharAte = Math.max(this._redesenharAte || 0, performance.now() + 2500);
+    this._redesenharAte = Math.max(this._redesenharAte || 0, performance.now() + 1000);
     this.cena.requestRender();
   }
 
@@ -502,6 +503,7 @@ export class Globo {
   /** PNG da vista atual. */
   capturar() {
     this.cena.render();
+    this.viewer.render(); // desenha e captura no mesmo instante (o quadro não fica mais guardado na memória)
     return new Promise((ok) => this.cena.canvas.toBlob(ok, 'image/png'));
   }
 }

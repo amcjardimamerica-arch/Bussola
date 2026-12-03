@@ -155,8 +155,18 @@ async function iniciar() {
         el('span', { class: 'interruptor' }, el('input', { type: 'checkbox', checked: !!ligado, onchange: (e) => aoMudar(e.target.checked) }), el('span', {})));
       const mudar = (k) => (v) => { est[k] = v; viasGravar(est); aplicarVias(); };
       const marcar = (x) => { x.setAttribute('data-tc', '1'); return x; };
+      const porEngrenagem = (linha, k) => {
+        const eng = el('button', { class: 'engrenagem', type: 'button', title: 'Incluir esta sinalização no mapa (clique de novo para sair)', onclick: (ev) => {
+          ev.preventDefault(); ev.stopPropagation();
+          const ligado = sinaliza?.alternar(k);
+          caixa.querySelectorAll('.engrenagem.ativa').forEach((x) => x.classList.remove('ativa'));
+          if (ligado) eng.classList.add('ativa');
+        } }, '⚙');
+        linha.append(eng);
+        return linha;
+      };
       const tc = [marcar(chave('Terminais de ônibus', est.terminais, mudar('terminais'), true)), marcar(chave('Rotas de ônibus', est.rotas, mudar('rotas'), true)), marcar(chave('Pontos e paradas de ônibus', est.paradas, mudar('paradas'), true)),
-        marcar(chave(TRANSITO_NOMES.estudo_onibus, est.t.estudo_onibus, (v) => { est.t.estudo_onibus = v; viasGravar(est); aplicarVias(); }, true))];
+        porEngrenagem(marcar(chave(TRANSITO_NOMES.estudo_onibus, est.t.estudo_onibus, (v) => { est.t.estudo_onibus = v; viasGravar(est); aplicarVias(); }, true)), 'estudo_onibus')];
       const transporte = [chave('Transporte Coletivo', est.rotas || est.paradas || est.t.estudo_onibus, (v) => { est.rotas = est.paradas = est.terminais = v; est.t.estudo_onibus = v; viasGravar(est); aplicarVias(); tc.forEach((x) => { x.querySelector('input').checked = v; }); }), ...tc];
       caixa.append(
         chave('Avenidas e Eixos Principais', est.avenidas, mudar('avenidas')),
@@ -177,15 +187,7 @@ async function iniciar() {
             est.t[k] = v; viasGravar(est); aplicarVias();
             geral.querySelector('input').checked = presentes.some((x) => est.t[x]);
           }, true);
-          if (!['ciclovias', 'faixas_onibus'].includes(k)) { // rotas não têm engrenagem
-            const eng = el('button', { class: 'engrenagem', type: 'button', title: 'Incluir esta sinalização no mapa (clique de novo para sair)', onclick: (ev) => {
-              ev.preventDefault(); ev.stopPropagation();
-              const ligado = sinaliza?.alternar(k);
-              caixa.querySelectorAll('.engrenagem.ativa').forEach((x) => x.classList.remove('ativa'));
-              if (ligado) eng.classList.add('ativa');
-            } }, '⚙');
-            linha.append(eng);
-          }
+          if (!['ciclovias', 'faixas_onibus'].includes(k)) porEngrenagem(linha, k); // rotas não têm engrenagem
           subs.push(linha); caixa.append(linha);
         }
       }

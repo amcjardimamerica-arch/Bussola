@@ -94,9 +94,10 @@ export class Segmentos {
     for (const s of segs) for (const p of s.paths) if (p.length > 1) this.fontePisca.entities.add({ polyline: { positions: Cesium.Cartesian3.fromDegreesArray(p.flat()), clampToGround: true, width: 7, material: Cesium.Color.fromCssColorString('#00E5FF') } });
     this.fontePisca.show = true;
     this._tPisca = setInterval(() => {
+      if (document.hidden) return;
       if (document.querySelector('#ficha')?.hidden) { this._piscar([]); return; } // ficha fechada: para de piscar
       this.fontePisca.show = !this.fontePisca.show; this.globo.cena.requestRender();
-    }, 550);
+    }, 1000);
     this.globo.redesenhar();
   }
 
