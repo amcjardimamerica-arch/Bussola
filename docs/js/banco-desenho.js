@@ -39,6 +39,14 @@ function imagemDe(sim) {
   return r;
 }
 
+/**
+ * 1.57: delimitação padrão — linha branca no satélite e preta no mapa — para áreas públicas, imóveis públicos, áreas
+ * particulares, cadastro imobiliário, patrimônio histórico e circunscrição (a cor é trocada pelo app conforme o fundo).
+ */
+export const CONTORNO = { cor: '#FFFFFF' };
+const COM_CONTORNO = { Mapa_UsoDoSoloNew: null, Mapa_Simplifica_Goiania_UsoDoSolo: null, Mapa_PatrimonioHistorico: [0, 1, 2, 4, 6], Mapa_Limites: [3] };
+const temContorno = (s, id) => s in COM_CONTORNO && (COM_CONTORNO[s] === null || COM_CONTORNO[s].includes(Number(id)));
+
 /** Ícone de árvore (3: existente), muda (4: plantio previsto/feito) e toco (5: remoção de toco). */
 const _iconesArvore = new Map();
 function iconeArvore(id) {
@@ -219,8 +227,9 @@ export class ProvedorTema {
       if (info.z != null && info.zv == null && nivel < info.z - 1) continue;
       // Meio Ambiente (1.42): árvores, plantios e tocos só de perto (nível 16+, ~1,5 km), com ícone próprio do tamanho
       // da copa, para não cobrirem o mapa nem aparecerem fora do lugar ao afastar.
-      const arvore = info._s === 'Mapa_MeioAmbiente' && [3, 4, 5].includes(Number(info._id));
-      if (arvore && nivel < 14) continue;
+      const historica = info._s === 'Mapa_PatrimonioHistorico' && Number(info._id) === 3; // árvores históricas: ícone de árvore
+      const arvore = historica || (info._s === 'Mapa_MeioAmbiente' && [3, 4, 5].includes(Number(info._id)));
+      if (arvore && !historica && nivel < 14) continue;
       const campos = camposDoDesenho(meta, info);
       let d;
       try { d = await fornecer(info._s, info._id, caixa, campos, opcoes); }
@@ -254,7 +263,7 @@ export class ProvedorTema {
         const sim = simboloDe(ren, valores, campos);
         if (!sim) continue;
         if (tipo === 'ponto' && arvore) {
-          const icone = iconeArvore(Number(info._id)), t = nivel >= 19 ? 18 : nivel >= 18 ? 14 : nivel >= 17 ? 10 : nivel >= 16 ? 7 : nivel >= 15 ? 5 : 4;
+          const icone = iconeArvore(historica ? 3 : Number(info._id)), t = historica ? (nivel >= 17 ? 22 : 16) : nivel >= 19 ? 18 : nivel >= 18 ? 14 : nivel >= 17 ? 10 : nivel >= 16 ? 7 : nivel >= 15 ? 5 : 4;
           for (let k = p0; k < p1; k++) for (let a = ini(k); a < partes[k]; a++) g.drawImage(icone, pxX(xy[a * 2]) - t / 2, pxY(xy[a * 2 + 1]) - t / 2, t, t);
           continue;
         }
@@ -274,7 +283,8 @@ export class ProvedorTema {
             g.fill('evenodd');
           }
           const o = sim.outline;
-          if (o && o.color && o.width && o.style !== 'esriSLSNull') { g.setLineDash(tracejado(o.style, o.width * PT)); g.lineWidth = Math.max(0.6, o.width * PT); g.strokeStyle = corCss(o.color, alfa); g.stroke(); g.setLineDash([]); }
+          if (temContorno(info._s, info._id)) { g.lineWidth = 1.4; g.strokeStyle = CONTORNO.cor; g.stroke(); }
+          else if (o && o.color && o.width && o.style !== 'esriSLSNull') { g.setLineDash(tracejado(o.style, o.width * PT)); g.lineWidth = Math.max(0.6, o.width * PT); g.strokeStyle = corCss(o.color, alfa); g.stroke(); g.setLineDash([]); }
         } else {
           const linha = sim.type === 'esriSLS' ? sim : sim.outline || sim;
           if (linha.style === 'esriSLSNull' || !linha.color) continue;

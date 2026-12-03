@@ -215,6 +215,23 @@ export class Identificar {
     const estado = el('p', { class: 'nota carregando' }, 'Consultando…');
     this.corpo.append(estado);
 
+    // 1.57: se o clique cai num objeto de uma camada ligada (patrimônio histórico, documentação de bairros, limites
+    // administrativos, antenas, fibra, nascentes…), abre a janela só com os dados desse objeto — não a do bairro/lote.
+    const ativos = this.camadas.ativos();
+    if (ativos.length) {
+      const achados = (await Promise.all(ativos.map(({ tema, ids }) => this._identify(tema.url, 'visible', ids, ponto, 6)
+        .then((r) => ({ tema, res: r.results || [] })).catch(() => ({ tema, res: [] }))))).filter((x) => x.res.length);
+      if (n !== this.pedido) return;
+      if (achados.length) {
+        estado.remove();
+        const r0 = achados[0].res[0];
+        const nome = !vazio(r0.value) && r0.value !== r0.attributes.OBJECTID ? String(r0.value).trim() : '';
+        this.titulo(nome || r0.layerName, [r0.layerName !== nome ? r0.layerName : '', achados[0].tema.titulo, 'Goiânia'].filter(Boolean).join(' · '));
+        if (r0.geometry) this.destacar(r0.geometry, { cor: Cesium.Color.CYAN });
+        for (const a of achados) this._mostrarTema(a.tema, a.res);
+        return;
+      }
+    }
     const base = this.camadas.consultaBase();
     const tarefas = [];
     if (base && base.ids.length) {
@@ -226,11 +243,6 @@ export class Identificar {
         .catch((e) => n === this.pedido && this.corpo.append(el('p', { class: 'nota erro' },
           `Não foi possível ler os dados do lote agora (${e.message}). Verifique a internet e tente de novo. `,
           el('button', { class: 'botao-texto', onclick: () => this.emPonto(ponto) }, 'Tentar de novo')))));
-    }
-    for (const { tema, ids } of this.camadas.ativos()) {
-      tarefas.push(this._identify(tema.url, 'visible', ids, ponto, 6)
-        .then((r) => n === this.pedido && this._mostrarTema(tema, r.results || []))
-        .catch((e) => n === this.pedido && this.corpo.append(el('p', { class: 'nota erro' }, `${tema.titulo}: ${e.message}`))));
     }
     await Promise.allSettled(tarefas);
     if (n !== this.pedido) return;

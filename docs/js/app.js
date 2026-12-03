@@ -27,6 +27,7 @@ import { Energia3D } from './energia3d.js';
 import { Vias } from './viario.js';
 import { Equipamentos } from './equipamentos.js';
 import { Segmentos } from './segmentos.js';
+import { CONTORNO } from './banco-desenho.js';
 import { restaurarGravacao, gravacaoAberta, gravacaoAte } from './gravacao.js';
 import { sincronizarManutencao } from './manutencao.js';
 import { relatorio as relatorioDesempenho, zerar as zerarDesempenho } from './desempenho.js';
@@ -196,22 +197,26 @@ async function iniciar() {
         alvo.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, titulo)), el('span', { class: 'interruptor' }, geral, el('span', {}))));
         if (itens.length > 1) itens.forEach(([, rot], n) => alvo.append(el('label', { class: 'item-marcacao' }, caixas[n], el('span', {}, rot))));
       };
-      // Áreas públicas: os itens próprios (verdes, imóveis, grande equipamento) dentro do subtítulo, com a Área Pública Municipal
-      const areas = el('div', { class: 'sub-extra' });
-      [['areasVerdes', 'Áreas verdes e praças (verde)'], ['imoveisPublicos', 'Imóveis públicos (amarelo)'], ['eq_grande', 'Grande equipamento']].forEach(([k, rot]) => {
-        areas.append(el('label', { class: 'item-marcacao mostrar' }, el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; mudou(); } }), el('span', {}, rot)));
-      });
+      // 1.57: itens próprios dentro de cada subtítulo — praças/parques/áreas verdes em Áreas Públicas; áreas
+      // institucionais em Imóveis Públicos; Prédios (3D) e Condomínios em Áreas Particulares; Grande Equipamento à parte.
+      const extra = (itens) => { const d = el('div', { class: 'sub-extra' });
+        for (const [k, rot] of itens) d.append(el('label', { class: 'item-marcacao mostrar' }, el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; mudou(); } }), el('span', {}, rot)));
+        return d; };
+      const areas = extra([['areasVerdes', 'Praças, parques e áreas verdes']]);
+      const imoveis = extra([['imoveisPublicos', 'Áreas institucionais']]);
+      const partic = extra([['condContornos', 'Condomínios']]);
       const ed = el('div', { class: 'sub-extra' });
       edificios.montarEm(ed);
-      const cond = el('div', {});
-      bloco(cond, 'Condomínios', [['condContornos', 'Condomínios']]);
+      const grande = el('div', {});
+      bloco(grande, 'Grande Equipamento', [['eq_grande', 'Grande Equipamento']]);
       setTimeout(() => {
         const corpo = caixa.closest('.tema-corpo') || caixa.parentElement;
         const sub = (n) => [...(corpo?.querySelectorAll('.compartimento') || [])].find((x) => x.dataset.sub === n);
-        const ap = sub('Áreas públicas'), eu = sub('Edificações e Uso do Solo');
-        if (ap) ap.insertBefore(areas, ap.children[1] || null); else caixa.append(areas);
-        if (eu) { eu.insertBefore(ed, eu.children[1] || null); eu.after(cond); } else caixa.append(ed, cond);
-        ap?.classList.remove('unico'); ap?.querySelectorAll(':scope > ul.arvore').forEach((u) => { u.hidden = false; });
+        const ap = sub('Áreas Públicas'), ip = sub('Imóveis Públicos'), pa = sub('Áreas Particulares');
+        const por = (comp, ...nos) => { if (!comp) { caixa.append(...nos); return; } for (const n of nos.reverse()) comp.insertBefore(n, comp.children[1] || null);
+          comp.classList.remove('unico'); comp.querySelectorAll(':scope > ul.arvore').forEach((u) => { u.hidden = false; }); };
+        por(ap, areas); por(ip, imoveis); por(pa, ed, partic);
+        if (ip) ip.after(grande); else caixa.append(grande);
       }, 0);
     },
     cadastroLigar: (ligado) => { BASE.cadastroLigado = ligado; gravarBase(); app.refazerMapas?.(); aplicarEquipamentos(); },
@@ -252,6 +257,7 @@ async function iniciar() {
   const bases = globo.basesDisponiveis();
   const baseInicial = bases.some((b) => b.chave === hash.b) ? hash.b : globo.basePadrao;
   await globo.definirBase(baseInicial);
+  CONTORNO.cor = baseInicial === 'mapa' ? '#000000' : '#FFFFFF';
 
   // -------------------------------------------------------------- painéis
   const painel = $('#painel');
@@ -292,7 +298,11 @@ async function iniciar() {
     if (levantamento.dados) levantamento.redesenhar(); // número do lote: uma vez só, conforme o fundo
   };
   const trocarBase = async (chave) => {
-    try { await globo.definirBase(chave); marcarBase(); atualizarLink(); }
+    try { await globo.definirBase(chave); marcarBase(); atualizarLink();
+      // delimitações: brancas no satélite, pretas no mapa; redesenha as camadas ligadas com a cor nova
+      const cor = chave === 'mapa' ? '#000000' : '#FFFFFF';
+      if (CONTORNO.cor !== cor) { CONTORNO.cor = cor; for (const [k] of camadas.porTema) if (camadas._desenhadas(k).size) camadas._aplicar(k); }
+    }
     catch (e) { aviso(`Não foi possível carregar essa imagem: ${e.message}`, 'alerta'); }
   };
   app.trocarBase = trocarBase;

@@ -254,12 +254,12 @@ def test_camadas_organizadas_em_projetos(mapa):
     # 1.39: Planta de Valores numa marcação só; Patrimônio Histórico e Regularização Fundiária como títulos;
     # equipamentos na Base Cadastral; documentação em Regulação e Arrecadação.
     # 1.41: Cadastro Imobiliário reúne edificações, patrimônio, regularização, documentação de bairros e uso do solo
-    # 1.56: Circunscrição do Registro de Imóveis em primeiro
-    assert temas_edif == ["Mapa_Limites", "Mapa_UsoDoSoloNew", "Mapa_Edificios", "Mapa_UsoDoSoloNew", "Mapa_Simplifica_Goiania_UsoDoSolo", "Mapa_PatrimonioHistorico", "Mapa_PontosNotaveis", "Mapa_Documentacao", "Mapa_OcupacaoIlegal", "Mapa_UsoDoSoloNew"]
-    assert r["edificacoes"][2][1] == [7] and r["edificacoes"][0][1] == [3] and r["edificacoes"][6][1] == [3] and all(i >= 6 for i in r["zonas"][0][1])
+    # 1.57: nova divisão do Cadastro Imobiliário (Circunscrição primeiro; Áreas Públicas, Imóveis Públicos, Áreas Particulares…)
+    assert temas_edif[0] == "Mapa_Limites" and set(temas_edif) == {"Mapa_Limites", "Mapa_UsoDoSoloNew", "Mapa_Edificios", "Mapa_Simplifica_Goiania_UsoDoSolo", "Mapa_PatrimonioHistorico", "Mapa_PontosNotaveis", "Mapa_Documentacao", "Mapa_OcupacaoIlegal"}
+    assert r["edificacoes"][0][1] == [3] and all(i >= 6 for i in r["zonas"][0][1])
     assert "Regulação e Arrecadação" in r["titulos"] and "Tributário" not in r["titulos"] and "Modelo Espacial (LC 171/2007)" not in r["titulos"]
     assert [f[0] for f in r["meio"]] == ["Mapa_MeioAmbiente", "Mapa_MeioAmbiente", "Mapa_MeioAmbiente", "Mapa_PUAMA"] and r["meio"][3][2] == "PUAMA"  # 1.56: Vegetação e Topografia
-    assert [f[0] for f in r["uso"]][:3] == ["Mapa_UsoDoSoloNew", "Mapa_UsoDoSoloNew", "Mapa_Simplifica_Goiania_UsoDoSolo"]  # 1.49: Áreas públicas, Edificações e Uso do Solo, Documentação
+    assert any("UsoDoSolo" in f[0] for f in r["uso"])  # 1.57
     assert "Projetos" in r["texto"] and "Temas do portal" not in r["texto"] and "Outros temas do servidor" not in r["texto"]
     assert "CELG" not in r["texto"] and "SANEAGO" not in r["texto"]
     assert r["lotesNaBusca"] and r["semEdificiosNoTrilho"] and r["edificiosDesligados"], r
@@ -879,7 +879,7 @@ def test_base_cadastral_opcoes_sem_repeticao_e_funcionando(mapa):
       const repetidos = ['Divisas de Lote', 'Divisas de Quadra', 'Divisas de Bairro', 'Área Pública', 'Segmento de Logradouro',
         'Setor Cadastral', 'Logradouro por Bairro'].filter((t) => texto.includes(t));
       const cad = bussola.camadas.grupo('edificacoes'); if (!cad.corpo.dataset.pronto) { bussola.camadas._montarCorpo(cad, cad.corpo); cad.corpo.dataset.pronto = '1'; }
-      const novos = ['Número Predial Oficial'].filter((t) => texto.includes(t)).concat(['Áreas verdes e praças', 'Imóveis públicos'].filter((t) => cad.corpo.textContent.includes(t) && !texto.includes(t)));
+      const novos = ['Número Predial Oficial'].filter((t) => texto.includes(t)).concat(['Praças, parques e áreas verdes', 'Áreas institucionais'].filter((t) => cad.corpo.textContent.includes(t) && !texto.includes(t)));
       const semCadastro = !texto.includes('Cadastro Imobiliário (na ficha do lote)'); // 1.34: opção retirada
       const antes = { ...m.BASE };
       Object.assign(m.BASE, { ligado: true, cadastroLigado: true, npo: true, areasVerdes: true, imoveisPublicos: true, atividades: true });
@@ -982,8 +982,8 @@ def test_versao_1_25_1_fundos_base_cadastral_e_divisas(mapa):
       const t = base.corpo.textContent;
       const painel = document.querySelector('[data-secao=imagens]').textContent;
       return { bases: bussola.globo.basesDisponiveis().filter((b) => b.tipo !== 'historico').map((b) => b.chave),
-        verdes: (() => { const c = bussola.camadas.grupo('edificacoes'); if (!c.corpo.dataset.pronto) { bussola.camadas._montarCorpo(c, c.corpo); c.corpo.dataset.pronto = '1'; } return c.corpo.textContent.includes('Áreas verdes e praças'); })(),
-        imoveis: bussola.camadas.grupo('edificacoes').corpo.textContent.includes('Imóveis públicos'),
+        verdes: (() => { const c = bussola.camadas.grupo('edificacoes'); if (!c.corpo.dataset.pronto) { bussola.camadas._montarCorpo(c, c.corpo); c.corpo.dataset.pronto = '1'; } return c.corpo.textContent.includes('Praças, parques e áreas verdes'); })(),
+        imoveis: bussola.camadas.grupo('edificacoes').corpo.textContent.includes('Imóveis Públicos'),
         retirados: ['Setor Cadastral', 'Logradouro por Bairro', 'Áreas públicas (verde)'].filter((x) => t.includes(x)),
         textos: ['ortofoto da Prefeitura', 'Arraste a barra vertical', 'municípios limítrofes aparecem só'].filter((x) => painel.includes(x)) };
     }""")

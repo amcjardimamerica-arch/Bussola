@@ -18,14 +18,17 @@ export const ORGANIZACAO = [
   // Cadastro Imobiliário (1.41): áreas verdes e imóveis públicos (com os equipamentos), edificações em 3D, Planta de
   // Valores, Patrimônio Histórico, Regularização Fundiária, Documentação de Bairros e Uso do Solo, num título só.
   { chave: 'edificacoes', titulo: 'Cadastro Imobiliário', especial: 'cadastro', semFerramentas: true, semOpacidade: true, fontes: [
-    // ordem (1.49): Opacidade, Áreas públicas (+ Área Pública Municipal), Edificações e Uso do Solo, Condomínios (painel),
-    // Circunscrição, Patrimônio Histórico, Documentação de Bairros (+ Regularização Fundiária e Parcelamento em aprovação).
-    // Numeração Predial Oficial, Divisas de Lote e Logradouros saíram (estão na Base Cadastral); Segmentos foram para lá.
+    // 1.57 (Alterações, título II): Circunscrição; Áreas Públicas (praças, parques e áreas de uso comum, por esfera;
+    // "Não identificado" junto de Municipal); Imóveis Públicos (por esfera); Grande Equipamento (painel); Áreas Particulares
+    // (Prédios, Condomínios, Planta de Valores, Particular, Glebas, Vazios, Unidades Territoriais); Cadastro Imobiliário
+    // (Proprietário); Patrimônio Histórico; Documentação de Bairros.
     { tema: 'Mapa_Limites', ids: [3], sub: 'Circunscrição do Registro de Imóveis' },
-    { tema: 'Mapa_UsoDoSoloNew', ids: [7], sub: 'Áreas públicas' },
-    { tema: 'Mapa_Edificios', ids: [7], sub: 'Edificações e Uso do Solo' },
-    { tema: 'Mapa_UsoDoSoloNew', ids: [0, 14, 16], sub: 'Edificações e Uso do Solo' },
-    { tema: 'Mapa_Simplifica_Goiania_UsoDoSolo', ids: [3], sub: 'Edificações e Uso do Solo' },
+    { tema: 'Mapa_UsoDoSoloNew', ids: [10, 8, 9, 12], sub: 'Áreas Públicas', plano: true, juntar: { 10: [12] } },
+    { tema: 'Mapa_UsoDoSoloNew', ids: [3, 1, 2], sub: 'Imóveis Públicos', plano: true, nomes: { 1: 'Estadual' } },
+    { tema: 'Mapa_Edificios', ids: [7], sub: 'Áreas Particulares' },
+    { tema: 'Mapa_UsoDoSoloNew', ids: [11, 14, 16], sub: 'Áreas Particulares', plano: true },
+    { tema: 'Mapa_Simplifica_Goiania_UsoDoSolo', ids: [3], sub: 'Áreas Particulares' },
+    { tema: 'Mapa_UsoDoSoloNew', ids: [4, 5, 6], sub: 'Cadastro Imobiliário (Proprietário)', plano: true },
     { tema: 'Mapa_PatrimonioHistorico', sub: 'Patrimônio Histórico' },
     { tema: 'Mapa_PontosNotaveis', ids: [3], sub: 'Patrimônio Histórico' },
     { tema: 'Mapa_Documentacao', sub: 'Documentação de Bairros' },
@@ -146,7 +149,7 @@ export class Camadas {
         if (t.chave === 'Mapa_Energia') for (const id of [1, 4]) if (folhas.has(id) && !padrao.includes(id)) padrao.push(id);
         // 1.43: nada marcado de saída (o mapa só mostra o que a pessoa marcar); só a Energia já vem com postes e
         // iluminação, a pedido do titular. O "padrão do portal" continua guardado em `padrao`.
-        fontes.push({ tema: t, sub: f.sub || '', plano: !!f.plano, fundido: !!f.fundido, ordem: f.ids || [], folhas, nos, padrao, sel: new Set() }); // nada marcado de saída: cada item é independente
+        fontes.push({ tema: t, sub: f.sub || '', plano: !!f.plano, fundido: !!f.fundido, ordem: f.ids || [], juntar: f.juntar || {}, nomes: f.nomes || {}, folhas, nos, padrao, sel: new Set() }); // nada marcado de saída: cada item é independente
       }
       if (!fontes.length) return;
       const consulta = fontes.every((f) => f.tema.somente_consulta);
@@ -225,7 +228,8 @@ export class Camadas {
         // pasta com uma camada só, de mesmo nome (ex.: Planta de Valores): uma marcação só
         const soEscalas = (c) => c.grupo && filhosDe(c.id).length > 0 && filhosDe(c.id).every((x) => /^Escala/i.test(String(x.nome || '')));
         // fonte "plana": só as camadas finais, sem as pastas (ex.: Postes e Iluminação pública)
-        const base = f.plano && pai === inicioPlano ? f.tema.camadas.filter((c) => !c.grupo && f.folhas.has(c.id)).sort((a, b) => f.ordem.indexOf(a.id) - f.ordem.indexOf(b.id)) : filhosDe(pai);
+        const juntados = new Set(Object.values(f.juntar).flat());
+        const base = f.plano && pai === inicioPlano ? f.tema.camadas.filter((c) => !c.grupo && f.folhas.has(c.id) && !juntados.has(c.id)).map((c) => (f.nomes[c.id] ? { ...c, nome: f.nomes[c.id] } : c)).sort((a, b) => f.ordem.indexOf(a.id) - f.ordem.indexOf(b.id)) : filhosDe(pai);
         const itens = base.map((c) => {
           const f1 = c.grupo ? filhosDe(c.id) : [];
           const x = f1.length === 1 && String(f1[0].nome || '').trim() === String(c.nome || '').trim() ? f1[0] : c;
@@ -269,12 +273,13 @@ export class Camadas {
         let caixaSub = [...corpo.querySelectorAll(':scope > .compartimento')].find((d) => d.dataset.sub === f.sub);
         if (!caixaSub) {
           const chaveSub = el('input', { type: 'checkbox', onchange: (ev) => {
-            for (const c of caixaSub.querySelectorAll(':scope > ul.arvore > li > label input[data-id]')) {
-              if (c.checked !== ev.target.checked) { c.checked = ev.target.checked; c.dispatchEvent(new Event('change')); }
+            // 1.57: o estado pedido é guardado antes do laço — cada item, ao mudar, atualizava este interruptor e os
+            // seguintes eram religados (o subtítulo "não desligava" ou desligava um por um)
+            const alvo = ev.target.checked;
+            for (const c of caixaSub.querySelectorAll(':scope > ul.arvore > li > label input[data-id], :scope > .sub-extra .item-marcacao input')) {
+              if (c.checked !== alvo) { c.checked = alvo; c.dispatchEvent(new Event('change', { bubbles: true })); }
             }
-            for (const c of caixaSub.querySelectorAll(':scope > .sub-extra .item-marcacao input')) {
-              if (c.checked !== ev.target.checked) { c.checked = ev.target.checked; c.dispatchEvent(new Event('change')); }
-            }
+            ev.target.checked = alvo;
           } });
           caixaSub = el('div', { class: 'compartimento', dataset: { sub: f.sub } },
             el('label', { class: 'linha-chave titulo-sub' }, el('span', { class: 'abre-sub' }, el('strong', {}, f.sub)), el('span', { class: 'interruptor' }, chaveSub, el('span', {}))));
@@ -334,7 +339,7 @@ export class Camadas {
       caixa.checked = marcadas > 0 && marcadas === folhas.length;
       caixa.indeterminate = marcadas > 0 && marcadas < folhas.length;
     }
-    for (const sub of g.corpo.querySelectorAll('.compartimento')) if (sub._chave) sub._chave.checked = !!sub.querySelector('ul.arvore input:checked');
+    for (const sub of g.corpo.querySelectorAll('.compartimento')) if (sub._chave) sub._chave.checked = !!sub.querySelector('ul.arvore input:checked, .sub-extra .item-marcacao input:checked');
     this._atualizarConta(g);
   }
 
@@ -410,7 +415,7 @@ export class Camadas {
 
   // ----------------------------------------------------------------- ações
   _marcar(g, f, camada, marcado) {
-    for (const id of this._folhasSob(f.tema, camada.id)) if (f.folhas.has(id)) marcado ? f.sel.add(id) : f.sel.delete(id);
+    for (const id of [...this._folhasSob(f.tema, camada.id), ...(f.juntar?.[camada.id] || [])]) if (f.folhas.has(id)) marcado ? f.sel.add(id) : f.sel.delete(id);
     if (!g.consulta && marcado && !g.ligado) { g.ligado = true; g.liga.checked = true; this._aoLigar(g, true); }
     this._sincronizarCaixas(g);
     this._aplicarGrupo(g, true);
