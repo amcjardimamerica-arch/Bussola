@@ -581,3 +581,17 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
 .tema-corpo .dren-sub-linha .engrenagem.ativa { background: var(--acento); color: #1f2226; }
 /* 1.64: engrenagem à esquerda do item (antes da caixa de marcação) */
 .tema-corpo .dren-sub-linha .engrenagem { order: 9; margin-right: 2px; }
+/* 1.66: alinhamento vertical à esquerda em todos os subtópicos — títulos com ou sem seta começam na mesma coluna,
+   e os itens (marcadores) de um subtópico ficam todos no mesmo recuo */
+.tema-corpo .linha-chave:not(.dren-sub-linha) > span:first-child::before { content: ''; display: inline-block; width: 14px; flex: none; }
+.tema-corpo .abre-sub::before, .tema-corpo .linha-chave:not(.dren-sub-linha):has(+ .dren-sub-linha) > span:first-child::before,
+.tema-corpo .linha-chave:not(.dren-sub-linha):has(+ .item-marcacao) > span:first-child::before { content: '▸'; }
+.tema-corpo .aberto > .abre-sub::before, .tema-corpo .linha-chave.aberto:not(.dren-sub-linha) > span:first-child::before { content: '▾'; }
+.tema-corpo .compartimento.unico > .titulo-sub > .abre-sub::before { content: ''; width: 14px; }
+.tema-corpo .compartimento > .sub-extra { padding-left: 0; }
+.tema-corpo .compartimento > ul.arvore { padding-left: 0; margin: 0; }
+.tema-corpo .compartimento > ul.arvore > li { margin: 0; padding: 0; }
+.tema-corpo .compartimento .item-marcacao, .tema-corpo .compartimento > ul.arvore > li.no-folha > label:not(.linha-chave) { display: flex; align-items: center; gap: 8px; padding: 3px 0 3px 28px; font-size: 13px; margin: 0; }
+.tema-corpo .compartimento > ul.arvore > li > label.linha-chave { padding-left: 14px; }
+.tema-corpo .compartimento .predios-item .rotulo-faixa { padding-left: 28px; }
+.tema-corpo .compartimento:not(.aberto) > .sub-extra { display: none; }

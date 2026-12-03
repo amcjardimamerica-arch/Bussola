@@ -29,7 +29,7 @@ import { Equipamentos } from './equipamentos.js';
 import { Segmentos } from './segmentos.js';
 import { Sinaliza } from './sinaliza.js';
 import { Arvores } from './arvores.js';
-import { CONTORNO } from './banco-desenho.js';
+import { CONTORNO, ALTURA_DESENHO } from './banco-desenho.js';
 import { restaurarGravacao, gravacaoAberta, gravacaoAte } from './gravacao.js';
 import { sincronizarManutencao } from './manutencao.js';
 import { relatorio as relatorioDesempenho, zerar as zerarDesempenho } from './desempenho.js';
@@ -38,6 +38,7 @@ const Cesium = window.Cesium;
 // Botões de edição das divisas (Conselho Tutelar e Zonas Eleitorais), enquanto as divisas não forem travadas.
 let botoesEdicao = () => null;
 let aplicarEquipamentos = () => {};
+let comercioLigado = false; // Grande Equipamento fica no projeto Comércio (1.66)
 let sinaliza = null; // edição da sinalização (engrenagem), criada quando o Trânsito carrega
 let aplicarSegmentos = () => {};
 
@@ -215,22 +216,27 @@ async function iniciar() {
         for (const [k, rot] of itens) d.append(el('label', { class: 'item-marcacao mostrar' }, el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; mudou(); } }), el('span', {}, rot)));
         return d; };
       const areas = extra([['areasVerdes', 'Praças, parques e áreas verdes']]);
-      const imoveis = extra([['imoveisPublicos', 'Áreas institucionais']]);
-      const partic = extra([['condContornos', 'Condomínios']]);
-      const ed = el('div', { class: 'sub-extra' });
+      const imoveis = extra([['imoveisPublicos', 'Escolas, saúde e serviços públicos']]);
+      // Áreas Particulares: todos os itens com marcador — Prédios (com a barra de altura), Condomínios e os demais
+      const partic = el('div', { class: 'sub-extra' });
+      const ed = el('div', { class: 'predios-item' });
       edificios.montarEm(ed);
-      const grande = el('div', {});
-      bloco(grande, 'Grande Equipamento', [['eq_grande', 'Grande Equipamento']]);
+      partic.append(ed, el('label', { class: 'item-marcacao mostrar' }, el('input', { type: 'checkbox', checked: !!BASE.condContornos, onchange: (e) => { BASE.condContornos = e.target.checked; mudou(); } }), el('span', {}, 'Condomínios')));
       setTimeout(() => {
         const corpo = caixa.closest('.tema-corpo') || caixa.parentElement;
         const sub = (n) => [...(corpo?.querySelectorAll('.compartimento') || [])].find((x) => x.dataset.sub === n);
-        const ap = sub('Áreas Públicas'), ip = sub('Imóveis Públicos'), pa = sub('Áreas Particulares');
-        const por = (comp, ...nos) => { if (!comp) { caixa.append(...nos); return; } for (const n of nos.reverse()) comp.insertBefore(n, comp.children[1] || null);
+        const por = (comp, no) => { if (!comp) { caixa.append(no); return; } comp.insertBefore(no, comp.children[1] || null);
           comp.classList.remove('unico'); comp.querySelectorAll(':scope > ul.arvore').forEach((u) => { u.hidden = false; }); };
-        por(ap, areas); por(ip, imoveis); por(pa, ed, partic);
-        if (ip) ip.after(grande); else caixa.append(grande);
+        por(sub('Áreas Públicas'), areas); por(sub('Imóveis Públicos'), imoveis); por(sub('Áreas Particulares'), partic);
       }, 0);
     },
+    comercio: (caixa) => {
+      const chave = el('input', { type: 'checkbox', checked: !!BASE.eq_grande, onchange: (e) => {
+        BASE.eq_grande = e.target.checked;
+        if (e.target.checked && !comercioLigado) camadas.ligar('comercio', true); else aplicarEquipamentos(); } });
+      caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Grande Equipamento')), el('span', { class: 'interruptor' }, chave, el('span', {}))));
+    },
+    comercioLigar: (ligado) => { comercioLigado = ligado; aplicarEquipamentos(); },
     cadastroLigar: (ligado) => { BASE.cadastroLigado = ligado; gravarBase(); app.refazerMapas?.(); aplicarEquipamentos(); },
     // Drenagem Pluvial: base própria da A.M.C. (bocas de lobo, galerias, pontos de inspeção e análises).
     drenagem: (caixa) => drenagem.montarEm(caixa),
@@ -406,8 +412,13 @@ async function iniciar() {
   };
   levantamento.aoMudarFiltroMapa = refazerVetoriais;
   levantamento.aoMudarNumeros = refazerVetoriais; // número do lote sai do levantamento dentro dos bairros da Associação
+  let faixaProp = -1;
   globo.cena.postRender.addEventListener(() => {
     ALTURA.camera = globo.camera.positionCartographic.height;
+    // Cadastro Imobiliário (Proprietário): só linhas até 10 km, com cores abaixo de 6 km — refaz ao cruzar essas alturas
+    const fp = ALTURA.camera > 10000 ? 2 : ALTURA.camera >= 6000 ? 1 : 0;
+    ALTURA_DESENHO.camera = ALTURA.camera;
+    if (fp !== faixaProp) { faixaProp = fp; if (camadas._desenhadas('Mapa_UsoDoSoloNew').size) camadas._aplicar('Mapa_UsoDoSoloNew'); }
     const f = faixaAltura(ALTURA.camera);
     if (f === faixa) return;
     faixa = f;
@@ -492,13 +503,14 @@ async function iniciar() {
   camadas.geo360 = geo360;
   // Vias e Mobilidade: desenho próprio (viario.js) + avenidas (Base) + sinalização de trânsito (transito.js).
   const segmentos = new Segmentos({ globo, identificar });
+  app.segmentos = segmentos;
   aplicarSegmentos = () => segmentos.definir(!!(BASE.ligado && BASE.segmentos));
   aplicarSegmentos();
   const equipamentos = new Equipamentos({ globo, identificar });
   BASE.cadastroLigado = false; // o projeto Cadastro Imobiliário começa desligado (mapa limpo)
   aplicarEquipamentos = () => { const on = !!BASE.cadastroLigado;
     geo360.definirExterno({ condominios: on && !!BASE.condContornos }).catch?.(() => {}); // contornos dos condomínios (recadastramento)
-    return equipamentos.definir({ grande: on && !!BASE.eq_grande, educacao: false,
+    return equipamentos.definir({ grande: comercioLigado && !!BASE.eq_grande, educacao: false,
     saude: false, social: false }).catch(() => {}); };
   aplicarEquipamentos();
   const arvores = new Arvores({ globo, aoMudar: () => { if (camadas._desenhadas('Mapa_MeioAmbiente').size) camadas._aplicar('Mapa_MeioAmbiente'); } });

@@ -881,7 +881,7 @@ def test_base_cadastral_opcoes_sem_repeticao_e_funcionando(mapa):
       const repetidos = ['Divisas de Lote', 'Divisas de Quadra', 'Divisas de Bairro', 'Área Pública', 'Segmento de Logradouro',
         'Setor Cadastral', 'Logradouro por Bairro'].filter((t) => texto.includes(t));
       const cad = bussola.camadas.grupo('edificacoes'); if (!cad.corpo.dataset.pronto) { bussola.camadas._montarCorpo(cad, cad.corpo); cad.corpo.dataset.pronto = '1'; }
-      const novos = ['Número Predial Oficial'].filter((t) => texto.includes(t)).concat(['Praças, parques e áreas verdes', 'Áreas institucionais'].filter((t) => cad.corpo.textContent.includes(t) && !texto.includes(t)));
+      const novos = ['Número Predial Oficial'].filter((t) => texto.includes(t)).concat(['Praças, parques e áreas verdes', 'Escolas, saúde e serviços públicos'].filter((t) => cad.corpo.textContent.includes(t) && !texto.includes(t)));
       const semCadastro = !texto.includes('Cadastro Imobiliário (na ficha do lote)'); // 1.34: opção retirada
       const antes = { ...m.BASE };
       Object.assign(m.BASE, { ligado: true, cadastroLigado: true, npo: true, areasVerdes: true, imoveisPublicos: true, atividades: true });

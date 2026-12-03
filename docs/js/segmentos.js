@@ -3,6 +3,7 @@
 // O clique abre a ficha: logradouro, bairro, extensão e — a informar, se faltar no cadastro — sentido (mão única ou
 // dupla), largura da via (de margem a margem) e largura da calçada. O que for informado é gravado no banco de dados.
 import { consultarOuServidor } from './banco.js';
+import { CFG } from './config.js';
 import { el, aviso, fmtNum } from './util.js';
 import { gravacaoAberta, lerDado, gravarDado } from './gravacao.js';
 
@@ -92,12 +93,8 @@ export class Segmentos {
     this.fontePisca.entities.removeAll();
     if (!segs.length) { this.globo.redesenhar(); return; }
     for (const s of segs) for (const p of s.paths) if (p.length > 1) this.fontePisca.entities.add({ polyline: { positions: Cesium.Cartesian3.fromDegreesArray(p.flat()), clampToGround: true, width: 7, material: Cesium.Color.fromCssColorString('#00E5FF') } });
-    this.fontePisca.show = true;
-    this._tPisca = setInterval(() => {
-      if (document.hidden) return;
-      if (document.querySelector('#ficha')?.hidden) { this._piscar([]); return; } // ficha fechada: para de piscar
-      this.fontePisca.show = !this.fontePisca.show; this.globo.cena.requestRender();
-    }, 1000);
+    this.fontePisca.show = true; // 1.66: fica aceso, sem piscar; apaga quando a janela fecha
+    this._tPisca = setInterval(() => { if (document.querySelector('#ficha')?.hidden) this._piscar([]); }, 800);
     this.globo.redesenhar();
   }
 
@@ -113,8 +110,11 @@ export class Segmentos {
     const nome = [a.tp_log, a.nm_log || a.nm].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim() || 'Logradouro';
     const p0 = paths[0] || [];
     const meio = p0[Math.floor(p0.length / 2)] || [0, 0];
-    id.abrir({ titulo: nome, subtitulo: `Segmento de logradouro · ${a.logbai || 'Goiânia'}`, ponto: { lon: meio[0], lat: meio[1], alt: NaN } });
+    id.abrir({ titulo: nome, subtitulo: 'Segmento de logradouro · Goiânia', ponto: { lon: meio[0], lat: meio[1], alt: NaN } });
     id.corpo.textContent = '';
+    // extensão do logradouro inteiro na cidade, sem contar duas vezes as pistas paralelas (data/logradouros_extensao.json)
+    const tabela = await (this._extensoes ||= fetch(`${CFG.dados}logradouros_extensao.json`).then((r) => r.json()).then((d) => d.logradouros).catch(() => ({})));
+    const ext = tabela[String(a.id_log ?? `n:${a.nm_log}`)];
     this._piscar(this.lista.filter((s) => (a.id_log != null ? s.a.id_log === a.id_log : s.a.nm_log === a.nm_log)));
     const chave = `segmentos/${a.id || `${a.id_log}-${meio[0].toFixed(5)}-${meio[1].toFixed(5)}`}.json`;
     const local = `bussola:${chave}`;
@@ -122,8 +122,10 @@ export class Segmentos {
     if (gravacaoAberta()) { try { d = { ...d, ...((await lerDado(chave)) || {}) }; } catch { /* */ } }
     id.corpo.append(id.tabela([
       ['Logradouro', nome],
-      ['Bairro', a.logbai || '—'],
-      ['Extensão do segmento', `${fmtNum(Math.round(extensao(paths)))} m`],
+      ...(a.logbai && !/^\d+$/.test(String(a.logbai).trim()) ? [['Bairro', a.logbai]] : []), // o cadastro traz só um código; não é mostrado
+      ['Extensão do logradouro', ext ? `${fmtNum(ext[1])} m` : '—'],
+      ['Segmentos do logradouro', ext ? String(ext[3]) : '—'],
+      ['Extensão deste segmento', `${fmtNum(Math.round(extensao(paths)))} m`],
       ['Pavimentação', { ASF: 'Asfalto', TER: 'Terra' }[a.in_pavim] || '—'],
     ]));
     const campo = (k, rot, opcoes) => {

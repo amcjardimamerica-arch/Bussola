@@ -25,7 +25,7 @@ export const ORGANIZACAO = [
     { tema: 'Mapa_Limites', ids: [3], sub: 'Circunscrição do Registro de Imóveis' },
     { tema: 'Mapa_UsoDoSoloNew', ids: [10, 8, 9, 12], sub: 'Áreas Públicas', plano: true, juntar: { 10: [12] } },
     { tema: 'Mapa_UsoDoSoloNew', ids: [3, 1, 2], sub: 'Imóveis Públicos', plano: true, nomes: { 1: 'Estadual' } },
-    { tema: 'Mapa_Edificios', ids: [7], sub: 'Áreas Particulares' },
+    { tema: 'Mapa_Edificios', ids: [7], sub: 'Áreas Particulares', naoMarcaTudo: true },
     { tema: 'Mapa_UsoDoSoloNew', ids: [11, 14, 16], sub: 'Áreas Particulares', plano: true },
     { tema: 'Mapa_Simplifica_Goiania_UsoDoSolo', ids: [3], sub: 'Áreas Particulares' },
     { tema: 'Mapa_UsoDoSoloNew', ids: [4, 5, 6], sub: 'Cadastro Imobiliário (Proprietário)', plano: true },
@@ -36,7 +36,7 @@ export const ORGANIZACAO = [
     { tema: 'Mapa_UsoDoSoloNew', ids: [13], sub: 'Documentação de Bairros' },
   ] },
   // Comércio (1.60): os comércios de Goiânia por tipo (Mapa Fácil, cadastro de atividades e SIGGO)
-  { chave: 'comercio', titulo: 'Comércio', marcadores: true, semFerramentas: true, semOpacidade: true, fontes: [
+  { chave: 'comercio', titulo: 'Comércio', marcadores: true, especial: 'comercio', semFerramentas: true, semOpacidade: true, fontes: [
     { tema: 'Mapa_Acessibilidade', ids: [22], sub: 'Shopping centers' },
     { tema: 'Mapa_Acessibilidade', ids: [23, 24], sub: 'Hipermercados e supermercados', plano: true },
     { tema: 'Mapa_Acessibilidade', ids: [25], sub: 'Lojas de departamentos e magazines' },
@@ -161,7 +161,7 @@ export class Camadas {
         if (t.chave === 'Mapa_Energia') for (const id of [1, 4]) if (folhas.has(id) && !padrao.includes(id)) padrao.push(id);
         // 1.43: nada marcado de saída (o mapa só mostra o que a pessoa marcar); só a Energia já vem com postes e
         // iluminação, a pedido do titular. O "padrão do portal" continua guardado em `padrao`.
-        fontes.push({ tema: t, sub: f.sub || '', plano: !!f.plano, fundido: !!f.fundido, ordem: f.ids || [], juntar: f.juntar || {}, nomes: f.nomes || {}, folhas, nos, padrao, sel: new Set() }); // nada marcado de saída: cada item é independente
+        fontes.push({ tema: t, sub: f.sub || '', plano: !!f.plano, fundido: !!f.fundido, ordem: f.ids || [], naoMarcaTudo: !!f.naoMarcaTudo, juntar: f.juntar || {}, nomes: f.nomes || {}, folhas, nos, padrao, sel: new Set() }); // nada marcado de saída: cada item é independente
       }
       if (!fontes.length) return;
       const consulta = fontes.every((f) => f.tema.somente_consulta);
@@ -271,6 +271,7 @@ export class Camadas {
       // "Edificações e Uso do Solo": Cadastro Imobiliário (Proprietário) ao lado de Glebas), os itens soltos ficam no nível
       // de subtítulo, com interruptor (1.50).
       const raizDe = (x) => {
+        if (x.plano) return []; // fonte plana: só camadas finais (marcadores), nunca pastas
         const fd = (pai) => x.tema.camadas.filter((c) => c.pai === pai && x.nos.has(c.id));
         let r = fd(-1);
         while (r.length === 1 && r[0].grupo) r = fd(r[0].id);
@@ -288,6 +289,13 @@ export class Camadas {
             // 1.57: o estado pedido é guardado antes do laço — cada item, ao mudar, atualizava este interruptor e os
             // seguintes eram religados (o subtítulo "não desligava" ou desligava um por um)
             const alvo = ev.target.checked;
+            // Áreas Particulares (1.66): ligar o subtítulo não marca os itens de baixo — só abre a lista, e cada item é
+            // marcado por si; desligar o subtítulo desmarca todos.
+            if (alvo && g.fontes.some((x) => x.sub === f.sub && x.naoMarcaTudo)) {
+              caixaSub.classList.add('aberto'); caixaSub.querySelector('.titulo-sub')?.classList.add('aberto');
+              ev.target.checked = !!caixaSub.querySelector('ul.arvore input:checked, .sub-extra .item-marcacao input:checked');
+              return;
+            }
             for (const c of caixaSub.querySelectorAll(':scope > ul.arvore > li > label input[data-id], :scope > .sub-extra .item-marcacao input')) {
               if (c.checked !== alvo) { c.checked = alvo; c.dispatchEvent(new Event('change', { bubbles: true })); }
             }

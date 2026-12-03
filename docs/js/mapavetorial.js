@@ -438,7 +438,11 @@ export class ProvedorVetorial extends ProvedorCanvas {
     // cada área é o mesmo marcador dos lotes (sem o contorno branco grosso), delimitando só aquele lote.
     for (const [verde, cor] of [[true, '#00FF00'], [false, '#FFFF00']]) {
       if (!(verde ? BASE.areasVerdes : BASE.imoveisPublicos)) continue;
-      const lista = areas.filter((f) => ehAreaVerde(f.attributes) === verde && f.geometry?.rings);
+      // 1.66: "imóveis públicos" = só os de acesso fechado, com serviço público (escola, creche, saúde, segurança,
+      // administração, assistência, centro comunitário, mercado); praças, parques, áreas verdes, sistema viário,
+      // áreas sem destinação e lotes institucionais vazios ficam de fora.
+      const servico = (a) => /EDUCAC|SAUDE|SA[UÚ]DE|SEGURAN|ADMINISTR|COMUNIT|ASSISTENC|ABASTEC|CULTUR/i.test(String(a.nm_grupo_d || ''));
+      const lista = areas.filter((f) => f.geometry?.rings && (verde ? ehAreaVerde(f.attributes) : !ehAreaVerde(f.attributes) && servico(f.attributes)));
       if (!lista.length) continue;
       g.save(); g.beginPath();
       for (const f of lista) q.caminho(g, f.geometry.rings);

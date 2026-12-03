@@ -44,6 +44,10 @@ function imagemDe(sim) {
  * particulares, cadastro imobiliário, patrimônio histórico e circunscrição (a cor é trocada pelo app conforme o fundo).
  */
 export const CONTORNO = { cor: '#FFFFFF' };
+/** Altura da câmera (o app atualiza): regras de desenho por altura, como o Cadastro Imobiliário (Proprietário). */
+export const ALTURA_DESENHO = { camera: 0 };
+// Cadastro Imobiliário (Proprietário) — Mapa_UsoDoSoloNew 1 a 6 (1.66): até 10 km só as linhas; com as cores abaixo de 6 km
+const proprietario = (info) => info._s === 'Mapa_UsoDoSoloNew' && Number(info._id) >= 1 && Number(info._id) <= 6;
 /** Árvores excluídas ou mudadas de lugar (arvores.js): não são desenhadas no ponto antigo. */
 export const ARVORES = { fora: new Set() };
 const COM_CONTORNO = { Mapa_UsoDoSoloNew: null, Mapa_Simplifica_Goiania_UsoDoSolo: null, Mapa_PatrimonioHistorico: [0, 1, 2, 4, 6], Mapa_Limites: [3] };
@@ -197,7 +201,8 @@ export class ProvedorTema {
 
   _visivel(meta, nivel, info) {
     // 1.60: Divisas de Macrozona e de Região Administrativa aparecem em qualquer altura
-    if (info && info._s === 'Mapa_Limites' && [4, 5, 6].includes(Number(info._id))) return true;
+    if (info && info._s === 'Mapa_Limites' && [3, 4, 5, 6].includes(Number(info._id))) return true; // 3: circunscrição do Registro de Imóveis (1.66)
+    if (info && proprietario(info)) return ALTURA_DESENHO.camera <= 10000;
     const escala = ESCALA_N0 / 2 ** nivel;
     if (meta.minScale && escala > meta.minScale) return false;
     if (meta.maxScale && escala < meta.maxScale) return false;
@@ -318,7 +323,7 @@ export class ProvedorTema {
           if (sim.type === 'esriPFS') {
             const { img } = imagemDe(sim);
             if (img.naturalWidth) { g.save(); g.globalAlpha = alfa; g.fillStyle = g.createPattern(img, 'repeat'); g.fill('evenodd'); g.restore(); }
-          } else if (sim.color && sim.style !== 'esriSFSNull') {
+          } else if (sim.color && sim.style !== 'esriSFSNull' && !(proprietario(info) && ALTURA_DESENHO.camera >= 6000)) {
             g.fillStyle = corCss(sim.color, alfa * (sim.style && sim.style !== 'esriSFSSolid' ? 0.45 : 1));
             g.fill('evenodd');
           }

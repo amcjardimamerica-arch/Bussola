@@ -275,9 +275,7 @@ export class Edificios {
     this.caixaBairros = el('div', { class: 'edi-bairros' });
     this.detalhes = el('div', { id: 'edi-detalhes' });
     caixa.append(
-      el('label', { class: 'linha-chave' },
-        el('span', {}, el('strong', {}, 'Prédios')),
-        el('span', { class: 'interruptor' }, this.chave, el('span', {}))),
+      el('label', { class: 'item-marcacao mostrar' }, this.chave, el('span', {}, 'Prédios')), // marcador, como os demais itens (1.66)
       this.caixaBairros, this.detalhes);
     this._sincronizar();
     if (this.lista.length) this._montarPainel();

@@ -9,7 +9,7 @@ import { noChao } from './globo.js';
 
 const Cesium = window.Cesium;
 const TIPOS = {
-  grande: { titulo: 'Grande equipamento', cor: '#0d47a1', letra: 'GE' },
+  grande: { titulo: 'Grande equipamento', cor: '#FF6D00', letra: '★' },
   educacao: { titulo: 'Equipamento de educação municipal', cor: '#1565c0', letra: 'E' },
   saude: { titulo: 'Equipamento de saúde', cor: '#c62828', letra: '+' },
   social: { titulo: 'Segurança, cultura e assistência social', cor: '#6a1b9a', letra: 'S' },
@@ -20,9 +20,9 @@ function icone(tipo) {
   const t = TIPOS[tipo], c = document.createElement('canvas'); c.width = c.height = 44;
   const g = c.getContext('2d');
   g.fillStyle = t.cor; g.strokeStyle = '#ffffff'; g.lineWidth = 3;
-  if (tipo === 'grande') { g.beginPath(); g.roundRect ? g.roundRect(3, 3, 38, 38, 6) : g.rect(3, 3, 38, 38); g.fill(); g.stroke(); }
-  else { g.beginPath(); g.arc(22, 22, 18, 0, Math.PI * 2); g.fill(); g.stroke(); }
-  g.fillStyle = '#ffffff'; g.font = `800 ${t.letra.length > 1 ? 15 : 20}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  // 1.66: Grande Equipamento em círculo laranja com estrela branca (o quadrado azul-escuro parecia um quadrado preto)
+  g.beginPath(); g.arc(22, 22, 18, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.fillStyle = '#ffffff'; g.font = `800 ${t.letra === '★' ? 24 : t.letra.length > 1 ? 15 : 20}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(t.letra, 22, 23);
   icones.set(tipo, c);
   return c;
