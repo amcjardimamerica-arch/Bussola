@@ -511,7 +511,17 @@ export class Camadas {
     }
     if (t.somente_consulta) return;
     if (e.camada) { this.globo.removerTema(e.camada); e.camada = null; }
+    if (e.camadaPisca) { this.globo.removerTema(e.camadaPisca); e.camadaPisca = null; clearInterval(e.tPisca); }
     const ids = this._desenhadas(chave);
+    // 1.58: itens intermitentes (patrimônio histórico: classificação da área, área interna pública, imóveis e área
+    // pública municipal) numa camada à parte, que aparece e some a cada 0,7 s
+    const PISCA = { Mapa_PatrimonioHistorico: [0, 1, 2, 4] };
+    const piscam = [...ids].filter((id) => (PISCA[chave] || []).includes(id)).sort((a, b) => a - b);
+    for (const id of piscam) ids.delete(id);
+    if (piscam.length && temServico(t.chave)) {
+      e.camadaPisca = this.globo.adicionarTema(new ProvedorTema({ servico: t.chave, camadas: piscam, retangulo: this.globo.ret, credito: `${t.titulo}: Prefeitura de Goiânia (Mapa Fácil) · banco local` }), e.opacidade);
+      e.tPisca = setInterval(() => { if (e.camadaPisca) { e.camadaPisca.show = !e.camadaPisca.show; this.globo.cena.requestRender(); } }, 700);
+    }
     if (ids.size) {
       const lista = [...ids].sort((a, b) => a - b);
       const credito = `${t.titulo}: Prefeitura de Goiânia (Mapa Fácil)`;

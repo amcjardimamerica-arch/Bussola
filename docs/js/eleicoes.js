@@ -133,6 +133,14 @@ export class Eleicoes {
       }).catch(() => {});
       id.corpo.append(el('p', { class: 'nota' }, 'Delimitação oficial: Resolução CMDCA n.º 85/2023 — cada Conselho atende duas Regiões da SEPLAM. As áreas do município sem bairro vão até o limite de Goiânia, com divisas por rodovias, avenidas, estradas e cursos d\'água.'));
     }
+    // 1.58: editar e salvar as divisas ficam aqui, no fim da ficha da zona (não mais no painel da esquerda).
+    // A divisa é compartilhada: mover um ponto move a linha das duas áreas vizinhas juntas.
+    if (CFG.conselhoEditavel) {
+      const editar = el('button', { class: 'botao', onclick: async () => {
+        if (this.editando) { this.pararEdicao(); editar.textContent = 'Editar divisas'; return; }
+        await this.iniciarEdicao(); editar.textContent = 'Parar a edição'; } }, this.editando ? 'Parar a edição' : 'Editar divisas');
+      setTimeout(() => id.corpo.append(el('div', { class: 'linha-botoes centro' }, editar, el('button', { class: 'botao-texto', onclick: () => this.salvarEdicao() }, 'Salvar divisas'))), 600);
+    }
     return true;
   }
 

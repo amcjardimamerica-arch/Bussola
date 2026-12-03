@@ -47,6 +47,24 @@ export const CONTORNO = { cor: '#FFFFFF' };
 const COM_CONTORNO = { Mapa_UsoDoSoloNew: null, Mapa_Simplifica_Goiania_UsoDoSolo: null, Mapa_PatrimonioHistorico: [0, 1, 2, 4, 6], Mapa_Limites: [3] };
 const temContorno = (s, id) => s in COM_CONTORNO && (COM_CONTORNO[s] === null || COM_CONTORNO[s].includes(Number(id)));
 
+const _iconesProprios = new Map();
+function iconeProprio(tipo) {
+  if (_iconesProprios.has(tipo)) return _iconesProprios.get(tipo);
+  const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(48, 48) : Object.assign(document.createElement('canvas'), { width: 48, height: 48 });
+  const g = c.getContext('2d');
+  if (tipo === 'nascente') {
+    g.fillStyle = '#00B0FF'; g.strokeStyle = '#ffffff'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(24, 4); g.bezierCurveTo(24, 4, 8, 24, 8, 31); g.arc(24, 31, 16, Math.PI, 0, true); g.bezierCurveTo(40, 24, 24, 4, 24, 4); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(18, 31, 3.5, 6, 0.4, 0, 7); g.fill();
+  } else {
+    g.fillStyle = '#D50000'; g.strokeStyle = '#ffffff'; g.lineWidth = 3;
+    g.beginPath(); g.arc(24, 24, 20, 0, 7); g.fill(); g.stroke();
+    g.fillStyle = '#FFEA00'; g.beginPath(); g.moveTo(27, 6); g.lineTo(13, 27); g.lineTo(22, 27); g.lineTo(19, 42); g.lineTo(35, 20); g.lineTo(26, 20); g.closePath(); g.fill();
+  }
+  _iconesProprios.set(tipo, c);
+  return c;
+}
+
 /** Ícone de árvore (3: existente), muda (4: plantio previsto/feito) e toco (5: remoção de toco). */
 const _iconesArvore = new Map();
 function iconeArvore(id) {
@@ -219,6 +237,7 @@ export class ProvedorTema {
     const g = tela.getContext('2d');
     g.lineJoin = 'round'; g.lineCap = 'round';
     const rotulos = [];
+    const marcasProprias = []; // ícones próprios desenhados por cima das áreas (ex.: subestação)
     for (const { info, meta } of metas) {
       if (!this._visivel(meta, nivel) || !info.geo) continue;
       // Camada densa (esgoto, água, rede elétrica, árvores, lotes do uso do solo — dezenas a centenas de milhares de
@@ -228,6 +247,7 @@ export class ProvedorTema {
       // Meio Ambiente (1.42): árvores, plantios e tocos só de perto (nível 16+, ~1,5 km), com ícone próprio do tamanho
       // da copa, para não cobrirem o mapa nem aparecerem fora do lugar ao afastar.
       const historica = info._s === 'Mapa_PatrimonioHistorico' && Number(info._id) === 3; // árvores históricas: ícone de árvore
+      const proprio = info._s === 'Mapa_MeioAmbiente' && Number(info._id) === 1 ? 'nascente' : info._s === 'Mapa_Energia' && Number(info._id) === 5 ? 'subestacao' : null;
       const arvore = historica || (info._s === 'Mapa_MeioAmbiente' && [3, 4, 5].includes(Number(info._id)));
       if (arvore && !historica && nivel < 14) continue;
       const campos = camposDoDesenho(meta, info);
@@ -262,6 +282,14 @@ export class ProvedorTema {
         }
         const sim = simboloDe(ren, valores, campos);
         if (!sim) continue;
+        if (proprio && (tipo === 'ponto' || tipo === 'area')) {
+          // nascente: gota de água azul; subestação de energia: raio em destaque (1.58)
+          const icone = iconeProprio(proprio), t = nivel >= 16 ? 26 : nivel >= 13 ? 20 : 14;
+          if (tipo === 'ponto') { for (let k = p0; k < p1; k++) for (let a = ini(k); a < partes[k]; a++) g.drawImage(icone, pxX(xy[a * 2]) - t / 2, pxY(xy[a * 2 + 1]) - t / 2, t, t); continue; }
+          // área (subestação): desenha a área normalmente e põe o ícone no centro
+          let sx = 0, sy = 0, n = 0; for (let k = p0; k < p1; k++) for (let a = ini(k); a < partes[k]; a++) { sx += pxX(xy[a * 2]); sy += pxY(xy[a * 2 + 1]); n++; }
+          if (n) marcasProprias.push([icone, sx / n - t / 2, sy / n - t / 2, t]);
+        }
         if (tipo === 'ponto' && arvore) {
           const icone = iconeArvore(historica ? 3 : Number(info._id)), t = historica ? (nivel >= 17 ? 22 : 16) : nivel >= 19 ? 18 : nivel >= 18 ? 14 : nivel >= 17 ? 10 : nivel >= 16 ? 7 : nivel >= 15 ? 5 : 4;
           for (let k = p0; k < p1; k++) for (let a = ini(k); a < partes[k]; a++) g.drawImage(icone, pxX(xy[a * 2]) - t / 2, pxY(xy[a * 2 + 1]) - t / 2, t, t);
@@ -319,6 +347,7 @@ export class ProvedorTema {
         const k = i * 1000 + j; let l = grade.get(k); if (!l) grade.set(k, (l = [])); l.push(c);
       }
     };
+    for (const [icone, x, y, t] of marcasProprias) g.drawImage(icone, x, y, t, t);
     for (const r of rotulos) {
       if (r.px < -50 || r.py < -20 || r.px > T + 50 || r.py > T + 20) continue;
       const ts = r.sim || {};

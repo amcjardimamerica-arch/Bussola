@@ -181,10 +181,10 @@ async function iniciar() {
     },
     viarioLigar: (ligado) => { viasLigado = ligado; aplicarVias(); },
     // Mapas de eleição: Zonas Eleitorais (TSE) e Conselho Tutelar (regiões e locais da eleição de 2023).
-    eleitoral: (caixa) => caixa.append(botoesEdicao() || ''),
+    eleitoral: () => {}, // editar e salvar divisas: na ficha da zona, à direita (1.58)
     eleitoralLigar: (ligado) => { if (!ligado) eleicoes.pararEdicao(); eleicoes.definir(ligado ? 'zonas' : '').catch(() => {}); levantamento.definirEleicao(ligado ? 'geral' : '').catch(() => {}); },
     // Trânsito: um botão por camada (semáforos, faixas, quebra-molas, PARE, rotatórias, ciclovias, fiscalização…)
-    conselho: (caixa) => caixa.append(botoesEdicao() || ''),
+    conselho: () => {},
     conselhoLigar: (ligado) => { if (!ligado) eleicoes.pararEdicao(); eleicoes.definir(ligado ? 'conselho' : '').catch(() => {}); levantamento.definirEleicao(ligado ? 'ct' : '').catch(() => {}); },
     cadastro: (caixa) => {
       // Ordem (1.48): Opacidade, Áreas públicas, Edificações e Uso do Solo (3D + Planta + Uso do Solo), Condomínios, demais.

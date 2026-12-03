@@ -232,6 +232,26 @@ export class Identificar {
         return;
       }
     }
+    // 1.58: com "Cadastro de Atividade Econômica" ligado na Base Cadastral, o clique abre só o cadastro de atividade
+    // econômica do local (estabelecimentos a até ~15 m), sem as demais informações do lote.
+    if (BASE.ligado && BASE.atividades) {
+      const d = 0.00014;
+      const ats = await consultarOuServidor('Feature_Base', 9, { f: 'json', where: '1=1', outFields: 'NM_SOCIAL,NM_FANT,NM_ATIV1,NM_LOG,END_COMP,NR_INSCR',
+        geometry: `${ponto.lon - d},${ponto.lat - d},${ponto.lon + d},${ponto.lat + d}`, geometryType: 'esriGeometryEnvelope', inSR: '4326',
+        spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'false' }).then((r) => r.features || []).catch(() => []);
+      if (n !== this.pedido) return;
+      if (ats.length) {
+        estado.remove();
+        const a0 = ats[0].attributes;
+        this.titulo(String(a0.NM_FANT || a0.NM_SOCIAL || 'Atividade econômica').trim(), `Cadastro de Atividade Econômica · ${ats.length} no local`);
+        for (const f of ats.slice(0, 40)) {
+          const a = f.attributes;
+          this.corpo.append(this.tabela([['Nome fantasia', a.NM_FANT], ['Razão social', a.NM_SOCIAL], ['Atividade', a.NM_ATIV1],
+            ['Endereço', [a.NM_LOG, a.END_COMP].filter(Boolean).join(', ')], ['Inscrição', a.NR_INSCR]].filter(([, v]) => v != null && String(v).trim() !== '').map(([k, v]) => [k, String(v).trim()])));
+        }
+        return;
+      }
+    }
     const base = this.camadas.consultaBase();
     const tarefas = [];
     if (base && base.ids.length) {

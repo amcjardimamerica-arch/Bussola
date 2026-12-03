@@ -92,8 +92,9 @@ class ProvedorDrenagem extends ProvedorCanvas {
     if (op.lancamentos && nivel >= 13) {
       for (const l of por.lanc) {
         const cx = q.x(l.m[0]), cy = q.y(l.m[1]), s = nivel >= 16 ? 9 : 6;
-        g.beginPath(); g.moveTo(cx, cy - s); g.lineTo(cx + s, cy + s * 0.8); g.lineTo(cx - s, cy + s * 0.8); g.closePath();
-        g.fillStyle = COR.lancamento; g.fill(); g.lineWidth = 2; g.strokeStyle = '#ffffff'; g.stroke();
+        // 1.58: boca de tubo redonda, laranja fluorescente (anel laranja, miolo escuro)
+        g.beginPath(); g.arc(cx, cy, s, 0, Math.PI * 2); g.fillStyle = '#FF6A00'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#FFD180'; g.stroke();
+        g.beginPath(); g.arc(cx, cy, s * 0.5, 0, Math.PI * 2); g.fillStyle = '#3e2000'; g.fill();
       }
     }
     // Pontos de inspeção: poços de visita (círculo escuro; vermelho quando a tampa está lacrada ou sob o asfalto).
@@ -108,7 +109,7 @@ class ProvedorDrenagem extends ProvedorCanvas {
     // Coleta da galeria (boca de lobo): o mesmo ícone das bocas de lobo da Associação, sem pedido de manutenção.
     // Mesma premissa das luminárias e das bocas da Associação: tamanho real mínimo até 1 km de câmera, crescendo
     // até 6× em 5 km; acima de 6 km não aparecem. O tamanho em pixels do bloco sai dos metros reais.
-    if (op.bocas && nivel >= 12 && d.alturaCamera() <= 6000) {
+    if ((op.bocas || op.naoImplantadas) && nivel >= 12 && d.alturaCamera() <= 6000) {
       // Tamanho na tela (o bloco é desenhado em ~1 pixel de tela por pixel do bloco).
       const T = d.escalaBocaAtual;
       for (const b of por.boca) {
@@ -141,12 +142,11 @@ function iconeColeta(n, ruim, prevista) {
   const g = c.getContext('2d');
   g.lineJoin = 'round';
   const x0 = 6, y0 = 16, w = 44, h = 38;
-  g.globalAlpha = prevista ? 0.55 : 1;
-  g.fillStyle = '#23272c'; g.strokeStyle = '#000000'; g.lineWidth = 7;
+  g.globalAlpha = prevista ? 0.5 : 1; // previstas: opacidade fixa de 50%
+  g.fillStyle = prevista ? '#FF8F00' : '#23272c'; g.strokeStyle = '#000000'; g.lineWidth = 7;
   g.beginPath(); if (g.roundRect) g.roundRect(x0, y0, w, h, 6); else g.rect(x0, y0, w, h); g.stroke();
-  if (prevista) g.setLineDash([6, 4]);
-  g.strokeStyle = ruim ? '#e53935' : '#ffffff'; g.lineWidth = 4; g.stroke(); g.setLineDash([]); g.fill();
-  g.fillStyle = '#c9cfd6';
+  g.strokeStyle = ruim ? '#e53935' : '#ffffff'; g.lineWidth = 4; g.stroke(); g.fill();
+  g.fillStyle = prevista ? '#FFE0B2' : '#c9cfd6';
   for (let i = 0; i < 5; i++) g.fillRect(x0 + 6 + i * 7.6, y0 + 9, 3.6, h - 15);
   g.fillRect(x0 + 4, y0 + 4, w - 8, 3);
   const r = 13, cx = T - r - 2, cy = r + 2;
@@ -170,7 +170,8 @@ export class Drenagem {
 
   bocaVisivel(b) {
     const op = this.opcoes;
-    if (b.estado === 'Não implantada') return !!op.naoImplantadas;
+    if (b.estado === 'Não implantada') return !!op.naoImplantadas; // subtópico próprio, independente da Coleta
+    if (!op.bocas) return false;
     if (b.estado === 'Ruim' && op.ruins) return true;
     return b.tipo === 'Grelha' ? op.grelha : b.tipo === 'Combinada' ? op.combinada : op.simples;
   }
@@ -269,9 +270,10 @@ export class Drenagem {
       chave('grelha', 'Com grelha', cont((b) => b.tipo === 'Grelha' && existe(b)), true),
       chave('combinada', 'Combinada', cont((b) => b.tipo === 'Combinada' && existe(b)), true),
       chave('ruins', 'Em estado ruim', cont((b) => b.estado === 'Ruim'), true),
-      chave('naoImplantadas', 'Previstas e não implantadas', cont((b) => !existe(b)), true),
-      chave('baixos', 'Pontos baixos sem coleta', rs?.pontos_baixos, true),
-      chave('semBoca', 'Ruas sem coleta a 80 m', null, true),
+      // 1.58: cada um com o seu subtópico (interruptor próprio)
+      chave('naoImplantadas', 'Previstas e não implantadas', cont((b) => !existe(b))),
+      chave('baixos', 'Pontos baixos sem coleta', rs?.pontos_baixos),
+      chave('semBoca', 'Ruas sem coleta a 80 m', null),
       chave('rede', 'Galeria', this.rede?.length),
       chave('sentido', 'Sentido do escoamento', null, true),
       chave('pocos', 'Ponto de inspeção', rs?.pocos),
@@ -289,7 +291,7 @@ export class Drenagem {
     const dPt = (it) => Math.hypot(it.m[0] - x, it.m[1] - y);
     const dLn = (it) => { let d = Infinity; for (let i = 1; i < it.m.length; i++) d = Math.min(d, distSeg(x, y, ...it.m[i - 1], ...it.m[i])); return d; };
     const ordem = [
-      ['boca', op.bocas && h <= 3500, dPt, (it) => this.bocaVisivel(it)], ['poco', op.pocos && h <= 1500, dPt], ['lanc', op.lancamentos, dPt],
+      ['boca', (op.bocas || op.naoImplantadas) && h <= 3500, dPt, (it) => this.bocaVisivel(it)], ['poco', op.pocos && h <= 1500, dPt], ['lanc', op.lancamentos, dPt],
       ['baixo', op.baixos, dPt], ['rede', op.rede, dLn], ['semBoca', op.semBoca, dLn]];
     for (const [k, ativo, dist, filtro] of ordem) {
       if (!ativo) continue;
