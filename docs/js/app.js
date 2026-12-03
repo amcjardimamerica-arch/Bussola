@@ -28,6 +28,7 @@ import { Vias } from './viario.js';
 import { Equipamentos } from './equipamentos.js';
 import { Segmentos } from './segmentos.js';
 import { Sinaliza } from './sinaliza.js';
+import { Arvores } from './arvores.js';
 import { CONTORNO } from './banco-desenho.js';
 import { restaurarGravacao, gravacaoAberta, gravacaoAte } from './gravacao.js';
 import { sincronizarManutencao } from './manutencao.js';
@@ -499,20 +500,23 @@ async function iniciar() {
     return equipamentos.definir({ grande: on && !!BASE.eq_grande, educacao: false,
     saude: false, social: false }).catch(() => {}); };
   aplicarEquipamentos();
+  const arvores = new Arvores({ globo, aoMudar: () => { if (camadas._desenhadas('Mapa_MeioAmbiente').size) camadas._aplicar('Mapa_MeioAmbiente'); } });
+  identificar.arvores = arvores;
   const vias = new Vias({ globo, identificar });
   esperarTransito().then((T) => { sinaliza = new Sinaliza({ globo, identificar, transito: T, nomes: TRANSITO_NOMES }); app.sinaliza = sinaliza; }).catch(() => {});
   app.vias = vias;
   aplicarVias = async () => {
     const est = viasEstado(), on = viasLigado;
     if (BASE.avenidas) { BASE.avenidas = false; gravarBase(); app.refazerMapas?.(); } // 1.59: eixos em azul, em camada própria
-    vias.definir({ eixos: on && est.avenidas, terminais: on && !!est.terminais, rotas: on && est.rotas, paradas: on && est.paradas, semAsfalto: on && est.semAsfalto, propostas: on && est.propostas });
+    vias.definir({ corredores: on && !!est.t.faixas_onibus, eixos: on && est.avenidas, terminais: on && !!est.terminais, rotas: on && est.rotas, paradas: on && est.paradas, semAsfalto: on && est.semAsfalto, propostas: on && est.propostas });
     const T = await esperarTransito().catch(() => null);
     if (!T) return;
     for (const cam of T.indice.camadas) {
       if (TRANSITO_NOMES[cam.chave]) cam.titulo = TRANSITO_NOMES[cam.chave];
       if (cam.chave.startsWith('estudo_')) cam.icone = 'alerta';
       const k = TRANSITO_JUNTOS[cam.chave] || cam.chave;
-      const quer = on && !!est.t[k] && (TRANSITO_GRUPOS.some(([, l]) => l.includes(k)) || TRANSITO_TRANSPORTE.includes(k));
+      // faixas exclusivas de ônibus: desenhadas nos blocos do mapa (viario.js), não como centenas de linhas soltas
+      const quer = k !== 'faixas_onibus' && on && !!est.t[k] && (TRANSITO_GRUPOS.some(([, l]) => l.includes(k)) || TRANSITO_TRANSPORTE.includes(k));
       if (k === 'videomonitoramento') cam.cor = '#FF00FF'; // câmeras em rosa (1.56)
       if (quer !== T.ligada(cam.chave)) await T.ligar(cam.chave, quer);
       if (quer) sinaliza?.aplicar(cam.chave); // exclusões, mudanças de lugar e de ângulo salvas
@@ -535,6 +539,7 @@ async function iniciar() {
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK, Cesium.KeyboardEventModifier.CTRL);
   maos.setInputAction((ev) => {
     const ponto = globo.pontoNaTela(ev.position);
+    if (arvores.movendo && arvores.aoClicarPonto(ponto)) return; // árvore: novo local
     if (sinaliza && (sinaliza.modo || sinaliza.mover) && sinaliza.aoClicarPonto(ponto)) return; // engrenagem: incluir ou reposicionar sinalização
     if (poligonos.desenho) { poligonos.clique(ponto); return; }
     if (medir.ativo) { medir.clique(ponto); return; }

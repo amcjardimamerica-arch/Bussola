@@ -44,6 +44,8 @@ function imagemDe(sim) {
  * particulares, cadastro imobiliário, patrimônio histórico e circunscrição (a cor é trocada pelo app conforme o fundo).
  */
 export const CONTORNO = { cor: '#FFFFFF' };
+/** Árvores excluídas ou mudadas de lugar (arvores.js): não são desenhadas no ponto antigo. */
+export const ARVORES = { fora: new Set() };
 const COM_CONTORNO = { Mapa_UsoDoSoloNew: null, Mapa_Simplifica_Goiania_UsoDoSolo: null, Mapa_PatrimonioHistorico: [0, 1, 2, 4, 6], Mapa_Limites: [3] };
 const temContorno = (s, id) => s in COM_CONTORNO && (COM_CONTORNO[s] === null || COM_CONTORNO[s].includes(Number(id)));
 
@@ -294,7 +296,15 @@ export class ProvedorTema {
         }
         if (tipo === 'ponto' && arvore) {
           const icone = iconeArvore(historica ? 3 : Number(info._id)), t = historica ? (nivel >= 17 ? 22 : 16) : nivel >= 19 ? 18 : nivel >= 18 ? 14 : nivel >= 17 ? 10 : nivel >= 16 ? 7 : nivel >= 15 ? 5 : 4;
-          for (let k = p0; k < p1; k++) for (let a = ini(k); a < partes[k]; a++) g.drawImage(icone, pxX(xy[a * 2]) - t / 2, pxY(xy[a * 2 + 1]) - t / 2, t, t);
+          const fora = !historica && ARVORES.fora.size ? ARVORES.fora : null;
+          for (let k = p0; k < p1; k++) for (let a = ini(k); a < partes[k]; a++) {
+            if (fora) { // tolerância de 1 m no arredondamento
+              const X = Math.round(xy[a * 2]), Y = Math.round(xy[a * 2 + 1]); let some = false;
+              for (let dx = -1; dx <= 1 && !some; dx++) for (let dy = -1; dy <= 1; dy++) if (fora.has(`${X + dx}|${Y + dy}`)) { some = true; break; }
+              if (some) continue;
+            }
+            g.drawImage(icone, pxX(xy[a * 2]) - t / 2, pxY(xy[a * 2 + 1]) - t / 2, t, t);
+          }
           continue;
         }
         if (tipo === 'ponto') { for (let k = p0; k < p1; k++) for (let a = ini(k); a < partes[k]; a++) desenharMarcador(g, sim, pxX(xy[a * 2]), pxY(xy[a * 2 + 1]), alfa); continue; }

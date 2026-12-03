@@ -15,7 +15,7 @@ import { ProvedorCanvas, Quadro } from './mapavetorial.js';
  * linhas coladas ao relevo uma a uma travavam o navegador por vários segundos.
  */
 class ProvedorVias extends ProvedorCanvas {
-  constructor(tipo, retangulo, vias) { super({ retangulo, nivelMinimo: tipo === 'eixos' ? 0 : 11 }); this.tipo = tipo; this.vias = vias; }
+  constructor(tipo, retangulo, vias) { super({ retangulo, nivelMinimo: tipo === 'eixos' ? 0 : tipo === 'corredores' ? 9 : 11 }); this.tipo = tipo; this.vias = vias; }
   async requestImage(x, y, nivel) {
     const ret = this._grade.tileXYToNativeRectangle(x, y, nivel);
     const T = this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
@@ -30,6 +30,15 @@ class ProvedorVias extends ProvedorCanvas {
       g.beginPath();
       for (const e of lista) if (e.b[2] >= ret.west - f && e.b[0] <= ret.east + f && e.b[3] >= ret.south - f && e.b[1] <= ret.north + f) q.caminho(g, [e.m]);
       g.strokeStyle = '#0000FF'; g.lineWidth = nivel >= 16 ? 6 : nivel >= 14 ? 4 : nivel >= 12 ? 3 : 2; g.stroke();
+      return tela;
+    }
+    if (this.tipo === 'corredores') {
+      // Faixas e corredores exclusivos de ônibus (BRT e corredores preferenciais), desenhados nos blocos do mapa (1.63)
+      const lista = await this.vias.corredores();
+      const f = (ret.east - ret.west) * 0.03;
+      g.beginPath();
+      for (const e of lista) if (e.b[2] >= ret.west - f && e.b[0] <= ret.east + f && e.b[3] >= ret.south - f && e.b[1] <= ret.north + f) q.caminho(g, [e.m]);
+      g.strokeStyle = '#2962FF'; g.lineWidth = nivel >= 16 ? 5 : nivel >= 14 ? 3.5 : 2.5; g.stroke();
       return tela;
     }
     const tracar = (lista, cor, w, tracejado) => {
@@ -101,6 +110,15 @@ function terminalIcone() {
 }
 
 export class Vias {
+  /** Faixas e corredores exclusivos de ônibus (dados/transito/faixas_onibus.json), em coordenadas do mapa. */
+  corredores() {
+    const R = 6378137, mx = (lon) => (lon * Math.PI / 180) * R, my = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R;
+    return (this._corredores ||= fetch(new URL('../dados/transito/faixas_onibus.json', import.meta.url)).then((r) => r.json()).then((d) => d.itens.map((e) => {
+      const m = e.c.map(([x, y]) => [mx(x), my(y)]); const xs = m.map((v) => v[0]), ys = m.map((v) => v[1]);
+      return { m, nome: e.p[0], b: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    })).catch(() => []));
+  }
+
   /** Rotas oficiais da RMTC (dados/transporte/linhas_onibus.json), em coordenadas do mapa. */
   linhasOnibus() {
     const R = 6378137, mx = (lon) => (lon * Math.PI / 180) * R, my = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R;
@@ -205,6 +223,7 @@ export class Vias {
   definir(op) {
     Object.assign(this.op, op);
     this._camada('eixos', !!this.op.eixos);
+    this._camada('corredores', !!this.op.corredores);
     this._camada('rotas', !!this.op.rotas);
     if (this.op.rotas && !this._linhasProntas) this.linhasOnibus().then((l) => { this._linhasProntas = l; }); this._camada('terra', !!this.op.semAsfalto); this._camada('propostas', !!this.op.propostas);
     clearInterval(this._animando); this._animando = null;

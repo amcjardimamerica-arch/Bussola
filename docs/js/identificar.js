@@ -404,7 +404,9 @@ export class Identificar {
         el('div', { class: 'resultado-topo' }, el('strong', {}, r.layerName), nome ? el('span', {}, nome) : null,
           r.geometry ? el('button', { class: 'botao-texto', onclick: () => this.destacar(r.geometry, { cor: Cesium.Color.CYAN }) }, 'Ver') : null),
         this.tabela(atributosLegiveis(r.attributes)),
-        !cofreAberto() && tema.chave && camposPessoais(tema.chave, r.layerId).length ? this._cadeados(camposPessoais(tema.chave, r.layerId)) : null));
+        !cofreAberto() && tema.chave && camposPessoais(tema.chave, r.layerId).length ? this._cadeados(camposPessoais(tema.chave, r.layerId)) : null,
+        // árvore: editar dados, mudar de local e excluir o ponto (1.63)
+        tema.chave === 'Mapa_MeioAmbiente' && [3, 4].includes(r.layerId) && r.geometry?.x != null && this.arvores ? this.arvores.botoes(r.geometry.x, r.geometry.y) : null));
     }
     if (resultados.length > 15) corpo.append(el('p', { class: 'nota' }, `Mais ${resultados.length - 15} resultado(s) não exibidos.`));
   }
