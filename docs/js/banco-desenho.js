@@ -193,7 +193,9 @@ export class ProvedorTema {
     return [r.symbol, r.defaultSymbol, ...(r.uniqueValueInfos || []).map((u) => u.symbol), ...(r.classBreakInfos || []).map((c) => c.symbol)].filter(Boolean);
   }
 
-  _visivel(meta, nivel) {
+  _visivel(meta, nivel, info) {
+    // 1.60: Divisas de Macrozona e de Região Administrativa aparecem em qualquer altura
+    if (info && info._s === 'Mapa_Limites' && [4, 5, 6].includes(Number(info._id))) return true;
     const escala = ESCALA_N0 / 2 ** nivel;
     if (meta.minScale && escala > meta.minScale) return false;
     if (meta.maxScale && escala < meta.maxScale) return false;
@@ -239,7 +241,7 @@ export class ProvedorTema {
     const rotulos = [];
     const marcasProprias = []; // ícones próprios desenhados por cima das áreas (ex.: subestação)
     for (const { info, meta } of metas) {
-      if (!this._visivel(meta, nivel) || !info.geo) continue;
+      if (!this._visivel(meta, nivel, info) || !info.geo) continue;
       // Camada densa (esgoto, água, rede elétrica, árvores, lotes do uso do solo — dezenas a centenas de milhares de
       // feições): só de perto, a partir de um nível abaixo do bloco do banco (~3 km de altura). Com "z - 4" (cidade
       // inteira) o Saneamento travava a tela por minutos (1.29.0).

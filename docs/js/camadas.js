@@ -35,6 +35,13 @@ export const ORGANIZACAO = [
     { tema: 'Mapa_OcupacaoIlegal', sub: 'Documentação de Bairros' },
     { tema: 'Mapa_UsoDoSoloNew', ids: [13], sub: 'Documentação de Bairros' },
   ] },
+  // Comércio (1.60): os comércios de Goiânia por tipo (Mapa Fácil, cadastro de atividades e SIGGO)
+  { chave: 'comercio', titulo: 'Comércio', marcadores: true, semFerramentas: true, semOpacidade: true, fontes: [
+    { tema: 'Mapa_Acessibilidade', ids: [22], sub: 'Shopping centers' },
+    { tema: 'Mapa_Acessibilidade', ids: [23, 24], sub: 'Hipermercados e supermercados', plano: true },
+    { tema: 'Mapa_Acessibilidade', ids: [25], sub: 'Lojas de departamentos e magazines' },
+    { tema: 'Mapa_Acessibilidade', ids: [28, 29, 30], sub: 'Bancos', plano: true },
+  ] },
   // Energia (1.56): sem opacidade; Postes e Iluminação pública (Poste, Barramento Poste, Potência da Lâmpada) e as redes na ordem pedida
   { chave: 'energia', titulo: 'Energia', semFerramentas: true, semOpacidade: true, fontes: [
     { tema: 'Mapa_Energia', ids: [4, 1, 3], sub: 'Postes e Iluminação pública', plano: true },
@@ -52,9 +59,14 @@ export const ORGANIZACAO = [
   // Acessibilidade e Serviços (1.42): incorpora Serviços Públicos (Guarda Civil, Cultura, CRAS e CREAS, do recadastramento)
   // e deixa de repetir o que já está em outro marcador: endereços duplicados (43-46: educação, saúde, shopping e escolas
   // SIEG) e as plataformas e linhas de ônibus (41-42), que ficam em Vias e Mobilidade → Transporte Coletivo.
-  { chave: 'servicos', titulo: 'Acessibilidade e Serviços', marcadores: true, especial: 'geo360', fontes: [{ tema: 'Mapa_Acessibilidade',
-    ids: [1, 2, 3, 5, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 19, 22, 23, 24, 25, 28, 29, 30, 33, 35, 36, 37, 40] },
-    { tema: 'Mapa_COMURG', sub: 'COMURG' }] },
+  // Acessibilidade e Serviços (1.60): por área — Segurança, Cultura e Assistência Social (painel, do recadastramento),
+  // Educação, Saúde, Outros e COMURG. Comércio e bancos têm título próprio; terminais de ônibus estão em Vias e Mobilidade.
+  { chave: 'servicos', titulo: 'Acessibilidade e Serviços', marcadores: true, especial: 'geo360', semFerramentas: true, semOpacidade: true, fontes: [
+    { tema: 'Mapa_Acessibilidade', ids: [1, 2, 3, 5, 6, 7, 8, 9], sub: 'Educação', plano: true },
+    { tema: 'Mapa_Acessibilidade', ids: [11, 13, 14, 15, 16, 17, 18, 19], sub: 'Saúde', plano: true },
+    { tema: 'Mapa_Acessibilidade', ids: [33, 35, 36, 37], sub: 'Outros', plano: true },
+    { tema: 'Mapa_COMURG', sub: 'COMURG' },
+  ] },
   // Telecomunicação (1.56): sem opacidade; Pontos de Interesse e Fibra MetroGyn num botão só
   { chave: 'telecom', titulo: 'Telecomunicação', semFerramentas: true, semOpacidade: true, fontes: [
     { tema: 'Mapa_TelecomunicacaoNew', ids: [0] },
@@ -465,7 +477,11 @@ export class Camadas {
 
   _aplicarGrupo(g, adiar) {
     for (const f of g.fontes) (adiar ? this._redesenhar : this._aplicar.bind(this))(f.tema.chave);
-    if (g.marcadores) this._aplicarMarcadores(g);
+    // 1.60: uma aplicação só por lote de mudanças (várias chamadas ao mesmo tempo se atropelavam e sobravam marcadores)
+    if (g.marcadores) {
+      clearTimeout(this._tMarc);
+      this._tMarc = setTimeout(() => { this._filaMarc = (this._filaMarc || Promise.resolve()).then(() => this._aplicarMarcadores(g)).catch(() => {}); }, 150);
+    }
   }
 
   /** Camadas de um serviço que vão no desenho: as marcadas em todos os projetos ligados (menos as de marcador). */
@@ -487,15 +503,15 @@ export class Camadas {
 
   async _aplicarMarcadores(g) {
     if (!this.servicos) return;
-    for (const f of g.fontes) {
-      let ids = g.ligado ? [...f.sel] : [];
-      // Energia: postes e iluminação pública no desenho 3D dos postes do Jardim América (energia3d.js), no lugar dos marcadores.
-      if (f.tema.chave === 'Mapa_Energia' && this.energia3d) {
-        this.energia3d.definir({ postes: ids.includes(4), luz: ids.includes(1) || ids.includes(3) });
-        ids = ids.filter((id) => ![1, 2, 3, 4].includes(id));
-      }
-      await this.servicos.definir(f.tema, ids);
-      this._redesenhar(f.tema.chave); // as que não são pontos (ex.: linhas de ônibus) seguem como imagem
+    // 1.60: o mesmo serviço pode estar em vários subtópicos e projetos (Educação, Saúde, Outros, Comércio…): os
+    // marcadores de cada serviço são a soma do que está marcado em todos os projetos de marcadores ligados.
+    const temas = new Map(g.fontes.map((f) => [f.tema.chave, f.tema]));
+    for (const [chave, tema] of temas) {
+      let ids = [];
+      for (const o of this.grupos) if (o.marcadores && o.ligado) for (const f of o.fontes) if (f.tema.chave === chave) ids.push(...f.sel);
+      ids = [...new Set(ids)];
+      await this.servicos.definir(tema, ids);
+      this._redesenhar(chave); // as que não são pontos seguem como imagem
     }
   }
 

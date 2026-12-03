@@ -246,7 +246,7 @@ def test_camadas_organizadas_em_projetos(mapa):
         edificiosDesligados: !bussola.edificios.ativo && !bussola.edificios.primitiva,
       };
     }""")
-    assert r["ordem"] == ["Base Cadastral", "Cadastro Imobiliário", "Energia", "Saneamento", "Drenagem Pluvial", "Vias e Mobilidade", "Acessibilidade e Serviços", "Telecomunicação"], r["ordem"]  # 1.43
+    assert r["ordem"] == ["Base Cadastral", "Cadastro Imobiliário", "Comércio", "Energia", "Saneamento", "Drenagem Pluvial", "Vias e Mobilidade", "Acessibilidade e Serviços"], r["ordem"]  # 1.60
     assert "Zonas Municipais" in r["titulos"] and "Pontos Notáveis" not in r["titulos"] and "PUAMA" not in r["titulos"]
     assert "Simplifica Goiânia – Uso do Solo" not in r["titulos"] and "Documentação de Bairros" not in r["titulos"]
     assert r["eleitoral"] == [["Mapa_Limites", [10], ""]] and all(10 not in f[1] for f in r["limites"]), r["limites"]
