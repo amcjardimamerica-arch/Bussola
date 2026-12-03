@@ -38,7 +38,32 @@ class ProvedorVias extends ProvedorCanvas {
       g.setLineDash(tracejado ? [10, 7] : []); g.strokeStyle = cor; g.lineWidth = w; g.stroke(); g.setLineDash([]);
     };
     const w = nivel >= 17 ? 5 : nivel >= 15 ? 3.5 : 2.5;
-    if (this.tipo === 'rotas') tracar(await consulta('Mapa_RedeViaria', 8, 'in_onibus = 1'), '#7c4dff', w);
+    if (this.tipo === 'rotas') {
+      // 1.61: uma linha fina por rota oficial da RMTC, cada uma na sua faixa (paralelas, sem sobrepor): as mais longas ao
+      // centro. Vermelho = entre terminais; amarelo = leva a um terminal; verde = não passa por terminal.
+      const linhas = await this.vias.linhasOnibus();
+      const mpp = (ret.east - ret.west) / T, passo = Math.max(1.6, 3.2 / mpp), esp = nivel >= 16 ? 1.6 : 1.2;
+      const fol = (ret.east - ret.west) * 0.25;
+      const COR = { terminais: '#FF0000', alimenta: '#FFD600', sem: '#00C853' };
+      for (const l of linhas) {
+        const k = l.faixa, desl = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * passo;
+        g.beginPath();
+        let algum = false;
+        for (const parte of l.partes) {
+          if (parte.b[2] < ret.west - fol || parte.b[0] > ret.east + fol || parte.b[3] < ret.south - fol || parte.b[1] > ret.north + fol) continue;
+          const px = parte.m.map((v) => [q.x(v[0]), q.y(v[1])]);
+          for (let i = 0; i < px.length; i++) {
+            // normal média dos trechos vizinhos, para a linha deslocada acompanhar as curvas
+            const a = px[Math.max(0, i - 1)], b = px[Math.min(px.length - 1, i + 1)];
+            const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1;
+            const x = px[i][0] - (dy / n) * desl, y = px[i][1] + (dx / n) * desl;
+            if (i) g.lineTo(x, y); else g.moveTo(x, y);
+          }
+          algum = true;
+        }
+        if (algum) { g.strokeStyle = COR[l.classe] || COR.sem; g.lineWidth = esp; g.stroke(); }
+      }
+    }
     else if (this.tipo === 'terra') tracar(await consulta('Mapa_RedeViaria', 8, "in_pavim = 'TER'"), '#ff1744', w + 1);
     else if (this.tipo === 'propostas') tracar(await consulta('Mapa_RedeViaria', 16, '1=1'), '#ff9800', w, true);
     return tela;
@@ -76,6 +101,41 @@ function terminalIcone() {
 }
 
 export class Vias {
+  /** Rotas oficiais da RMTC (dados/transporte/linhas_onibus.json), em coordenadas do mapa. */
+  linhasOnibus() {
+    const R = 6378137, mx = (lon) => (lon * Math.PI / 180) * R, my = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R;
+    return (this._linhas ||= fetch(`${CFG.dados}transporte/linhas_onibus.json`).then((r) => r.json()).then((d) => d.linhas.map((l) => ({ ...l,
+      partes: l.p.map((p) => { const m = p.map(([x, y]) => [mx(x), my(y)]); const xs = m.map((v) => v[0]), ys = m.map((v) => v[1]);
+        return { ll: p, m, b: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; }) }))).catch(() => []));
+  }
+
+  /** Clique no mapa com as rotas ligadas: as linhas que passam a até ~15 m do ponto, com os dados oficiais. */
+  aoClicarPonto(ponto) {
+    if (!this.op.rotas || !ponto || !this._linhasProntas) return false;
+    const kx = Math.cos((ponto.lat * Math.PI) / 180), lim = 0.00014 ** 2, achadas = [];
+    for (const l of this._linhasProntas) {
+      let perto = false;
+      for (const parte of l.partes) { const p = parte.ll;
+        for (let i = 1; i < p.length && !perto; i++) {
+          const ax = (p[i - 1][0] - ponto.lon) * kx, ay = p[i - 1][1] - ponto.lat, bx = (p[i][0] - ponto.lon) * kx, by = p[i][1] - ponto.lat;
+          const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1e-18, t = Math.max(0, Math.min(1, -(ax * vx + ay * vy) / l2));
+          if ((ax + t * vx) ** 2 + (ay + t * vy) ** 2 < lim) perto = true;
+        }
+        if (perto) break; }
+      if (perto) achadas.push(l);
+    }
+    if (!achadas.length) return false;
+    const id = this.identificar, CL = { terminais: 'Entre terminais', alimenta: 'Leva a um terminal', sem: 'Não passa por terminal' };
+    id.abrir({ titulo: achadas.length === 1 ? `Linha ${achadas[0].n}` : `${achadas.length} linhas de ônibus`, subtitulo: 'Transporte Coletivo · RMTC', ponto });
+    id.corpo.textContent = '';
+    for (const l of achadas.sort((a, b) => a.n.localeCompare(b.n))) {
+      id.corpo.append(el('h4', { class: 'subtitulo' }, `${l.n} — ${l.nome}`),
+        id.tabela([['Classificação', CL[l.classe]], ['Tipo (RMTC)', l.tipo || '—'], ['Extensão (ida e volta)', `${String(l.km).replace('.', ',')} km`]]),
+        el('div', { class: 'linha-botoes centro' }, el('a', { class: 'botao-texto', href: `${URL_RMTC}/linhas-e-trajetos/toda-a-rede?buscar=${l.n}`, target: '_blank', rel: 'noopener' }, 'Itinerário e horários (RMTC)')));
+    }
+    return true;
+  }
+
   /** Eixos principais (arteriais e expressas) em coordenadas do mapa, com a caixa de cada trecho. */
   eixos() {
     const R = 6378137, mx = (lon) => (lon * Math.PI / 180) * R, my = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R;
@@ -145,7 +205,8 @@ export class Vias {
   definir(op) {
     Object.assign(this.op, op);
     this._camada('eixos', !!this.op.eixos);
-    this._camada('rotas', !!this.op.rotas); this._camada('terra', !!this.op.semAsfalto); this._camada('propostas', !!this.op.propostas);
+    this._camada('rotas', !!this.op.rotas);
+    if (this.op.rotas && !this._linhasProntas) this.linhasOnibus().then((l) => { this._linhasProntas = l; }); this._camada('terra', !!this.op.semAsfalto); this._camada('propostas', !!this.op.propostas);
     clearInterval(this._animando); this._animando = null;
     if (this.op.semAsfalto) this._animando = setInterval(() => { const c = this._camadas?.terra; if (c) { c.show = !c.show; this.globo.cena.requestRender(); } }, 700);
     this.globo.redesenhar();
