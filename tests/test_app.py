@@ -677,6 +677,7 @@ def test_logs_de_acesso(mapa, servidor):
     # campo oculto preenchido por ela, e o painel mostra só o botão "Ver logs".
     assert pagina.is_visible("#logs") and pagina.is_visible("#logs-ver") and "Logs de acesso" in pagina.text_content("#logs")
     assert pagina.get_attribute("#logs-chave", "type") == "hidden" and not pagina.is_visible("#logs-chave")
+    pagina.wait_for_selector("#senha-corpo input[type=password]", timeout=60_000)  # criado depois do banco
     assert pagina.locator("#senha-corpo input[type=password]").count() == 1
     pagina.close()
 
