@@ -25,10 +25,11 @@ export const ORGANIZACAO = [
     { tema: 'Mapa_Limites', ids: [3], sub: 'Circunscrição do Registro de Imóveis' },
     { tema: 'Mapa_UsoDoSoloNew', ids: [10, 8, 9, 12], sub: 'Áreas Públicas', plano: true, juntar: { 10: [12] } },
     { tema: 'Mapa_UsoDoSoloNew', ids: [3, 1, 2], sub: 'Imóveis Públicos', plano: true, nomes: { 1: 'Estadual' } },
-    { tema: 'Mapa_Edificios', ids: [7], sub: 'Áreas Particulares', naoMarcaTudo: true },
+    { tema: 'Mapa_Edificios', ids: [7], sub: 'Áreas Particulares' }, // 1.67: hierarquia padrão (o subtítulo liga e desliga os itens)
     { tema: 'Mapa_UsoDoSoloNew', ids: [11, 14, 16], sub: 'Áreas Particulares', plano: true },
-    { tema: 'Mapa_Simplifica_Goiania_UsoDoSolo', ids: [3], sub: 'Áreas Particulares' },
-    { tema: 'Mapa_UsoDoSoloNew', ids: [4, 5, 6], sub: 'Cadastro Imobiliário (Proprietário)', plano: true },
+    // Unidades Territoriais (Mapa_Simplifica_Goiania_UsoDoSolo): o serviço não está no banco de dados do sistema — o item
+    // falhava ao carregar e foi retirado até a extração desses dados (1.67)
+    { tema: 'Mapa_UsoDoSoloNew', ids: [4, 5, 6], sub: 'Cadastro Imobiliário (Proprietário)', plano: true, juntar: { 4: [6] } }, // "Não Identificado" junto de Particular
     { tema: 'Mapa_PatrimonioHistorico', sub: 'Patrimônio Histórico' },
     { tema: 'Mapa_PontosNotaveis', ids: [3], sub: 'Patrimônio Histórico' },
     { tema: 'Mapa_Documentacao', sub: 'Documentação de Bairros' },
@@ -170,7 +171,9 @@ export class Camadas {
     };
     ORGANIZACAO.forEach(montar);
     // Serviços que a organização não cita (o catálogo pode crescer): cada um vira um projeto próprio.
-    for (const t of this.temas) if (!usados.has(t.chave)) montar({ chave: t.chave, titulo: t.titulo, fontes: [{ tema: t.chave }] });
+    // serviços sem dados no banco do sistema não viram projeto (ex.: Simplifica Goiânia – Uso do Solo, 1.67)
+    const SEM_DADOS = new Set(['Mapa_Simplifica_Goiania_UsoDoSolo']);
+    for (const t of this.temas) if (!usados.has(t.chave) && !SEM_DADOS.has(t.chave)) montar({ chave: t.chave, titulo: t.titulo, fontes: [{ tema: t.chave }] });
     return grupos;
   }
 

@@ -257,7 +257,7 @@ def test_camadas_organizadas_em_projetos(mapa):
     # equipamentos na Base Cadastral; documentação em Regulação e Arrecadação.
     # 1.41: Cadastro Imobiliário reúne edificações, patrimônio, regularização, documentação de bairros e uso do solo
     # 1.57: nova divisão do Cadastro Imobiliário (Circunscrição primeiro; Áreas Públicas, Imóveis Públicos, Áreas Particulares…)
-    assert temas_edif[0] == "Mapa_Limites" and set(temas_edif) == {"Mapa_Limites", "Mapa_UsoDoSoloNew", "Mapa_Edificios", "Mapa_Simplifica_Goiania_UsoDoSolo", "Mapa_PatrimonioHistorico", "Mapa_PontosNotaveis", "Mapa_Documentacao", "Mapa_OcupacaoIlegal"}
+    assert temas_edif[0] == "Mapa_Limites" and set(temas_edif) == {"Mapa_Limites", "Mapa_UsoDoSoloNew", "Mapa_Edificios", "Mapa_PatrimonioHistorico", "Mapa_PontosNotaveis", "Mapa_Documentacao", "Mapa_OcupacaoIlegal"}  # 1.67: sem o Simplifica (sem dados no banco)
     assert r["edificacoes"][0][1] == [3] and all(i >= 6 for i in r["zonas"][0][1])
     assert "Regulação e Arrecadação" in r["titulos"] and "Tributário" not in r["titulos"] and "Modelo Espacial (LC 171/2007)" not in r["titulos"]
     assert [f[0] for f in r["meio"]] == ["Mapa_MeioAmbiente", "Mapa_MeioAmbiente", "Mapa_MeioAmbiente", "Mapa_PUAMA"] and r["meio"][3][2] == "PUAMA"  # 1.56: Vegetação e Topografia

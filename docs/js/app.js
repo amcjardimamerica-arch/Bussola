@@ -416,7 +416,7 @@ async function iniciar() {
   globo.cena.postRender.addEventListener(() => {
     ALTURA.camera = globo.camera.positionCartographic.height;
     // Cadastro Imobiliário (Proprietário): só linhas até 10 km, com cores abaixo de 6 km — refaz ao cruzar essas alturas
-    const fp = ALTURA.camera > 10000 ? 2 : ALTURA.camera >= 6000 ? 1 : 0;
+    const fp = ALTURA.camera > 5000 ? 1 : 0;
     ALTURA_DESENHO.camera = ALTURA.camera;
     if (fp !== faixaProp) { faixaProp = fp; if (camadas._desenhadas('Mapa_UsoDoSoloNew').size) camadas._aplicar('Mapa_UsoDoSoloNew'); }
     const f = faixaAltura(ALTURA.camera);

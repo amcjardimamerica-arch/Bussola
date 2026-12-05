@@ -73,7 +73,7 @@ function mistura(a, b, k) { return `rgb(${Math.round(a[0] + (b[0] - a[0]) * k)},
 /** Desenho por bloco do mapa. */
 class ProvedorGeo360 extends ProvedorCanvas {
   constructor(geo, retangulo) {
-    super({ retangulo, credito: 'Geo360 Goiânia (Prefeitura de Goiânia) · dados públicos (Lei de Acesso à Informação)', nivelMinimo: 11 });
+    super({ retangulo, credito: 'Geo360 Goiânia (Prefeitura de Goiânia) · dados públicos (Lei de Acesso à Informação)', nivelMinimo: 8 });
     this.geo = geo;
   }
   requestImage(x, y, nivel) {
@@ -84,7 +84,7 @@ class ProvedorGeo360 extends ProvedorCanvas {
     g.lineCap = 'round'; g.lineJoin = 'round';
     const porLinha = (lista) => lista.map((it) => it.aneis);
     // Planta de Valores (fundo): preenchimento por faixa de valor do ano mais recente.
-    if (op.planta && nivel >= 12) {
+    if (op.planta) { // 1.67: Planta de Valores em qualquer altura
       for (const it of itens) {
         if (it.k !== 'pv') continue;
         g.beginPath(); q.caminho(g, it.aneis);

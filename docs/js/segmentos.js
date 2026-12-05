@@ -8,7 +8,7 @@ import { el, aviso, fmtNum } from './util.js';
 import { gravacaoAberta, lerDado, gravarDado } from './gravacao.js';
 
 const Cesium = window.Cesium;
-const ALTURA_MAX = 3000;
+const ALTURA_MAX = 5000; // aparecem e são selecionáveis até 5 km (1.67)
 const RAIO = 0.01;
 const CORES = ['#ffd600', '#ff6d00'];
 const guardado = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
@@ -38,10 +38,11 @@ export class Segmentos {
     const c = this.globo.camera.positionCartographic;
     if (!this.ligado || c.height > ALTURA_MAX) { this.lista = []; this._chave = null; return; }
     const lon = Cesium.Math.toDegrees(c.longitude), lat = Cesium.Math.toDegrees(c.latitude);
-    const chave = `${Math.round(lon / (RAIO / 2))}:${Math.round(lat / (RAIO / 2))}`;
+    const raio = Math.max(RAIO, (c.height / 111000) * 0.9);
+    const chave = `${Math.round(lon / (raio / 2))}:${Math.round(lat / (raio / 2))}:${Math.round(raio * 1000)}`;
     if (chave === this._chave) return;
     const r = await consultarOuServidor('Feature_Base', 7, { f: 'json', where: '1=1', outFields: 'id,id_log,tp_log,nm_log,nm,logbai,in_pavim,in_hie',
-      geometry: [lon - RAIO, lat - RAIO, lon + RAIO, lat + RAIO].join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326',
+      geometry: [lon - raio, lat - raio, lon + raio, lat + raio].join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326',
       spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true' }).catch(() => ({ features: [] }));
     if (vez !== this._vez) return;
     this.lista = (r.features || []).map((f) => ({ a: f.attributes, paths: f.geometry?.paths || [] }));
@@ -52,7 +53,9 @@ export class Segmentos {
   aoClicarPonto(ponto) {
     if (!this.ligado || !ponto || !this.lista?.length) return false;
     const kx = Math.cos((ponto.lat * Math.PI) / 180);
-    let melhor = null, dm = (0.00008) ** 2;
+    // tolerância do clique cresce com a altura (de ~8 m de perto a ~40 m a 5 km)
+    const tol = 0.00008 * Math.max(1, this.globo.camera.positionCartographic.height / 1000);
+    let melhor = null, dm = tol ** 2;
     for (const s of this.lista) for (const p of s.paths) for (let i = 1; i < p.length; i++) {
       const ax = (p[i - 1][0] - ponto.lon) * kx, ay = p[i - 1][1] - ponto.lat, bx = (p[i][0] - ponto.lon) * kx, by = p[i][1] - ponto.lat;
       const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1e-18, t = Math.max(0, Math.min(1, -(ax * vx + ay * vy) / l2));
@@ -60,7 +63,7 @@ export class Segmentos {
       if (d < dm) { dm = d; melhor = s; }
     }
     // cruzamento: clique perto de uma ponta (até ~6 m) abre as ruas que se encontram ali
-    let ponta = null, dp = (0.00006) ** 2;
+    let ponta = null, dp = (tol * 0.75) ** 2;
     for (const s of this.lista) for (const p of s.paths) for (const v of [p[0], p[p.length - 1]]) {
       const d = ((v[0] - ponto.lon) * kx) ** 2 + (v[1] - ponto.lat) ** 2;
       if (d < dp) { dp = d; ponta = v; }

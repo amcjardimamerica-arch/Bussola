@@ -104,7 +104,7 @@ export function blocoNoFiltro(ret) {
 }
 
 // faixas onde o desenho muda (refaz os blocos ao cruzar): 5 km, 4 km, 2,5 km e 2 km (números dos lotes e predial, 1.55.1)
-export const faixaAltura = (h) => (h > 8000 ? -1 : h > 5000 ? 0 : h > 4000 ? 1 : h > 2500 ? 2 : h > 2000 ? 3 : 4);
+export const faixaAltura = (h) => (h > 10000 ? -1 : h > 5000 ? 0 : h > 4000 ? 1 : h > 2500 ? 2 : h > 2000 ? 3 : 4);
 
 // ---------------------------------------------------------------- fila de pedidos
 /** Limita as consultas simultâneas ao servidor municipal (não o sobrecarrega). */
@@ -227,9 +227,9 @@ export function numeroNoLote(g, texto, cx, cy, larguraPx, alturaPx, { cor, halo,
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   if (BASE.ligado) {
     // quadro branco com número preto: o inverso da etiqueta do número predial (1.56)
-    const w = g.measureText(texto).width + 6, h = px + 4;
-    g.fillStyle = '#FFFFFF'; g.beginPath(); g.roundRect ? g.roundRect(cx - w / 2, cy - h / 2, w, h, 3) : g.rect(cx - w / 2, cy - h / 2, w, h); g.fill();
-    g.fillStyle = '#000000'; g.fillText(texto, cx, cy + 0.5);
+    // 1.67: só o número, preto com contorno branco
+    g.lineJoin = 'round'; g.lineWidth = Math.max(2.4, px / 3.5); g.strokeStyle = '#FFFFFF'; g.strokeText(texto, cx, cy);
+    g.fillStyle = '#000000'; g.fillText(texto, cx, cy);
     g.restore();
     return;
   }
@@ -382,11 +382,13 @@ export class ProvedorVetorial extends ProvedorCanvas {
       numeroQuadra: mostraNaAltura('numeroQuadra', nivel), numeroLote: baseVe('lotes') && mostraNaAltura('numeroLote', nivel),
       // áreas verdes e imóveis públicos: projeto Cadastro Imobiliário (1.41), independente da Base Cadastral
       // nomes das ruas da Base Cadastral até 5 km de altura (1.53)
-      ruas: BASE.ligado ? (BASE.ruas ? (ALTURA.camera <= 4000 ? true : ALTURA.camera <= 8000 ? 'principais' : false) : false) : true, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.imoveisPublicos) && nivel >= 12,
+      ruas: BASE.ligado ? (BASE.ruas ? (ALTURA.camera <= 5000 ? true : ALTURA.camera <= 10000 ? 'principais' : false) : false) : true, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.imoveisPublicos) && nivel >= 12,
       // Cadastro de Atividade Econômica: a partir de 5 km de altura (como quadras e lotes).
       atividades: baseVe('atividades') && ALTURA.camera <= 5000 && nivel >= 13,
       npo: baseVe('npo') && ALTURA.camera <= 2000 && nivel >= 16 }; // Numeração Predial Oficial até 2 km (1.53)
-    const filtroVias = nivel >= (sobre ? 15 : 14) ? '1=1' : nivel >= 12 ? 'in_hie >= 21' : 'in_hie >= 40';
+    // com Segmentos de Logradouro (até 5 km) ou todos os nomes das ruas, todas as vias entram já no nível 13
+    const todas = BASE.ligado && (BASE.segmentos || ver.ruas === true) && nivel >= 13;
+    const filtroVias = todas || nivel >= (sobre ? 15 : 14) ? '1=1' : nivel >= 12 ? 'in_hie >= 21' : 'in_hie >= 40';
     const [limites, quadras, vias, lotes, areas, atividades, npo] = await Promise.all([
       baseVe('divisas') && nivel >= NIVEIS.bairros ? consultar(2, { ...comum, outFields: 'OBJECTID', where: '1=1', maxAllowableOffset: String(Math.max(1, q.mpp)) }, cancelada).catch(() => []) : [],
       ver.quadras ? consultar(1, { ...comum, outFields: ver.numeroQuadra ? 'nm_qdr' : 'OBJECTID', where: '1=1' }, cancelada).catch(() => []) : [],
@@ -452,7 +454,9 @@ export class ProvedorVetorial extends ProvedorCanvas {
     }
     // Vias, das menores para as maiores: contorno de todas e depois o miolo.
     const porClasse = Object.fromEntries(ORDEM.map((c) => [c, []]));
-    for (const f of vias) if (f.geometry?.paths) porClasse[classeVia(f.attributes.in_hie)].push(f);
+    // 1.67: sobre o satélite, com a Base Cadastral ligada, o traçado das ruas só aparece com "Nomes das ruas" marcado
+    const viasDesenhadas = mapa || !BASE.ligado || BASE.ruas ? vias : [];
+    for (const f of viasDesenhadas) if (f.geometry?.paths) porClasse[classeVia(f.attributes.in_hie)].push(f);
     const largura = (c) => Math.min(30, Math.max(LARGURA_MIN[c], LARGURA_M[c] / q.mpp));
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const etapa of [0, 1]) {
@@ -472,7 +476,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
 
     // Segmentos de Logradouro (Base Cadastral, 1.51): desenhados aqui, nos blocos do mapa (leve), com cor alternada entre
     // trechos vizinhos e um ponto em cada ponta. O clique abre a ficha (segmentos.js).
-    if (BASE.ligado && BASE.segmentos && nivel >= 15) {
+    if (BASE.ligado && BASE.segmentos && nivel >= 13 && ALTURA.camera <= 5000) {
       // 1.53: cor pela direção do segmento, do começo ao fim — branco nos horizontais, preto nos verticais e cinza nos
       // diagonais —, com um contorno fino para o branco aparecer também no fundo claro.
       const w = nivel >= 18 ? 4 : nivel >= 16 ? 3 : 2;
@@ -554,10 +558,11 @@ export class ProvedorVetorial extends ProvedorCanvas {
       : [...porClasse.expressa, ...porClasse.arterial, ...(nivel >= 15 || BASE.ligado ? porClasse.coletora : []), ...(nivel >= 16 || (BASE.ligado && nivel >= 15) ? porClasse.local : [])];
     for (const f of nomeadas) {
       const t = nomeVia(f.attributes.nm);
-      if (!t || nivel < 14) continue;
+      if (!t || nivel < (BASE.ligado ? 11 : 14)) continue;
       const m = meioDaLinha(q, f.geometry.paths);
       if (!m) continue;
-      const fonte = `${classeVia(f.attributes.in_hie) === 'local' ? 500 : 600} ${nivel >= 17 ? 12.5 : 11.5}px system-ui, "Segoe UI", Roboto, sans-serif`;
+      // fonte menor de longe, para os nomes caberem na rua sem um cobrir o outro (o nome que não cabe no trecho não é escrito)
+      const fonte = `${classeVia(f.attributes.in_hie) === 'local' ? 500 : 600} ${nivel >= 17 ? 12.5 : nivel >= 16 ? 11.5 : nivel >= 15 ? 10.5 : nivel >= 14 ? 9.5 : 9}px system-ui, "Segoe UI", Roboto, sans-serif`;
       g.font = fonte;
       if (m.total < g.measureText(t).width + 16) continue;
       r.texto(t, m.x, m.y, { ang: m.ang, fonte, cor: e.texto, halo: e.halo, distanciaNome: 220 });
@@ -583,21 +588,28 @@ export class ProvedorVetorial extends ProvedorCanvas {
       const ord = [...ts].sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) || String(a).localeCompare(String(b)));
       return ord.length <= 1 ? (ord[0] || '') : `${ord[0]} / ${ord[ord.length - 1]}`;
     };
-    const etiquetaPredial = (t, x, y) => {
-      const tam = nivel >= 19 ? 11 : 9;
-      g.save(); g.font = `700 ${tam}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const w = g.measureText(t).width + 8, h = tam + 6;
-      g.fillStyle = '#000000'; g.beginPath(); g.roundRect ? g.roundRect(x - w / 2, y - h / 2, w, h, 3) : g.rect(x - w / 2, y - h / 2, w, h); g.fill();
-      g.fillStyle = '#ffffff'; g.fillText(t, x, y + 0.5); g.restore();
-      return h;
+    // 1.67: número predial branco com contorno preto, sem quadro; a fonte encolhe para não passar da largura do lote
+    const etiquetaPredial = (t, x, y, largura = Infinity) => {
+      let tam = nivel >= 19 ? 11 : 9;
+      g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      g.font = `700 ${tam}px system-ui, sans-serif`;
+      const w = g.measureText(t).width;
+      if (w > largura * 0.92) { tam = Math.max(5, tam * (largura * 0.92) / w); g.font = `700 ${tam}px system-ui, sans-serif`; }
+      if (g.measureText(t).width <= Math.max(largura * 0.98, 6)) {
+        g.lineWidth = Math.max(2, tam / 3.5); g.strokeStyle = '#000000'; g.strokeText(t, x, y);
+        g.fillStyle = '#FFFFFF'; g.fillText(t, x, y);
+      }
+      g.restore();
+      return tam + 6;
     };
+    const larguraDoAnel = (anel) => { let a = Infinity, b = -Infinity; for (const p of anel) { const v = q.x(p[0]); if (v < a) a = v; if (v > b) b = v; } return b - a; };
     const comNumeroLote = ver.numeroLote && lotes.length && !FILTRO_BAIRROS.semNumeroDeLote;
     if (!comNumeroLote && predialDoLote.size) {
       // sem os números dos lotes: o número predial fica no centro do lote
       for (const [k, ts] of predialDoLote) {
         const anel = k._solto ? null : k.geometry.rings[0];
         const [cx, cy] = k._solto || centroDoAnel(anel);
-        etiquetaPredial(doisNumeros(ts), q.x(cx), q.y(cy));
+        etiquetaPredial(doisNumeros(ts), q.x(cx), q.y(cy), anel ? larguraDoAnel(anel) : Infinity);
       }
     }
     if (comNumeroLote) {
@@ -620,13 +632,13 @@ export class ProvedorVetorial extends ProvedorCanvas {
         if (predial) {
           // lote em cima, número predial embaixo
           numeroNoLote(g, nm, px, py - max * 0.6, q.x(l) - q.x(o), q.y(s0) - q.y(n0), { cor: e.loteTexto, halo: e.halo, max });
-          etiquetaPredial(doisNumeros(predial), px, py + max * 0.75);
+          etiquetaPredial(doisNumeros(predial), px, py + max * 0.75, q.x(l) - q.x(o));
           predialDoLote.delete(f);
         } else numeroNoLote(g, nm, px, py, q.x(l) - q.x(o), q.y(s0) - q.y(n0), { cor: e.loteTexto, halo: e.halo, max });
       }
       for (const [k, ts] of predialDoLote) {
         const [cx, cy] = k._solto || centroDoAnel(k.geometry.rings[0]);
-        etiquetaPredial(doisNumeros(ts), q.x(cx), q.y(cy));
+        etiquetaPredial(doisNumeros(ts), q.x(cx), q.y(cy), k._solto ? Infinity : larguraDoAnel(k.geometry.rings[0]));
       }
     }
     return tela;

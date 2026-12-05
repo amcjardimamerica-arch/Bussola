@@ -202,7 +202,7 @@ export class ProvedorTema {
   _visivel(meta, nivel, info) {
     // 1.60: Divisas de Macrozona e de Região Administrativa aparecem em qualquer altura
     if (info && info._s === 'Mapa_Limites' && [3, 4, 5, 6].includes(Number(info._id))) return true; // 3: circunscrição do Registro de Imóveis (1.66)
-    if (info && proprietario(info)) return ALTURA_DESENHO.camera <= 10000;
+    if (info && proprietario(info)) return ALTURA_DESENHO.camera <= 5000; // 1.67: aparece com 5 km de altura ou menos
     const escala = ESCALA_N0 / 2 ** nivel;
     if (meta.minScale && escala > meta.minScale) return false;
     if (meta.maxScale && escala < meta.maxScale) return false;
@@ -323,7 +323,7 @@ export class ProvedorTema {
           if (sim.type === 'esriPFS') {
             const { img } = imagemDe(sim);
             if (img.naturalWidth) { g.save(); g.globalAlpha = alfa; g.fillStyle = g.createPattern(img, 'repeat'); g.fill('evenodd'); g.restore(); }
-          } else if (sim.color && sim.style !== 'esriSFSNull' && !(proprietario(info) && ALTURA_DESENHO.camera >= 6000)) {
+          } else if (sim.color && sim.style !== 'esriSFSNull') {
             g.fillStyle = corCss(sim.color, alfa * (sim.style && sim.style !== 'esriSFSSolid' ? 0.45 : 1));
             g.fill('evenodd');
           }

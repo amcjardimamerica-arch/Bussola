@@ -236,7 +236,7 @@ export class Identificar {
     // econômica do local (estabelecimentos a até ~15 m), sem as demais informações do lote.
     if (BASE.ligado && BASE.atividades) {
       const d = 0.00014;
-      const ats = await consultarOuServidor('Feature_Base', 9, { f: 'json', where: '1=1', outFields: 'NM_SOCIAL,NM_FANT,NM_ATIV1,NM_LOG,END_COMP,NR_INSCR',
+      const ats = await consultarOuServidor('Feature_Base', 9, { f: 'json', where: '1=1', outFields: 'NM_SOCIAL,NM_FANT,NM_ATIV1,NM_ATIV2,NM_ATIV3,NM_ATIV4,NM_ATIV5,NM_ATIV6,NM_BAI,NM_LOG,NM_QDR,NM_LOT,END_COMP,NR_INSCR',
         geometry: `${ponto.lon - d},${ponto.lat - d},${ponto.lon + d},${ponto.lat + d}`, geometryType: 'esriGeometryEnvelope', inSR: '4326',
         spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'false' }).then((r) => r.features || []).catch(() => []);
       if (n !== this.pedido) return;
@@ -246,8 +246,15 @@ export class Identificar {
         this.titulo(String(a0.NM_FANT || a0.NM_SOCIAL || 'Atividade econômica').trim(), `Cadastro de Atividade Econômica · ${ats.length} no local`);
         for (const f of ats.slice(0, 40)) {
           const a = f.attributes;
-          this.corpo.append(this.tabela([['Nome fantasia', a.NM_FANT], ['Razão social', a.NM_SOCIAL], ['Atividade', a.NM_ATIV1],
-            ['Endereço', [a.NM_LOG, a.END_COMP].filter(Boolean).join(', ')], ['Inscrição', a.NR_INSCR]].filter(([, v]) => v != null && String(v).trim() !== '').map(([k, v]) => [k, String(v).trim()])));
+          // 1.67: um quadro por atividade, com o complemento do endereço e todas as atividades; CNPJ e quadro societário
+          // (QSA) entram quando a empresa está no levantamento da Associação (Receita Federal) — o cadastro municipal não os traz
+          const rf = this.empresaDaReceita?.(a) || null;
+          this.corpo.append(el('h4', { class: 'subtitulo' }, String(a.NM_FANT || a.NM_SOCIAL || 'Atividade').trim()),
+            this.tabela([['Razão social', a.NM_SOCIAL], ['Nome fantasia', a.NM_FANT], ['CNPJ', rf?.cnpj],
+              ['Atividade principal', a.NM_ATIV1], ['Outras atividades', [a.NM_ATIV2, a.NM_ATIV3, a.NM_ATIV4, a.NM_ATIV5, a.NM_ATIV6].filter((x) => x && String(x).trim()).join('; ')],
+              ['Logradouro', a.NM_LOG], ['Complemento do endereço', a.END_COMP], ['Quadra e lote', [a.NM_QDR && `Quadra ${a.NM_QDR}`, a.NM_LOT && `Lote ${a.NM_LOT}`].filter(Boolean).join(' · ')],
+              ['Bairro', a.NM_BAI], ['Inscrição municipal', a.NR_INSCR], ['Quadro societário (QSA)', rf?.qsa]]
+              .filter(([, v]) => v != null && String(v).trim() !== '').map(([k, v]) => [k, String(v).trim()])));
         }
         return;
       }

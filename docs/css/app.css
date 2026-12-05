@@ -595,3 +595,21 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
 .tema-corpo .compartimento > ul.arvore > li > label.linha-chave { padding-left: 14px; }
 .tema-corpo .compartimento .predios-item .rotulo-faixa { padding-left: 28px; }
 .tema-corpo .compartimento:not(.aberto) > .sub-extra { display: none; }
+
+/* 1.67 — padrão único de todo o painel de Camadas, na altura das linhas da Base Cadastral: linhas juntas, mesma fonte,
+   seta antes do nome de todo título com itens (sem deslocar a coluna dos nomes) */
+.tema-corpo .linha-chave, .tema-corpo .item-marcacao, .tema-corpo .compartimento > ul.arvore > li > label,
+.tema-corpo ul.arvore li > label { padding-top: 2px !important; padding-bottom: 2px !important; font-size: 13px; line-height: 1.25; min-height: 0; }
+.tema-corpo .compartimento { margin: 2px 0 0 !important; }
+.tema-corpo .compartimento > .titulo-sub { padding: 2px 0 !important; }
+.tema-corpo ul.arvore { margin: 0; }
+.tema-corpo ul.arvore li { margin: 0; }
+.tema-corpo .tema-especial { gap: 0 !important; margin-bottom: 2px; }
+.tema-corpo .linha-chave.titulo-sub > span.abre-sub::before,
+.tema-corpo li.no-grupo > label.linha-chave > span.abre-sub::before,
+.tema-corpo .linha-chave:not(.dren-sub-linha):not(.titulo-sub):has(+ .dren-sub-linha) > span:first-child::before,
+.tema-corpo .linha-chave:not(.dren-sub-linha):not(.titulo-sub):has(+ .item-marcacao) > span:first-child::before { content: '▸' !important; display: inline-block; width: 14px; flex: none; color: var(--texto-2); }
+.tema-corpo .compartimento.aberto > .linha-chave.titulo-sub > span.abre-sub::before,
+.tema-corpo li.no-grupo.aberto > label.linha-chave > span.abre-sub::before,
+.tema-corpo .linha-chave.aberto:not(.dren-sub-linha):not(.titulo-sub) > span:first-child::before { content: '▾' !important; }
+.tema-corpo .compartimento.unico > .linha-chave.titulo-sub > span.abre-sub::before { content: '' !important; }
