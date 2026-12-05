@@ -230,6 +230,39 @@ function meioDaLinha(q, partes) {
 /**
  * Número do lote sempre desenhado (nenhum some): a fonte se ajusta ao tamanho do lote na tela, com mínimo legível.
  */
+/**
+ * 1.73: números dentro do lote, centralizados e sem passar da divisa. Mede o vão do lote no centro (largura na
+ * horizontal e altura na vertical que passam pelo centro) e encolhe a fonte até caber. Com os dois números, o do lote
+ * vai na metade de cima e o predial na de baixo, cada um com metade da altura. Lote: branco com contorno preto;
+ * predial: preto com contorno branco.
+ */
+function vaoNoLote(anel, x, y) {
+  const cortes = (fixo, i, j) => { const v = []; for (let k = 0, m = anel.length - 1; k < anel.length; m = k++) {
+    const a = anel[m], b = anel[k]; if ((a[i] > fixo) !== (b[i] > fixo)) v.push(a[j] + ((fixo - a[i]) * (b[j] - a[j])) / (b[i] - a[i])); } return v.sort((p, q) => p - q); };
+  const intervalo = (v, c) => { for (let k = 0; k + 1 < v.length; k += 2) if (c >= v[k] && c <= v[k + 1]) return [v[k], v[k + 1]]; return v.length >= 2 ? [v[0], v[1]] : null; };
+  const hx = intervalo(cortes(y, 1, 0), x); const cx = hx ? (hx[0] + hx[1]) / 2 : x;
+  const vy = intervalo(cortes(cx, 0, 1), y); const cy = vy ? (vy[0] + vy[1]) / 2 : y;
+  const hx2 = intervalo(cortes(cy, 1, 0), cx);
+  return { cx, cy, w: hx2 ? hx2[1] - hx2[0] : 0, h: vy ? vy[1] - vy[0] : 0 };
+}
+export function numerosNoLote(g, anelPx, x, y, lote, predial, max = 14) {
+  const v = vaoNoLote(anelPx, x, y);
+  if (v.w < 6 || v.h < 6) return;
+  const linhas = [lote && { t: lote, fundo: '#000000', letra: '#FFFFFF' }, predial && { t: predial, fundo: '#FFFFFF', letra: '#000000' }].filter(Boolean);
+  if (!linhas.length) return;
+  const altLinha = (v.h * 0.84) / linhas.length;
+  g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const tam = linhas.map((l) => { g.font = `700 10px system-ui, sans-serif`; const w10 = g.measureText(l.t).width || 1;
+    return Math.min(max, altLinha * 0.95, (v.w * 0.86 * 10) / w10); });
+  const px = Math.min(...tam); // mesmo tamanho nas duas linhas, o que coube nas duas
+  if (px < 4.5) { g.restore(); return; } // não cabe sem passar da divisa: não escreve
+  g.font = `700 ${px.toFixed(1)}px system-ui, sans-serif`; g.lineWidth = Math.max(1.6, px / 3.6);
+  const passo = linhas.length > 1 ? Math.min(altLinha, px * 1.15) : 0;
+  linhas.forEach((l, i) => { const yy = v.cy + (i - (linhas.length - 1) / 2) * passo;
+    g.strokeStyle = l.fundo; g.strokeText(l.t, v.cx, yy); g.fillStyle = l.letra; g.fillText(l.t, v.cx, yy); });
+  g.restore();
+}
+
 export function numeroNoLote(g, texto, cx, cy, larguraPx, alturaPx, { cor, halo, max = 14, min = 7 }) {
   const px = Math.max(min, Math.min(max, (larguraPx * 0.85) / Math.max(1, texto.length * 0.6), alturaPx * 0.6));
   g.save();
@@ -615,8 +648,8 @@ export class ProvedorVetorial extends ProvedorCanvas {
       const w = g.measureText(t).width;
       if (w > largura * 0.92) { tam = Math.max(5, tam * (largura * 0.92) / w); g.font = `700 ${tam}px system-ui, sans-serif`; }
       if (g.measureText(t).width <= Math.max(largura * 0.98, 6)) {
-        g.lineWidth = Math.max(2, tam / 3.5); g.strokeStyle = '#000000'; g.strokeText(t, x, y);
-        g.fillStyle = '#FFFFFF'; g.fillText(t, x, y);
+        g.lineWidth = Math.max(2, tam / 3.5); g.strokeStyle = '#FFFFFF'; g.strokeText(t, x, y); // 1.73: preto com contorno branco
+        g.fillStyle = '#000000'; g.fillText(t, x, y);
       }
       g.restore();
       return tam + 6;
@@ -626,38 +659,28 @@ export class ProvedorVetorial extends ProvedorCanvas {
     if (!comNumeroLote && predialDoLote.size) {
       // sem os números dos lotes: o número predial fica no centro do lote
       for (const [k, ts] of predialDoLote) {
-        const anel = k._solto ? null : k.geometry.rings[0];
-        const [cx, cy] = k._solto || centroDoAnel(anel);
-        etiquetaPredial(doisNumeros(ts), q.x(cx), q.y(cy), anel ? larguraDoAnel(anel) : Infinity);
+        if (k._solto) { etiquetaPredial(doisNumeros(ts), q.x(k._solto[0]), q.y(k._solto[1])); continue; }
+        const anel = k.geometry.rings[0], [cx, cy] = centroDoAnel(anel);
+        numerosNoLote(g, anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts));
       }
     }
     if (comNumeroLote) {
       const max = nivel >= 20 ? 14 : nivel >= 19 ? 12.5 : nivel >= 18 ? 11 : 9.5;
-      // Caixas dos marcadores de quadra (no centro exato de cada quadra): o número de lote que cair embaixo
-      // de um marcador é deslocado um pouco para o lado, para os dois ficarem legíveis.
-      const pxM = pxMarcadorQuadra(ALTURA.camera) * 1.3;
-      const marcas = marcasDeQuadra(BASE.ligado && BASE.quadras ? quadras || [] : [], q, pxM);
       for (const f of lotes) {
         const nm = String(f.attributes.nm_lot || '').trim();
         const anel = f.geometry?.rings?.[0];
         if (!nm || !anel) continue;
-        let sx = 0, sy = 0, o = Infinity, l = -Infinity, s0 = Infinity, n0 = -Infinity;
-        for (const [a, b] of anel) { sx += a; sy += b; o = Math.min(o, a); l = Math.max(l, a); s0 = Math.min(s0, b); n0 = Math.max(n0, b); }
-        let px = q.x(sx / anel.length), py = q.y(sy / anel.length);
-        const meia = (nm.length * max * 0.3) + 2, alt = max * 0.6;
-        const m = marcas.find((c) => Math.abs(px - c.x) < c.w + meia && Math.abs(py - c.y) < c.h + alt);
-        if (m) px = px <= m.x ? m.x - m.w - meia - 1 : m.x + m.w + meia + 1;
+        let sx = 0, sy = 0; for (const [a, b] of anel) { sx += a; sy += b; }
+        const anelPx = anel.map(([a, b]) => [q.x(a), q.y(b)]);
         const predial = predialDoLote.get(f);
-        if (predial) {
-          // lote em cima, número predial embaixo
-          numeroNoLote(g, nm, px, py - max * 0.6, q.x(l) - q.x(o), q.y(s0) - q.y(n0), { cor: e.loteTexto, halo: e.halo, max });
-          etiquetaPredial(doisNumeros(predial), px, py + max * 0.75, q.x(l) - q.x(o));
-          predialDoLote.delete(f);
-        } else numeroNoLote(g, nm, px, py, q.x(l) - q.x(o), q.y(s0) - q.y(n0), { cor: e.loteTexto, halo: e.halo, max });
+        // lote em cima e predial embaixo, centralizados e do tamanho que cabe no lote
+        numerosNoLote(g, anelPx, q.x(sx / anel.length), q.y(sy / anel.length), nm, predial ? doisNumeros(predial) : null, max);
+        if (predial) predialDoLote.delete(f);
       }
       for (const [k, ts] of predialDoLote) {
-        const [cx, cy] = k._solto || centroDoAnel(k.geometry.rings[0]);
-        etiquetaPredial(doisNumeros(ts), q.x(cx), q.y(cy), k._solto ? Infinity : larguraDoAnel(k.geometry.rings[0]));
+        if (k._solto) { etiquetaPredial(doisNumeros(ts), q.x(k._solto[0]), q.y(k._solto[1])); continue; }
+        const anel = k.geometry.rings[0], [cx, cy] = centroDoAnel(anel);
+        numerosNoLote(g, anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts));
       }
     }
     return tela;
