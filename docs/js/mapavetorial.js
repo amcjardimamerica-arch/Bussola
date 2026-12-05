@@ -251,14 +251,16 @@ export function numerosNoLote(g, anelPx, x, y, lote, predial, max = 14) {
   if (v.w < 6 || v.h < 6) return;
   const linhas = [lote && { t: lote, fundo: '#000000', letra: '#FFFFFF' }, predial && { t: predial, fundo: '#FFFFFF', letra: '#000000' }].filter(Boolean);
   if (!linhas.length) return;
-  const altLinha = (v.h * 0.84) / linhas.length;
+  // 1.76: tamanho PADRÃO por altura (o mesmo em todos os lotes, para não haver números maiores ou menores de um lote
+  // para o outro); com o número predial, os dois ficam um pouco menores, também iguais em todos os lotes. O lote em que
+  // nem o tamanho padrão cabe (muito estreito) fica sem número, em vez de ter um número menor que os demais.
+  const px = linhas.length > 1 ? max * 0.82 : max;
   g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-  const tam = linhas.map((l) => { g.font = `700 10px system-ui, sans-serif`; const w10 = g.measureText(l.t).width || 1;
-    return Math.min(max, altLinha * 0.95, (v.w * 0.86 * 10) / w10); });
-  const px = Math.min(...tam); // mesmo tamanho nas duas linhas, o que coube nas duas
-  if (px < 4.5) { g.restore(); return; } // não cabe sem passar da divisa: não escreve
-  g.font = `700 ${px.toFixed(1)}px system-ui, sans-serif`; g.lineWidth = Math.max(1.6, px / 3.6);
-  const passo = linhas.length > 1 ? Math.min(altLinha, px * 1.15) : 0;
+  g.font = `700 ${px.toFixed(1)}px system-ui, sans-serif`;
+  const larg = Math.max(...linhas.map((l) => g.measureText(l.t).width));
+  const passo = px * 1.12, alturaTotal = passo * (linhas.length - 1) + px;
+  if (larg > v.w * 1.05 || alturaTotal > v.h * 1.05) { g.restore(); return; }
+  g.lineWidth = Math.max(1.6, px / 3.6);
   linhas.forEach((l, i) => { const yy = v.cy + (i - (linhas.length - 1) / 2) * passo;
     g.strokeStyle = l.fundo; g.strokeText(l.t, v.cx, yy); g.fillStyle = l.letra; g.fillText(l.t, v.cx, yy); });
   g.restore();
@@ -663,11 +665,11 @@ export class ProvedorVetorial extends ProvedorCanvas {
       for (const [k, ts] of predialDoLote) {
         if (k._solto) { etiquetaPredial(doisNumeros(ts), q.x(k._solto[0]), q.y(k._solto[1])); continue; }
         const anel = k.geometry.rings[0], [cx, cy] = centroDoAnel(anel);
-        numerosNoLote(g, anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts));
+        numerosNoLote(g, anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts), nivel >= 20 ? 13 : nivel >= 19 ? 11 : nivel >= 18 ? 9.5 : nivel >= 17 ? 8 : 7);
       }
     }
     if (comNumeroLote) {
-      const max = nivel >= 20 ? 14 : nivel >= 19 ? 12.5 : nivel >= 18 ? 11 : 9.5;
+      const max = nivel >= 20 ? 13 : nivel >= 19 ? 11 : nivel >= 18 ? 9.5 : nivel >= 17 ? 8 : 7; // tamanho padrão por altura
       for (const f of lotes) {
         const nm = String(f.attributes.nm_lot || '').trim();
         const anel = f.geometry?.rings?.[0];
@@ -682,7 +684,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       for (const [k, ts] of predialDoLote) {
         if (k._solto) { etiquetaPredial(doisNumeros(ts), q.x(k._solto[0]), q.y(k._solto[1])); continue; }
         const anel = k.geometry.rings[0], [cx, cy] = centroDoAnel(anel);
-        numerosNoLote(g, anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts));
+        numerosNoLote(g, anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts), nivel >= 20 ? 13 : nivel >= 19 ? 11 : nivel >= 18 ? 9.5 : nivel >= 17 ? 8 : 7);
       }
     }
     return tela;
