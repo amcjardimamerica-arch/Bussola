@@ -120,6 +120,10 @@ export class Globo {
     cena.globe.enableLighting = false;
     cena.globe.showGroundAtmosphere = false;
     cena.fog.enabled = false; // 1.64 (GPU): sem neblina
+    // 1.75: mais detalhe até as bordas da tela (blocos de nível certo também longe do centro) e mais blocos guardados
+    cena.globe.maximumScreenSpaceError = 1.5;
+    cena.globe.tileCacheSize = 400;
+    cena.globe.preloadSiblings = true;
     cena.highDynamicRange = false;
     cena.screenSpaceCameraController.minimumZoomDistance = CFG.camera.distanciaMinima;
     cena.screenSpaceCameraController.maximumZoomDistance = 3e7;
@@ -162,6 +166,7 @@ export class Globo {
    */
   redesenhar() {
     this._redesenharAte = Math.max(this._redesenharAte || 0, performance.now() + 1000);
+    this._blocosAte = performance.now() + 20000;
     this.cena.requestRender();
   }
 
@@ -178,9 +183,14 @@ export class Globo {
       }
       return false;
     };
+    this.camera.moveStart.addEventListener(() => { this._blocosAte = performance.now() + 20000; });
+    this.camera.moveEnd.addEventListener(() => { this._blocosAte = performance.now() + 20000; this.cena.requestRender(); });
     this.cena.postRender.addEventListener(() => {
       const agora = performance.now();
-      const montando = !this.viewer.dataSourceDisplay.ready || pendente(this.cena.primitives) || pendente(this.cena.groundPrimitives);
+      // 1.75: também enquanto o globo ainda carrega os blocos do mapa — sem isso, a câmera parada deixava as bordas da tela
+      // com o bloco provisório (ampliado, de menor detalhe): linhas grossas, números fora do lugar e dados errados
+      // (com limite de 20 s depois do último movimento, para não ficar desenhando sem parar se algum bloco nunca chegar)
+      const montando = (!this.cena.globe.tilesLoaded && agora < (this._blocosAte || 0)) || !this.viewer.dataSourceDisplay.ready || pendente(this.cena.primitives) || pendente(this.cena.groundPrimitives);
       if (montando || agora < (this._redesenharAte || 0)) setTimeout(() => this.cena.requestRender(), montando ? 60 : 120);
     });
   }
