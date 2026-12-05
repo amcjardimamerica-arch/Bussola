@@ -37,6 +37,34 @@ function linhasDaGeometria(g) {
   return { linhas: partes.map((p) => p.map(([x, y]) => deMercator(x, y))), ponto: null, fechado: !!g.rings };
 }
 
+// CNPJ e quadro societário (QSA) da Receita Federal (1.72): arquivos por nome em data/empresas/ (só empresas ativas)
+const FORMAS = /\b(LTDA|ME|EPP|EIRELI|S\s?A|S\/A|MEI|SOCIEDADE UNIPESSOAL|SLU|CIA|COMPANHIA)\b/g;
+const normEmpresa = (t) => String(t || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(FORMAS, ' ').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const lotesEmpresas = new Map();
+async function arquivoEmpresas(k) {
+  if (!lotesEmpresas.has(k)) lotesEmpresas.set(k, fetch(`data/empresas/${k}.json.gz`).then(async (r) => {
+    if (!r.ok) return [];
+    const texto = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text();
+    return JSON.parse(texto);
+  }).catch(() => []));
+  return lotesEmpresas.get(k);
+}
+async function empresaDaReceita(a) {
+  const nome = normEmpresa(a.NM_SOCIAL || a.NM_FANT); if (!nome) return null;
+  const k = nome.replace(/[^A-Z0-9]/g, '').slice(0, 2); if (k.length < 2) return null;
+  // empresário individual: na Receita a razão social traz o CPF no fim — compara sem os números finais
+  const semNum = (t) => t.replace(/(\s\d{6,})+$/, '').trim();
+  const alvoNome = semNum(nome), fant = normEmpresa(a.NM_FANT);
+  let lista = (await arquivoEmpresas(k)).filter((r) => r[0] === nome || semNum(r[0]) === alvoNome);
+  if (!lista.length && fant) lista = (await arquivoEmpresas(k)).filter((r) => normEmpresa(r[3]) === fant);
+  if (!lista.length) return null;
+  // várias filiais com o mesmo nome: a do mesmo logradouro e complemento
+  const alvo = normEmpresa(`${a.NM_LOG || ''} ${a.END_COMP || ''}`).split(' ').filter((x) => x.length > 1);
+  const nota = (r) => { const t = normEmpresa(`${r[4]} ${r[5]} ${r[6]} ${r[7]}`); return alvo.filter((x) => t.includes(x)).length; };
+  const r = lista.sort((x, y) => nota(y) - nota(x))[0];
+  return { cnpj: r[1].replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'), qsa: r[12] || '' };
+}
+
 export class Identificar {
   constructor(globo, camadas, territorio) {
     this.globo = globo;
@@ -248,7 +276,7 @@ export class Identificar {
           const a = f.attributes;
           // 1.67: um quadro por atividade, com o complemento do endereço e todas as atividades; CNPJ e quadro societário
           // (QSA) entram quando a empresa está no levantamento da Associação (Receita Federal) — o cadastro municipal não os traz
-          const rf = this.empresaDaReceita?.(a) || null;
+          const rf = await empresaDaReceita(a); // CNPJ e QSA (Receita Federal, competência 2026-11)
           this.corpo.append(el('h4', { class: 'subtitulo' }, String(a.NM_FANT || a.NM_SOCIAL || 'Atividade').trim()),
             this.tabela([['Razão social', a.NM_SOCIAL], ['Nome fantasia', a.NM_FANT], ['CNPJ', rf?.cnpj],
               ['Atividade principal', a.NM_ATIV1], ['Outras atividades', [a.NM_ATIV2, a.NM_ATIV3, a.NM_ATIV4, a.NM_ATIV5, a.NM_ATIV6].filter((x) => x && String(x).trim()).join('; ')],

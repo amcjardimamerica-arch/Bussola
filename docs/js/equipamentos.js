@@ -7,7 +7,7 @@ import { consultarOuServidor } from './banco.js';
 import { CFG } from './config.js';
 import { noChao } from './globo.js';
 import { ProvedorCanvas, Quadro } from './mapavetorial.js';
-import { fmtNum } from './util.js';
+import { fmtNum, el } from './util.js';
 
 // Grande Equipamento (1.68): em vez de um ícone, a ÁREA de ocupação de cada equipamento (preenchida) e, em volta, a
 // sua área de influência (faixa translúcida); a cor muda com o tamanho da área ocupada.
@@ -47,6 +47,14 @@ const TIPOS = {
   educacao: { titulo: 'Equipamento de educação municipal', cor: '#1565c0', letra: 'E' },
   saude: { titulo: 'Equipamento de saúde', cor: '#c62828', letra: '+' },
   social: { titulo: 'Segurança, cultura e assistência social', cor: '#6a1b9a', letra: 'S' },
+  // 1.72 (pacote de pendências): escolas e saúde particulares (Imóveis Particulares) e esporte (Acessibilidade e Serviços)
+  escolaPart: { titulo: 'Escola particular', cor: '#0D47A1', letra: 'E', arq: 'escolas_particulares' },
+  saudePart: { titulo: 'Estabelecimento de saúde particular', cor: '#B71C1C', letra: '+', arq: 'saude_particular' },
+  espInst: { titulo: 'Instalação esportiva', cor: '#1B5E20', letra: '⚽', arq: 'esporte', grupo: 'Instalação esportiva de grande equipamento' },
+  espArea: { titulo: 'Área com destinação esportiva', cor: '#2E7D32', letra: '⚽', arq: 'esporte', grupo: 'Área pública com destinação esportiva' },
+  espCampo: { titulo: 'Campo ou quadra (visto em imagem)', cor: '#388E3C', letra: '⚽', arq: 'esporte', grupo: 'Área pública com campo ou quadra visível em imagem' },
+  espLazer: { titulo: 'Lazer e playground', cor: '#00897B', letra: '☺', arq: 'esporte', grupo: 'Área pública de lazer ou playground' },
+  espAcad: { titulo: 'Academia ao ar livre', cor: '#00695C', letra: '♥', arq: 'esporte', grupo: 'Academia ao ar livre' },
 };
 const icones = new Map();
 function icone(tipo) {
@@ -73,7 +81,7 @@ export class Equipamentos {
     Object.assign(this, { globo, identificar });
     this.fonte = new Cesium.CustomDataSource('equipamentos-base');
     globo.viewer.dataSources.add(this.fonte);
-    this.op = { grande: false, educacao: false, saude: false, social: false };
+    this.op = Object.fromEntries(Object.keys(TIPOS).map((k) => [k, false]));
     this.dados = {};
   }
 
@@ -83,6 +91,12 @@ export class Equipamentos {
       .then((r) => (r.features || []).map((f) => ({ c: geo === 'area' ? centro(f.geometry?.rings || []) : [f.geometry?.x, f.geometry?.y], a: f.attributes }))
         .filter((x) => x.c && x.c[0] != null)).catch(() => []);
     let lista = [];
+    if (TIPOS[tipo].arq) {
+      const d = await fetch(`${CFG.dados}servicos/${TIPOS[tipo].arq}.json`).then((r) => r.json()).catch(() => ({ itens: [] }));
+      lista = d.itens.filter((e) => !TIPOS[tipo].grupo || e.grupo === TIPOS[tipo].grupo).map((e) => ({ c: [e.lon, e.lat], a: e }));
+      this.dados[tipo] = lista;
+      return lista;
+    }
     if (tipo === 'grande') lista = await q(2, 'area');
     else if (tipo === 'educacao') lista = await q(0, 'ponto');
     else if (tipo === 'saude') lista = await q(1, 'ponto');
@@ -145,12 +159,13 @@ export class Equipamentos {
     const e = pego?.id?.equipamento;
     if (!e) return false;
     const a = e.a || {};
-    const nome = a.Nome || a.nm || a.nome || a.NOME || a.nm_equip || a.Name || TIPOS[e.tipo].titulo;
+    const nome = a.Nome || a.nm || a.nome || a.NOME || a.nm_equip || a.Name || a.tipo || TIPOS[e.tipo].titulo;
     const id = this.identificar;
     id.abrir({ titulo: String(nome), subtitulo: `${TIPOS[e.tipo].titulo} · Goiânia`, ponto: { lon: e.c[0], lat: e.c[1], alt: NaN } });
     id.corpo.textContent = '';
-    const fora = /^(OBJECTID|FID|Shape|shape|created|last_edited|GlobalID|id$)/;
-    id.corpo.append(id.tabela(Object.entries(a).filter(([k, v]) => v != null && String(v).trim() !== '' && !fora.test(k)).map(([k, v]) => [k, String(v)])));
+    const fora = /^(OBJECTID|FID|Shape|shape|created|last_edited|GlobalID|id$|lon$|lat$|fonte$|origem_da_coordenada$)/;
+    id.corpo.append(id.tabela(Object.entries(a).filter(([k, v]) => v != null && String(v).trim() !== '' && !fora.test(k)).map(([k, v]) => [k.replace(/_/g, ' '), Array.isArray(v) ? v.join('; ') : typeof v === 'boolean' ? (v ? 'Sim' : 'Não') : String(v)])));
+    if (a.fonte) id.corpo.append(el('p', { class: 'nota' }, `Fonte: ${a.fonte}`));
     return true;
   }
 }

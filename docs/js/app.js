@@ -27,6 +27,8 @@ import { Energia3D } from './energia3d.js';
 import { Vias } from './viario.js';
 import { Equipamentos } from './equipamentos.js';
 import { Segmentos } from './segmentos.js';
+import { UnidadesTerritoriais } from './unidades.js';
+import { carregarAreas } from './mapavetorial.js';
 import { Sinaliza } from './sinaliza.js';
 import { Arvores } from './arvores.js';
 import { CONTORNO, ALTURA_DESENHO } from './banco-desenho.js';
@@ -232,19 +234,23 @@ async function iniciar() {
       const extra = (itens) => { const d = el('div', { class: 'sub-extra' });
         for (const [k, rot] of itens) d.append(el('label', { class: 'item-marcacao mostrar' }, el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; mudou(); } }), el('span', {}, rot)));
         return d; };
-      const areas = extra([['areasVerdes', 'Praças, parques e áreas verdes']]);
-      const imoveis = extra([['imoveisPublicos', 'Escolas, saúde e serviços públicos']]);
-      // Áreas Particulares: todos os itens com marcador — Prédios (com a barra de altura), Condomínios e os demais
+      // 1.72: Áreas Públicas e Imóveis Públicos pela classificação de cada área pública (uma classe por área)
+      const blocoNo = (titulo, itens) => { const d = el('div', {}); bloco(d, titulo, itens); return d; };
+      const areas = blocoNo('Áreas Públicas', [['areasVerdes', 'Praças, parques e áreas verdes'], ['areasOutras', 'Demais áreas públicas']]);
+      const imoveis = blocoNo('Imóveis Públicos', [['impMun', 'Municipal'], ['impEst', 'Estadual'], ['impFed', 'Federal']]);
+      // Imóveis Particulares: Prédios (com a barra de altura), Condomínios, Escolas e Saúde particulares e os demais
       const partic = el('div', { class: 'sub-extra' });
       const ed = el('div', { class: 'predios-item' });
       edificios.montarEm(ed);
-      partic.append(ed, el('label', { class: 'item-marcacao mostrar' }, el('input', { type: 'checkbox', checked: !!BASE.condContornos, onchange: (e) => { BASE.condContornos = e.target.checked; mudou(); } }), el('span', {}, 'Condomínios')));
+      const item = (k, rot) => el('label', { class: 'item-marcacao mostrar' }, el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; mudou(); } }), el('span', {}, rot));
+      partic.append(ed, item('condContornos', 'Condomínios'), item('eq_escolaPart', 'Escolas particulares'), item('eq_saudePart', 'Saúde particular'));
       setTimeout(() => {
         const corpo = caixa.closest('.tema-corpo') || caixa.parentElement;
         const sub = (n) => [...(corpo?.querySelectorAll('.compartimento') || [])].find((x) => x.dataset.sub === n);
-        const por = (comp, no) => { if (!comp) { caixa.append(no); return; } comp.insertBefore(no, comp.children[1] || null);
-          comp.classList.remove('unico'); comp.querySelectorAll(':scope > ul.arvore').forEach((u) => { u.hidden = false; }); };
-        por(sub('Áreas Públicas'), areas); por(sub('Imóveis Públicos'), imoveis); por(sub('Imóveis Particulares'), partic);
+        const circ = sub('Circunscrição do Registro de Imóveis');
+        if (circ) circ.after(areas, imoveis); else caixa.append(areas, imoveis);
+        const ip = sub('Imóveis Particulares');
+        if (ip) { ip.insertBefore(partic, ip.children[1] || null); ip.classList.remove('unico'); ip.querySelectorAll(':scope > ul.arvore').forEach((u) => { u.hidden = false; }); } else caixa.append(partic);
       }, 0);
     },
     comercio: (caixa) => {
@@ -260,6 +266,22 @@ async function iniciar() {
     drenagemLigar: (ligado) => { drenagem.ligar(ligado).catch(() => {}); },
     // Geo360 (atualização 2024-2025): condomínios, Planta de Valores, risco geológico e equipamentos municipais.
     geo360: (caixa) => geo360.montarEm(caixa),
+    // Acessibilidade e Serviços: Segurança, Cultura e Assistência (recadastramento) e, no fim, Esporte (1.72)
+    servicos: (caixa) => {
+      const g3 = el('div', {}); caixa.append(g3); geo360.montarEm(g3);
+      const itens = [['espInst', 'Instalações esportivas'], ['espArea', 'Áreas com destinação esportiva'], ['espCampo', 'Campos e quadras (vistos em imagem)'], ['espLazer', 'Lazer e playground'], ['espAcad', 'Academias ao ar livre']];
+      const cxs = itens.map(([k]) => el('input', { type: 'checkbox', checked: !!BASE[`esp_${k}`], onchange: (e) => { BASE[`esp_${k}`] = e.target.checked; geral.checked = itens.some(([x]) => BASE[`esp_${x}`]); aplicarEquipamentos(); } }));
+      const geral = el('input', { type: 'checkbox', checked: itens.some(([k]) => BASE[`esp_${k}`]), onchange: (e) => { itens.forEach(([k], n) => { BASE[`esp_${k}`] = e.target.checked; cxs[n].checked = e.target.checked; }); aplicarEquipamentos(); } });
+      caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Esporte')), el('span', { class: 'interruptor' }, geral, el('span', {}))),
+        ...itens.map(([, rot], n) => el('label', { class: 'item-marcacao' }, cxs[n], el('span', {}, rot))));
+    },
+    servicosLigar: (ligado) => { geo360.ligar(ligado).catch(() => {}); aplicarEquipamentos(); },
+    // Regulação e Arrecadação: Unidades Territoriais do Simplifica Goiânia (1.72)
+    regulacao: (caixa) => {
+      const inp = el('input', { type: 'checkbox', onchange: (e) => { unidadesT.definir(e.target.checked); } });
+      caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Unidades Territoriais (Simplifica Goiânia)')), el('span', { class: 'interruptor' }, inp, el('span', {}))));
+    },
+    regulacaoLigar: (ligado) => { if (!ligado) unidadesT.definir(false); },
     geo360Ligar: (ligado) => { geo360.ligar(ligado).catch(() => {}); },
   };
   const camadas = new Camadas(globo, catalogo, $('#lista-camadas'), { especiais });
@@ -525,11 +547,15 @@ async function iniciar() {
   aplicarSegmentos = () => segmentos.definir(!!(BASE.ligado && BASE.segmentos));
   aplicarSegmentos();
   const equipamentos = new Equipamentos({ globo, identificar });
+  const unidadesT = new UnidadesTerritoriais({ globo, identificar });
+  carregarAreas().then(() => app.refazerMapas?.()); // classificação das áreas públicas e parques que faltam (1.72)
   BASE.cadastroLigado = false; // o projeto Cadastro Imobiliário começa desligado (mapa limpo)
   aplicarEquipamentos = () => { const on = !!BASE.cadastroLigado;
     geo360.definirExterno({ condominios: on && !!BASE.condContornos }).catch?.(() => {}); // contornos dos condomínios (recadastramento)
-    return equipamentos.definir({ grande: comercioLigado && !!BASE.eq_grande, educacao: false,
-    saude: false, social: false }).catch(() => {}); };
+    const sv = !!camadas.grupo('servicos')?.ligado;
+    return equipamentos.definir({ grande: comercioLigado && !!BASE.eq_grande, educacao: false, saude: false, social: false,
+      escolaPart: on && !!BASE.eq_escolaPart, saudePart: on && !!BASE.eq_saudePart,
+      espInst: sv && !!BASE.esp_espInst, espArea: sv && !!BASE.esp_espArea, espCampo: sv && !!BASE.esp_espCampo, espLazer: sv && !!BASE.esp_espLazer, espAcad: sv && !!BASE.esp_espAcad }).catch(() => {}); };
   aplicarEquipamentos();
   const arvores = new Arvores({ globo, aoMudar: () => { if (camadas._desenhadas('Mapa_MeioAmbiente').size) camadas._aplicar('Mapa_MeioAmbiente'); } });
   identificar.arvores = arvores;
@@ -595,7 +621,7 @@ async function iniciar() {
       if (edicao) identificar.corpo.append(edicao);
       return;
     }
-    if (sinaliza?.aoClicar(pego) || vias.aoClicar(pego) || equipamentos.aoClicar(pego) || energia3d.aoClicar(pego) || poligonos.aoClicar(pego) || edificios.aoClicar(pego) || servicos.aoClicar(pego) || marcadores.aoClicar(pego) || drenagem.aoClicar(ponto) || equipamentos.aoClicarPonto(ponto) || vias.aoClicarPonto(ponto) || segmentos.aoClicarPonto(ponto) || geo360.aoClicar(ponto) || levantamento.aoClicar(pego, ponto)) return;
+    if (sinaliza?.aoClicar(pego) || vias.aoClicar(pego) || equipamentos.aoClicar(pego) || energia3d.aoClicar(pego) || poligonos.aoClicar(pego) || edificios.aoClicar(pego) || servicos.aoClicar(pego) || marcadores.aoClicar(pego) || drenagem.aoClicar(ponto) || equipamentos.aoClicarPonto(ponto) || unidadesT.aoClicarPonto(ponto) || vias.aoClicarPonto(ponto) || segmentos.aoClicarPonto(ponto) || geo360.aoClicar(ponto) || levantamento.aoClicar(pego, ponto)) return;
     if (eleicoes.aoClicar(ponto)) return; // mapa de eleição ligado: zona ou região inteira, nunca quadra ou lote
     if (ponto) identificar.emPonto(ponto);
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK);

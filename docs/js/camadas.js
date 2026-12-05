@@ -23,8 +23,7 @@ export const ORGANIZACAO = [
     // (Prédios, Condomínios, Planta de Valores, Particular, Glebas, Vazios, Unidades Territoriais); Cadastro Imobiliário
     // (Proprietário); Patrimônio Histórico; Documentação de Bairros.
     { tema: 'Mapa_Limites', ids: [3], sub: 'Circunscrição do Registro de Imóveis' },
-    { tema: 'Mapa_UsoDoSoloNew', ids: [10, 8, 9, 12], sub: 'Áreas Públicas', plano: true, juntar: { 10: [12] } },
-    { tema: 'Mapa_UsoDoSoloNew', ids: [3, 1, 2], sub: 'Imóveis Públicos', plano: true, nomes: { 1: 'Estadual' } },
+    // Áreas Públicas e Imóveis Públicos (1.72): desenhados pela classificação de cada área pública (painel próprio)
     // Imóveis Particulares (1.71): junta Áreas Particulares e Cadastro Imobiliário (Proprietário). Ordem: Prédios e
     // Condomínios (painel), Religioso, Glebas, Vazios Urbanos, Particular (cadastro geral: inclui o "Particular" das duas
     // origens e o "Não Identificado") e, por último, Planta de Valores.
@@ -62,7 +61,7 @@ export const ORGANIZACAO = [
   // SIEG) e as plataformas e linhas de ônibus (41-42), que ficam em Vias e Mobilidade → Transporte Coletivo.
   // Acessibilidade e Serviços (1.60): por área — Segurança, Cultura e Assistência Social (painel, do recadastramento),
   // Educação, Saúde, Outros e COMURG. Comércio e bancos têm título próprio; terminais de ônibus estão em Vias e Mobilidade.
-  { chave: 'servicos', titulo: 'Acessibilidade e Serviços', marcadores: true, especial: 'geo360', semFerramentas: true, semOpacidade: true, fontes: [
+  { chave: 'servicos', titulo: 'Acessibilidade e Serviços', marcadores: true, especial: 'servicos', semFerramentas: true, semOpacidade: true, fontes: [
     { tema: 'Mapa_Acessibilidade', ids: [1, 2, 3, 5, 6, 7, 8, 9], sub: 'Educação', plano: true },
     { tema: 'Mapa_Acessibilidade', ids: [11, 13, 14, 15, 16, 17, 18, 19], sub: 'Saúde', plano: true },
     { tema: 'Mapa_Acessibilidade', ids: [33, 35, 36, 37], sub: 'Outros', plano: true },
@@ -81,7 +80,7 @@ export const ORGANIZACAO = [
     { tema: 'Mapa_PUAMA', sub: 'PUAMA' },
   ] },
   // Regulação e Arrecadação (1.39): legislação, Modelo Espacial, documentação de bairros, tributário e fiscalização.
-  { chave: 'legislacao', titulo: 'Regulação e Arrecadação', semFerramentas: true, fontes: [
+  { chave: 'legislacao', titulo: 'Regulação e Arrecadação', especial: 'regulacao', semFerramentas: true, fontes: [
     { tema: 'Mapa_Legislacao', sub: 'Legislação Municipal' },
     { tema: 'Mapa_ModeloEspacial', sub: 'Modelo Espacial (LC 171/2007)' },
     { tema: 'Mapa_Tributario_Web', sub: 'Tributário' },

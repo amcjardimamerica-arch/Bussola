@@ -12,6 +12,10 @@ export function definirFornecedorDesenho(fn) { fornecer = fn; }
 /** Campos que o desenho usa: os do símbolo (renderer) e os citados nos rótulos e nos filtros dos rótulos. */
 function camposDoDesenho(meta, info) {
   const todos = camposDe(info);
+  if (info._s === 'Mapa_UsoDoSoloNew' && Number(info._id) === 16 && todos.includes('OBJECTID')) return ['OBJECTID', ...camposDoDesenhoBase(meta, info, todos).filter((c) => c !== 'OBJECTID')];
+  return camposDoDesenhoBase(meta, info, todos);
+}
+function camposDoDesenhoBase(meta, info, todos) {
   const ren = meta.drawingInfo?.renderer || {};
   const textos = [ren.field1, ren.field2, ren.field3, ren.field,
     ...(meta.drawingInfo?.labelingInfo || []).flatMap((l) => [l.labelExpression, l.where])].filter(Boolean).join(' ');
@@ -50,6 +54,9 @@ export const ALTURA_DESENHO = { camera: 0 };
 const proprietario = (info) => info._s === 'Mapa_UsoDoSoloNew' && Number(info._id) >= 1 && Number(info._id) <= 6;
 /** Árvores excluídas ou mudadas de lugar (arvores.js): não são desenhadas no ponto antigo. */
 export const ARVORES = { fora: new Set() };
+/** Vazios Urbanos sobre área pública (praça, parque, equipamento ou outra): não são desenhados (1.72). */
+export const VAZIOS_FORA = { ids: null };
+fetch(new URL('../data/cadastro/vazios_urbanos_excluir.json', import.meta.url)).then((r) => r.json()).then((d) => { VAZIOS_FORA.ids = new Set(d.objectid); }).catch(() => { VAZIOS_FORA.ids = new Set(); });
 const COM_CONTORNO = { Mapa_UsoDoSoloNew: null, Mapa_Simplifica_Goiania_UsoDoSolo: null, Mapa_PatrimonioHistorico: [0, 1, 2, 4, 6], Mapa_Limites: [3] };
 const temContorno = (s, id) => s in COM_CONTORNO && (COM_CONTORNO[s] === null || COM_CONTORNO[s].includes(Number(id)));
 
@@ -277,6 +284,7 @@ export class ProvedorTema {
       const { xy, partes, inicio, caixas: cx } = d;
       // 1.71: no cadastro de imóveis, várias inscrições (apartamentos, salas) repetem o mesmo contorno do lote: desenha uma vez só
       const unicos = this.S === 'Mapa_UsoDoSoloNew' ? new Set() : null;
+      const vaziosFora = this.S === 'Mapa_UsoDoSoloNew' && Number(info._id) === 16 && campos[0] === 'OBJECTID' ? VAZIOS_FORA.ids : null;
       // item específico de Imóveis Particulares apaga o que estiver por baixo antes de pintar (sem misturar cores)
       const especifico = this.S === 'Mapa_UsoDoSoloNew' && [5, 14, 16].includes(Number(info._id));
       const tipo = d.geo;
@@ -288,6 +296,7 @@ export class ProvedorTema {
         const valores = d.valores[i];
         const p0 = inicio[i], p1 = inicio[i + 1];
         const ini = (k) => (k === 0 ? 0 : partes[k - 1]);
+        if (vaziosFora && vaziosFora.has(Number(valores?.[0]))) continue; // vazio sobre área pública
         if (unicos && tipo === 'area') { // contorno idêntico (mesmos vértices): pula
           let sx = 0, sy = 0, nv = 0; for (let a = ini(p0); a < partes[p1 - 1]; a++) { sx += xy[a * 2]; sy += xy[a * 2 + 1]; nv++; }
           const kk = `${(sx / nv).toFixed(7)}:${(sy / nv).toFixed(7)}:${nv}`; if (unicos.has(kk)) continue; unicos.add(kk);

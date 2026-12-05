@@ -144,11 +144,15 @@ export class Vias {
     }
     if (!achadas.length) return false;
     const id = this.identificar, CL = { terminais: 'Entre terminais', alimenta: 'Leva a um terminal', sem: 'Não passa por terminal' };
+    const horarios = this._horarios || {};
+    if (!this._horariosP) this._horariosP = fetch(`${CFG.dados}transporte/linhas_horarios.json`).then((r) => r.json()).then((d) => { this._horarios = d.linhas; }).catch(() => {});
     id.abrir({ titulo: achadas.length === 1 ? `Linha ${achadas[0].n}` : `${achadas.length} linhas de ônibus`, subtitulo: 'Transporte Coletivo · RMTC', ponto });
     id.corpo.textContent = '';
     for (const l of achadas.sort((a, b) => a.n.localeCompare(b.n))) {
       id.corpo.append(el('h4', { class: 'subtitulo' }, `${l.n} — ${l.nome}`),
-        id.tabela([['Classificação', CL[l.classe]], ['Tipo (RMTC)', l.tipo || '—'], ['Extensão (ida e volta)', `${String(l.km).replace('.', ',')} km`]]),
+        id.tabela([['Classificação', CL[l.classe]], ['Tipo (RMTC)', l.tipo || '—'], ['Extensão (ida e volta)', `${String(l.km).replace('.', ',')} km`],
+          // quadro de frequência da RMTC (1.72): primeiro e último horário e intervalos por faixa, por tipo de dia
+          ...((horarios[l.n]?.dias || []).map((d) => [d.dia, `${d.primeiro || '—'} às ${d.ultimo || '—'}${d.faixas?.length ? ' · ' + d.faixas.map((f) => `${f.faixa}: ${f.intervalo}`).join('; ') : ''}`]))]),
         el('div', { class: 'linha-botoes centro' }, el('a', { class: 'botao-texto', href: `${URL_RMTC}/linhas-e-trajetos/toda-a-rede?buscar=${l.n}`, target: '_blank', rel: 'noopener' }, 'Itinerário e horários (RMTC)')));
     }
     return true;

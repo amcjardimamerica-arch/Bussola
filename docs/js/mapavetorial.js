@@ -60,6 +60,16 @@ function marcasDeQuadra(quadras, q, pxM) {
  */
 export const CAMADAS_DA_OPCAO = { areasVerdes: 4, imoveisPublicos: 4, npo: 5, atividades: 9 };
 /** Área pública verde (praça, área verde, parque, reserva) x imóvel público (os demais destinos). */
+// 1.72: classificação de cada área pública (pacote de pendências 05/12/2026) e parques que faltam na camada de Área
+// Pública. Classes: v = praça, parque, canteiro ou jardim; e = imóvel fechado com serviço público; o = demais.
+export const AREAS = { classes: null, parques: null };
+const R_A = 6378137, mxA = (lon) => (lon * Math.PI / 180) * R_A, myA = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R_A;
+export const carregarAreas = () => (AREAS._p ||= Promise.all([
+  fetch('data/cadastro/areas_publicas_classes.json').then((r) => r.json()).then((d) => { AREAS.classes = d.areas; }).catch(() => { AREAS.classes = {}; }),
+  fetch('data/cadastro/parques_faltantes.geojson').then((r) => r.json()).then((d) => {
+    AREAS.parques = d.features.map((f) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).flat().map((anel) => anel.map(([x, y]) => [mxA(x), myA(y)])));
+  }).catch(() => { AREAS.parques = []; }),
+]));
 export const ehAreaVerde = (a = {}) => /AREAS VERDES|PARQUES|RESERVAS ECOL/i.test(a.nm_grupo_d || '') || /PRA[CÇ]A|AREA VERDE|PARQUE|BOSQUE/i.test(a.nm_destin || '');
 export function idsDaFicha() {
   const ids = [0, 1, 2];
@@ -382,7 +392,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       numeroQuadra: mostraNaAltura('numeroQuadra', nivel), numeroLote: baseVe('lotes') && mostraNaAltura('numeroLote', nivel),
       // áreas verdes e imóveis públicos: projeto Cadastro Imobiliário (1.41), independente da Base Cadastral
       // nomes das ruas da Base Cadastral até 5 km de altura (1.53)
-      ruas: BASE.ligado ? (BASE.ruas ? (ALTURA.camera <= 5000 ? true : ALTURA.camera <= 10000 ? 'principais' : false) : false) : true, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.imoveisPublicos) && nivel >= 12,
+      ruas: BASE.ligado ? (BASE.ruas ? (ALTURA.camera <= 5000 ? true : ALTURA.camera <= 10000 ? 'principais' : false) : false) : true, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.areasOutras || BASE.impMun || BASE.impEst || BASE.impFed) && nivel >= 12,
       // Cadastro de Atividade Econômica: a partir de 5 km de altura (como quadras e lotes).
       atividades: baseVe('atividades') && ALTURA.camera <= 5000 && nivel >= 13,
       npo: baseVe('npo') && ALTURA.camera <= 2000 && nivel >= 16 }; // Numeração Predial Oficial até 2 km (1.53)
@@ -396,7 +406,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       // Divisas dos lotes dentro das quadras, carregadas por bloco do mapa conforme a aproximação.
       (ver.lotes || ver.npo || ver.atividades) ? consultar(0, { ...comum, outFields: (ver.numeroLote || ver.npo) ? 'nm_lot' : 'OBJECTID', where: '1=1',
         maxAllowableOffset: String(Math.max(0.15, q.mpp * 0.5)) }, cancelada).catch(() => []) : [],
-      ver.areas ? consultar(4, { ...comum, outFields: 'nm_destin,nm_grupo_d', where: '1=1' }, cancelada).catch(() => []) : [],
+      ver.areas ? consultar(4, { ...comum, outFields: 'objectid,nm_destin,nm_grupo_d', where: '1=1' }, cancelada).catch(() => []) : [],
       ver.atividades ? consultar(9, { ...comum, outFields: 'OBJECTID', where: '1=1' }, cancelada).catch(() => []) : [],
       ver.npo ? consultar(5, { ...comum, outFields: 'nm_npo', where: '1=1' }, cancelada).catch(() => []) : [],
     ]);
@@ -438,16 +448,25 @@ export class ProvedorVetorial extends ProvedorCanvas {
     // azul, os dois com contorno branco; cada grupo tem a sua opção na Base Cadastral.
     // 1.50: praças e áreas abertas #00FF00; imóveis públicos construídos (saúde, educação e demais) #FFFF00; o limite de
     // cada área é o mesmo marcador dos lotes (sem o contorno branco grosso), delimitando só aquele lote.
-    for (const [verde, cor] of [[true, '#00FF00'], [false, '#FFFF00']]) {
-      if (!(verde ? BASE.areasVerdes : BASE.imoveisPublicos)) continue;
-      // 1.66: "imóveis públicos" = só os de acesso fechado, com serviço público (escola, creche, saúde, segurança,
-      // administração, assistência, centro comunitário, mercado); praças, parques, áreas verdes, sistema viário,
-      // áreas sem destinação e lotes institucionais vazios ficam de fora.
-      const servico = (a) => /EDUCAC|SAUDE|SA[UÚ]DE|SEGURAN|ADMINISTR|COMUNIT|ASSISTENC|ABASTEC|CULTUR/i.test(String(a.nm_grupo_d || ''));
-      const lista = areas.filter((f) => f.geometry?.rings && (verde ? ehAreaVerde(f.attributes) : !ehAreaVerde(f.attributes) && servico(f.attributes)));
-      if (!lista.length) continue;
+    // 1.72: cada área pública numa classe só (sem conflito dentro do Cadastro Imobiliário):
+    //  Áreas Públicas → "Praças, parques e áreas verdes" (v, mais os parques que faltam na camada) e "Demais áreas públicas" (o);
+    //  Imóveis Públicos → Municipal, Estadual e Federal (e: imóvel fechado com serviço público, pela esfera).
+    // Área sem classificação no arquivo: pela regra antiga (destinação de área verde → verde; senão, demais).
+    const classe = (a) => { const c = AREAS.classes?.[String(a.objectid)]; return c ? c : [ehAreaVerde(a) ? 'v' : 'o', '', '', '']; };
+    const grupos = [
+      ['#00FF00', BASE.areasVerdes, (c) => c[0] === 'v', true],
+      ['#9E9E9E', BASE.areasOutras, (c) => c[0] === 'o', false],
+      ['#FFFF00', BASE.impMun, (c) => c[0] === 'e' && !['E', 'F'].includes(c[1]), false],
+      ['#FFB300', BASE.impEst, (c) => c[0] === 'e' && c[1] === 'E', false],
+      ['#FF6D00', BASE.impFed, (c) => c[0] === 'e' && c[1] === 'F', false],
+    ];
+    for (const [cor, ligado, filtro, comParques] of grupos) {
+      if (!ligado) continue;
+      const lista = areas.filter((f) => f.geometry?.rings && filtro(classe(f.attributes)));
+      if (!lista.length && !(comParques && AREAS.parques?.length)) continue;
       g.save(); g.beginPath();
       for (const f of lista) q.caminho(g, f.geometry.rings);
+      if (comParques) for (const aneis of AREAS.parques || []) q.caminho(g, aneis);
       g.globalAlpha = 0.55; g.fillStyle = cor; g.fill('evenodd');
       g.globalAlpha = 1; g.lineJoin = 'round'; g.strokeStyle = e.loteBorda; g.lineWidth = nivel >= 19 ? 1.1 : 0.8; g.stroke();
       g.restore();
