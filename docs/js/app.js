@@ -244,7 +244,7 @@ async function iniciar() {
         const sub = (n) => [...(corpo?.querySelectorAll('.compartimento') || [])].find((x) => x.dataset.sub === n);
         const por = (comp, no) => { if (!comp) { caixa.append(no); return; } comp.insertBefore(no, comp.children[1] || null);
           comp.classList.remove('unico'); comp.querySelectorAll(':scope > ul.arvore').forEach((u) => { u.hidden = false; }); };
-        por(sub('Áreas Públicas'), areas); por(sub('Imóveis Públicos'), imoveis); por(sub('Áreas Particulares'), partic);
+        por(sub('Áreas Públicas'), areas); por(sub('Imóveis Públicos'), imoveis); por(sub('Imóveis Particulares'), partic);
       }, 0);
     },
     comercio: (caixa) => {

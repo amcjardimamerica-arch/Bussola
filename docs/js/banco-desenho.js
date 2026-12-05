@@ -188,7 +188,11 @@ export class ProvedorTema {
     if (this._metas) return this._metas;
     const metas = await Promise.all(this.ids.map(async (id) => ({ id, info: infoCamada(this.S, id), meta: await metadados(this.S, id) })));
     // ArcGIS desenha a camada de id maior primeiro (por baixo)
-    this._metas = metas.filter((m) => m.info && m.meta).sort((a, b) => b.id - a.id);
+    // Imóveis Particulares (1.71): o cadastro geral ("Particular" e "Não Identificado") por baixo e os itens específicos
+    // por cima — Vazios Urbanos, Glebas e Religioso —, para cada imóvel ficar com uma marcação só.
+    const PRIORIDADE = this.S === 'Mapa_UsoDoSoloNew' ? { 4: -3, 6: -3, 11: -3, 16: 1, 14: 2, 5: 3 } : {};
+    const pr = (m) => PRIORIDADE[m.id] ?? 0;
+    this._metas = metas.filter((m) => m.info && m.meta).sort((a, b) => pr(a) - pr(b) || b.id - a.id);
     for (const m of this._metas) for (const s of this._simbolos(m.meta.drawingInfo?.renderer)) if (s?.type === 'esriPMS' || s?.type === 'esriPFS') imagemDe(s);
     await Promise.all([...imagens.values()].map((i) => i.p));
     return this._metas;
@@ -271,6 +275,10 @@ export class ProvedorTema {
       const etiquetas = (meta.drawingInfo?.labelingInfo || []).filter((l) => l.labelExpression && (!l.minScale || escala <= l.minScale) && (!l.maxScale || escala >= l.maxScale))
         .map((l) => ({ l, filtro: (() => { try { return compilarWhere(l.where, campos); } catch { return () => true; } })() }));
       const { xy, partes, inicio, caixas: cx } = d;
+      // 1.71: no cadastro de imóveis, várias inscrições (apartamentos, salas) repetem o mesmo contorno do lote: desenha uma vez só
+      const unicos = this.S === 'Mapa_UsoDoSoloNew' ? new Set() : null;
+      // item específico de Imóveis Particulares apaga o que estiver por baixo antes de pintar (sem misturar cores)
+      const especifico = this.S === 'Mapa_UsoDoSoloNew' && [5, 14, 16].includes(Number(info._id));
       const tipo = d.geo;
       // Linhas do mesmo símbolo vão num caminho só, riscado uma vez (antes: um stroke por feição).
       const lotesLinha = new Map();
@@ -280,6 +288,10 @@ export class ProvedorTema {
         const valores = d.valores[i];
         const p0 = inicio[i], p1 = inicio[i + 1];
         const ini = (k) => (k === 0 ? 0 : partes[k - 1]);
+        if (unicos && tipo === 'area') { // contorno idêntico (mesmos vértices): pula
+          let sx = 0, sy = 0, nv = 0; for (let a = ini(p0); a < partes[p1 - 1]; a++) { sx += xy[a * 2]; sy += xy[a * 2 + 1]; nv++; }
+          const kk = `${(sx / nv).toFixed(7)}:${(sy / nv).toFixed(7)}:${nv}`; if (unicos.has(kk)) continue; unicos.add(kk);
+        }
         for (const { l, filtro } of etiquetas) {
           if (!filtro({ valores })) continue;
           const texto = textoDoRotulo(l.labelExpression, valores, campos);
@@ -325,6 +337,7 @@ export class ProvedorTema {
             const { img } = imagemDe(sim);
             if (img.naturalWidth) { g.save(); g.globalAlpha = alfa; g.fillStyle = g.createPattern(img, 'repeat'); g.fill('evenodd'); g.restore(); }
           } else if (sim.color && sim.style !== 'esriSFSNull') {
+            if (especifico) { g.save(); g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.fill('evenodd'); g.restore(); }
             g.fillStyle = corCss(sim.color, alfa * (sim.style && sim.style !== 'esriSFSSolid' ? 0.45 : 1));
             g.fill('evenodd');
           }

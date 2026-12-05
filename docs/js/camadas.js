@@ -25,11 +25,11 @@ export const ORGANIZACAO = [
     { tema: 'Mapa_Limites', ids: [3], sub: 'Circunscrição do Registro de Imóveis' },
     { tema: 'Mapa_UsoDoSoloNew', ids: [10, 8, 9, 12], sub: 'Áreas Públicas', plano: true, juntar: { 10: [12] } },
     { tema: 'Mapa_UsoDoSoloNew', ids: [3, 1, 2], sub: 'Imóveis Públicos', plano: true, nomes: { 1: 'Estadual' } },
-    { tema: 'Mapa_Edificios', ids: [7], sub: 'Áreas Particulares' }, // 1.67: hierarquia padrão (o subtítulo liga e desliga os itens)
-    { tema: 'Mapa_UsoDoSoloNew', ids: [11, 14, 16], sub: 'Áreas Particulares', plano: true },
-    // Unidades Territoriais (Mapa_Simplifica_Goiania_UsoDoSolo): o serviço não está no banco de dados do sistema — o item
-    // falhava ao carregar e foi retirado até a extração desses dados (1.67)
-    { tema: 'Mapa_UsoDoSoloNew', ids: [4, 5, 6], sub: 'Cadastro Imobiliário (Proprietário)', plano: true, juntar: { 4: [6] } }, // "Não Identificado" junto de Particular
+    // Imóveis Particulares (1.71): junta Áreas Particulares e Cadastro Imobiliário (Proprietário). Ordem: Prédios e
+    // Condomínios (painel), Religioso, Glebas, Vazios Urbanos, Particular (cadastro geral: inclui o "Particular" das duas
+    // origens e o "Não Identificado") e, por último, Planta de Valores.
+    { tema: 'Mapa_UsoDoSoloNew', ids: [5, 14, 16, 4, 6, 11], sub: 'Imóveis Particulares', plano: true, juntar: { 4: [6, 11] }, nomes: { 4: 'Particular' } },
+    { tema: 'Mapa_Edificios', ids: [7], sub: 'Imóveis Particulares' },
     { tema: 'Mapa_PatrimonioHistorico', sub: 'Patrimônio Histórico' },
     { tema: 'Mapa_PontosNotaveis', ids: [3], sub: 'Patrimônio Histórico' },
     { tema: 'Mapa_Documentacao', sub: 'Documentação de Bairros' },
