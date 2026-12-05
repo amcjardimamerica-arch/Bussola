@@ -66,6 +66,7 @@ export const AREAS = { classes: null, parques: null };
 const R_A = 6378137, mxA = (lon) => (lon * Math.PI / 180) * R_A, myA = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R_A;
 export const carregarAreas = () => (AREAS._p ||= Promise.all([
   fetch('data/cadastro/areas_publicas_classes.json').then((r) => r.json()).then((d) => { AREAS.classes = d.areas; }).catch(() => { AREAS.classes = {}; }),
+  fetch('data/cadastro/npo_invalidos.json').then((r) => r.json()).then((d) => { AREAS.npoFora = new Set(d.objectid); AREAS.npoDetalhe = d.detalhe; }).catch(() => { AREAS.npoFora = new Set(); }),
   fetch('data/cadastro/parques_faltantes.geojson').then((r) => r.json()).then((d) => {
     AREAS.parques = d.features.map((f) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).flat().map((anel) => anel.map(([x, y]) => [mxA(x), myA(y)])));
   }).catch(() => { AREAS.parques = []; }),
@@ -441,7 +442,8 @@ export class ProvedorVetorial extends ProvedorCanvas {
         maxAllowableOffset: String(Math.max(0.15, q.mpp * 0.5)) }, cancelada).catch(() => []) : [],
       ver.areas ? consultar(4, { ...comum, outFields: 'objectid,nm_destin,nm_grupo_d', where: '1=1' }, cancelada).catch(() => []) : [],
       ver.atividades ? consultar(9, { ...comum, outFields: 'OBJECTID', where: '1=1' }, cancelada).catch(() => []) : [],
-      ver.npo ? consultar(5, { ...comum, outFields: 'nm_npo', where: '1=1' }, cancelada).catch(() => []) : [],
+      // 1.74: sem os números prediais fora da sequência da rua (lote com mais de um número)
+      ver.npo ? consultar(5, { ...comum, outFields: 'objectid,nm_npo', where: '1=1' }, cancelada).then((l) => l.filter((f) => !AREAS.npoFora?.has(f.attributes.objectid))).catch(() => []) : [],
     ]);
     // Painel Associação com bairros marcados: quadras e lotes só deles. Áreas verdes, praças e imóveis públicos
     // (opções da Base Cadastral) valem para Goiânia inteira, com ou sem o painel aberto.

@@ -10,6 +10,7 @@
 //      quadro (o cadastro imobiliário é a fonte principal; as demais só completam o que ele não traz);
 //   7. no fim, latitude, longitude e altitude do terreno.
 // O que a pessoa escreve ou corrige fica guardado neste aparelho (por inscrição do lote) — o site é estático.
+import { AREAS } from './mapavetorial.js';
 import { el, fmtNum, fmtGraus, aviso, nomeBairro } from './util.js';
 import { cofreDisponivel, cofreAberto, consultarOuServidor } from './banco.js';
 import { gravacaoAberta, lerDado, gravarDado, quemGrava, repoDoSite } from './gravacao.js';
@@ -62,12 +63,13 @@ function dentro(aneis, x, y) {
  */
 async function numeracaoPredial(cons, lote, ext) {
   const m = 120, env = [ext[0] - m, ext[1] - m, ext[2] + m, ext[3] + m].join(',');
-  const r = await consultarOuServidor('Feature_Base', 5, { f: 'json', where: '1=1', outFields: 'nm_npo,cd_log', geometry: env, geometryType: 'esriGeometryEnvelope',
+  const r = await consultarOuServidor('Feature_Base', 5, { f: 'json', where: '1=1', outFields: 'objectid,nm_npo,cd_log', geometry: env, geometryType: 'esriGeometryEnvelope',
     inSR: '3857', outSR: '3857', spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true' }).then((x) => x.features || []).catch(() => []);
   const pts = r.map((f) => {
     const a = f.geometry?.rings?.[0]; if (!a) return null;
     const cx = a.reduce((s, p) => s + p[0], 0) / a.length, cy = a.reduce((s, p) => s + p[1], 0) / a.length;
-    return { n: String(f.attributes.nm_npo ?? '').trim(), v: parseInt(f.attributes.nm_npo, 10), log: f.attributes.cd_log, x: cx, y: cy, doLote: dentro(lote.geometry.rings, cx, cy) };
+    return { n: String(f.attributes.nm_npo ?? '').trim(), v: parseInt(f.attributes.nm_npo, 10), log: f.attributes.cd_log, x: cx, y: cy, doLote: dentro(lote.geometry.rings, cx, cy),
+      retirado: !!AREAS.npoFora?.has(f.attributes.objectid) };
   }).filter((p) => p && p.n);
   const doLote = pts.filter((p) => p.doLote);
   for (const p of doLote) {
@@ -86,8 +88,10 @@ async function numeracaoPredial(cons, lote, ext) {
     p.fora = Math.abs(p.v - (a0 + b * t(p))) > Math.max(20, 3 * tipico);
   }
   const vistos = new Set();
+  // 1.74: os retirados por estarem fora da sequência da rua aparecem à parte, em vermelho
+  for (const p of doLote) if (p.retirado) p.fora = true;
   return doLote.filter((p) => !vistos.has(p.n) && vistos.add(p.n))
-    .sort((x, y) => (x.v || 0) - (y.v || 0) || x.n.localeCompare(y.n)).map((p) => ({ n: p.n, fora: !!p.fora }));
+    .sort((x, y) => (x.v || 0) - (y.v || 0) || x.n.localeCompare(y.n)).map((p) => ({ n: p.n, fora: !!p.fora, retirado: p.retirado }));
 }
 
 export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = null, aoEditarPoligono = null }) {
@@ -265,8 +269,10 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   // da sequência da rua (comparados com os lotes vizinhos do mesmo logradouro e do mesmo lado).
   if (ext) numeracaoPredial(cons, lote, ext).then((lista) => {
     if (!lista.length || n !== ident.pedido) return;
-    s6.append(el('h4', { class: 'subtitulo' }, `Numeração Predial Oficial (${lista.length})`),
-      el('p', { class: 'numeros-prediais' }, ...lista.flatMap((x, i) => [i ? ', ' : '', el('span', { class: x.fora ? 'fora-sequencia' : '', title: x.fora ? 'Fora da sequência dos lotes vizinhos' : '' }, x.n)])));
+    const validos = lista.filter((x) => !x.retirado), retirados = lista.filter((x) => x.retirado);
+    s6.append(el('h4', { class: 'subtitulo' }, `Numeração Predial Oficial (${validos.length})`),
+      el('p', { class: 'numeros-prediais' }, ...validos.flatMap((x, i) => [i ? ', ' : '', el('span', { class: x.fora ? 'fora-sequencia' : '', title: x.fora ? 'Fora da sequência dos lotes vizinhos' : '' }, x.n)])));
+    if (retirados.length) s6.append(el('p', { class: 'numeros-prediais' }, el('span', { class: 'fora-sequencia' }, `Retirados por estarem fora da sequência da rua: ${retirados.map((x) => x.n).join(', ')}`)));
   }).catch(() => {});
 
   // 6b. Levantamento da Associação (Earth): todas as descrições do lote, as unidades, empresas, Google e condomínio
