@@ -82,6 +82,7 @@ export class Sinaliza {
     const fonte = this.transito.fontes?.[chave];
     if (!fonte) return;
     for (const ent of fonte.entities.values) {
+      if (!ent.position) continue; // linhas (ciclovias) não têm posição de ponto — dava erro ao ligar a camada (1.69)
       const c = Cesium.Cartographic.fromCartesian(ent.position.getValue(Cesium.JulianDate.now()));
       const k = ent._chaveSinal || (ent._chaveSinal = chavePonto(chave, Cesium.Math.toDegrees(c.longitude), Cesium.Math.toDegrees(c.latitude)));
       if (this.ed.excluidas.includes(k)) ent.show = false;

@@ -192,14 +192,14 @@ export class Camadas {
 
   _montarGrupo(g) {
     const liga = el('input', { type: 'checkbox', class: 'tema-liga', 'aria-label': `Ligar ${g.titulo}`,
-      onchange: (ev) => this.ligar(g.chave, ev.target.checked) });
+      onchange: (ev) => { if (!ev.target.checked) this._desmarcarTudo(g); this.ligar(g.chave, ev.target.checked); } });
     liga.checked = g.ligado;
     liga.disabled = g.consulta && g.chave !== 'base'; // a Base Cadastral liga e desliga o desenho cadastral da cidade
     const conta = el('small', { class: 'tema-conta' });
     const corpo = el('div', { class: 'tema-corpo', hidden: true });
     const titulo = el('button', { class: 'tema-titulo', 'aria-expanded': 'false', onclick: () => {
       const abre = corpo.hidden;
-      if (abre && !corpo.dataset.pronto) { this._montarCorpo(g, corpo); corpo.dataset.pronto = '1'; corpo.addEventListener('change', () => this._atualizarConta(g)); }
+      if (abre && !corpo.dataset.pronto) { this._montarCorpo(g, corpo); corpo.dataset.pronto = '1'; corpo.addEventListener('change', () => this._aoMudarCorpo(g)); }
       corpo.hidden = !abre;
       titulo.setAttribute('aria-expanded', String(abre));
       if (abre) this.atualizarEscala();
@@ -386,6 +386,37 @@ export class Camadas {
     return itens;
   }
 
+  /**
+   * 1.69: o interruptor do projeto acompanha os seus itens — liga quando algum item é marcado e volta a desligar
+   * quando o último é desmarcado (antes ficava ligado sem nada marcado). Cada item continua valendo só por si.
+   */
+  _aoMudarCorpo(g) {
+    this._atualizarConta(g);
+    if (this._desligando) return;
+    clearTimeout(g._tReflexo);
+    g._tReflexo = setTimeout(() => {
+      if (this._desligando || !g.corpo.querySelector('input[type=checkbox]')) return;
+      // o interruptor de cada subtítulo acompanha os seus itens (inclusive as opções próprias, como Prédios e Condomínios)
+      for (const sub of g.corpo.querySelectorAll('.compartimento')) if (sub._chave) sub._chave.checked = [...sub.querySelectorAll('input[type=checkbox]:checked')].some((x) => x !== sub._chave);
+      const algum = [...g.corpo.querySelectorAll('input[type=checkbox]:checked')].some((x) => !x.closest('.titulo-sub'));
+      if (algum && !g.ligado) this.ligar(g.chave, true);
+      else if (!algum && g.ligado) this.ligar(g.chave, false);
+    }, 30);
+  }
+
+  /** Desligar o projeto pelo interruptor desmarca todos os itens dele (nada fica marcado com o projeto desligado). */
+  _desmarcarTudo(g) {
+    this._desligando = true;
+    try {
+      for (const f of g.fontes) f.sel.clear();
+      for (const inp of g.corpo.querySelectorAll('input[type=checkbox]:checked')) {
+        inp.checked = false;
+        if (!inp.dataset.id) inp.dispatchEvent(new Event('change', { bubbles: true })); // opções próprias do projeto
+      }
+      if (g.corpo.dataset.pronto) this._sincronizarCaixas(g);
+    } finally { this._desligando = false; }
+  }
+
   _atualizarConta(g) {
     if (!g.conta) return;
     g.no.classList.toggle('ligado', g.ligado && !g.consulta);
@@ -402,7 +433,7 @@ export class Camadas {
       if (!g.corpo.dataset.pronto) {
         try { await this._montarCorpo(g, g.corpo); } catch { /* um projeto com erro não impede os outros */ }
         g.corpo.dataset.pronto = '1';
-        g.corpo.addEventListener('change', () => this._atualizarConta(g));
+        g.corpo.addEventListener('change', () => this._aoMudarCorpo(g));
       }
       this._atualizarConta(g);
     }

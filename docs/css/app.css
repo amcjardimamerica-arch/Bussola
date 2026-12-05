@@ -613,3 +613,14 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
 .tema-corpo li.no-grupo.aberto > label.linha-chave > span.abre-sub::before,
 .tema-corpo .linha-chave.aberto:not(.dren-sub-linha):not(.titulo-sub) > span:first-child::before { content: '▾' !important; }
 .tema-corpo .compartimento.unico > .linha-chave.titulo-sub > span.abre-sub::before { content: '' !important; }
+
+/* 1.69 — todas as linhas do painel de Camadas na altura das linhas da Base Cadastral (24 px), sem vão entre
+   subtópicos: títulos, subtítulos, pastas e itens com a mesma altura, a mesma fonte e as linhas juntas */
+.tema-corpo .linha-chave, .tema-corpo .item-marcacao, .tema-corpo .dren-sub-linha,
+.tema-corpo ul.arvore li > label { min-height: 24px !important; padding-top: 0 !important; padding-bottom: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; font-size: 13px !important; line-height: 1.2 !important; box-sizing: border-box; align-items: center; }
+.tema-corpo .compartimento, .tema-corpo .compartimento > .titulo-sub, .tema-corpo .compartimento > .sub-extra,
+.tema-corpo ul.arvore, .tema-corpo ul.arvore li, .tema-corpo .tema-especial, .tema-corpo .tema-especial > div,
+.tema-corpo .predios-item, .tema-corpo #edi-detalhes { margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; border-top: 0 !important; border-bottom: 0 !important; gap: 0 !important; }
+.tema-corpo h4.subtitulo { margin: 0 !important; }
+.tema-corpo { gap: 0 !important; row-gap: 0 !important; }
+.tema-corpo > * { margin-top: 0 !important; margin-bottom: 0 !important; }
