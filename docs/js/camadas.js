@@ -89,8 +89,11 @@ export const ORGANIZACAO = [
   ] },
   // Geo360 (atualização 2024-2025): dados públicos do portal da Prefeitura que não vinham do Mapa Fácil (geo360.js).
   // Mapas de eleição: desenho próprio (eleicoes.js), um de cada vez.
-  { chave: 'eleitoral', titulo: 'Zonas Eleitorais', especial: 'eleitoral', proprio: true, fontes: [{ tema: 'Mapa_Limites', ids: [10] }] },
-  { chave: 'conselho', titulo: 'Conselho Tutelar', especial: 'conselho', proprio: true, fontes: [{ tema: 'Mapa_Limites', ids: [10] }] },
+  // Eleições (1.70): Zonas Eleitorais e Conselho Tutelar como subtópicos de um título só. Os dois continuam funcionando
+  // como antes (um mapa de eleição de cada vez, edição das divisas na janela da zona); só a disposição no painel mudou.
+  { chave: 'eleicoes', titulo: 'Eleições', especial: 'eleicoes', proprio: true, independente: true, semConta: true, fontes: [{ tema: 'Mapa_Limites', ids: [] }] },
+  { chave: 'eleitoral', titulo: 'Zonas Eleitorais', especial: 'eleitoral', proprio: true, oculto: true, fontes: [{ tema: 'Mapa_Limites', ids: [10] }] },
+  { chave: 'conselho', titulo: 'Conselho Tutelar', especial: 'conselho', proprio: true, oculto: true, fontes: [{ tema: 'Mapa_Limites', ids: [10] }] },
   // Zonas Municipais (1.43): os quatro planos de proteção do espaço aéreo como subtópicos (sem a pasta PZPA, que não
   // tinha concorrente) e os Limites Administrativos.
   { chave: 'zonas', titulo: 'Zonas Municipais', semFerramentas: true, fontes: [
@@ -167,7 +170,7 @@ export class Camadas {
       if (!fontes.length) return;
       const consulta = fontes.every((f) => f.tema.somente_consulta);
       // Base Cadastral: o interruptor segue o desenho (BASE.ligado), que começa desligado — mapa limpo ao abrir.
-      grupos.push({ ...def, fontes, consulta, ligado: def.chave === 'base' ? !!BASE.ligado : consulta, opacidade: 1 });
+      grupos.push({ ...def, oculto: !!def.oculto, fontes, consulta, ligado: def.chave === 'base' ? !!BASE.ligado : consulta, opacidade: 1 });
     };
     ORGANIZACAO.forEach(montar);
     // Serviços que a organização não cita (o catálogo pode crescer): cada um vira um projeto próprio.
@@ -184,7 +187,8 @@ export class Camadas {
     const busca = el('input', { type: 'search', class: 'campo', placeholder: 'Filtrar camadas…',
       'aria-label': 'Filtrar camadas', oninput: (e) => this._filtrar(e.target.value) });
     const lista = el('div', { class: 'grupo-temas' });
-    for (const g of this.grupos) lista.append(this._montarGrupo(g));
+    // grupos "ocultos" (Zonas Eleitorais e Conselho Tutelar) funcionam por dentro e aparecem como subtópicos de Eleições
+    for (const g of this.grupos) { const no = this._montarGrupo(g); if (g.oculto) no.hidden = true; lista.append(no); }
     this.raiz.append(busca, el('h3', { class: 'subtitulo' }, 'Projetos'), lista);
   }
 

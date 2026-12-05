@@ -38,6 +38,14 @@ const Cesium = window.Cesium;
 // Botões de edição das divisas (Conselho Tutelar e Zonas Eleitorais), enquanto as divisas não forem travadas.
 let botoesEdicao = () => null;
 let aplicarEquipamentos = () => {};
+/** Interruptores de Eleições: cada subtópico mostra o estado do seu mapa; o título fica ligado se algum estiver. */
+let sincronizarEleicoes = () => {
+  const cam = window.bussola?.camadas; if (!cam) return;
+  const g = cam.grupo('eleicoes'); if (!g) return;
+  let algum = false;
+  for (const lab of g.corpo.querySelectorAll('[data-eleicao]')) { const on = !!cam.grupo(lab.dataset.eleicao)?.ligado; lab.querySelector('input').checked = on; algum ||= on; }
+  g.ligado = algum; if (g.liga) g.liga.checked = algum; cam._atualizarConta?.(g);
+};
 let comercioLigado = false; // Grande Equipamento fica no projeto Comércio (1.66)
 let sinaliza = null; // edição da sinalização (engrenagem), criada quando o Trânsito carrega
 let aplicarSegmentos = () => {};
@@ -195,10 +203,19 @@ async function iniciar() {
     viarioLigar: (ligado) => { viasLigado = ligado; aplicarVias(); },
     // Mapas de eleição: Zonas Eleitorais (TSE) e Conselho Tutelar (regiões e locais da eleição de 2023).
     eleitoral: () => {}, // editar e salvar divisas: na ficha da zona, à direita (1.58)
-    eleitoralLigar: (ligado) => { if (!ligado) eleicoes.pararEdicao(); eleicoes.definir(ligado ? 'zonas' : '').catch(() => {}); levantamento.definirEleicao(ligado ? 'geral' : '').catch(() => {}); },
+    // Eleições: um subtópico por mapa de eleição; cada interruptor liga o seu (e desliga o outro, como sempre foi)
+    eleicoes: (caixa) => {
+      const sub = (chave, titulo) => {
+        const inp = el('input', { type: 'checkbox', checked: !!camadas.grupo(chave)?.ligado, onchange: (e) => camadas.ligar(chave, e.target.checked) });
+        return el('label', { class: 'linha-chave', dataset: { eleicao: chave } }, el('span', {}, el('strong', {}, titulo)), el('span', { class: 'interruptor' }, inp, el('span', {})));
+      };
+      caixa.append(sub('eleitoral', 'Zonas Eleitorais'), sub('conselho', 'Conselho Tutelar'));
+    },
+    eleicoesLigar: (ligado) => { if (!ligado) { camadas.ligar('eleitoral', false); camadas.ligar('conselho', false); } sincronizarEleicoes(); },
+    eleitoralLigar: (ligado) => { setTimeout(sincronizarEleicoes, 0); if (!ligado) eleicoes.pararEdicao(); eleicoes.definir(ligado ? 'zonas' : '').catch(() => {}); levantamento.definirEleicao(ligado ? 'geral' : '').catch(() => {}); },
     // Trânsito: um botão por camada (semáforos, faixas, quebra-molas, PARE, rotatórias, ciclovias, fiscalização…)
     conselho: () => {},
-    conselhoLigar: (ligado) => { if (!ligado) eleicoes.pararEdicao(); eleicoes.definir(ligado ? 'conselho' : '').catch(() => {}); levantamento.definirEleicao(ligado ? 'ct' : '').catch(() => {}); },
+    conselhoLigar: (ligado) => { setTimeout(sincronizarEleicoes, 0); if (!ligado) eleicoes.pararEdicao(); eleicoes.definir(ligado ? 'conselho' : '').catch(() => {}); levantamento.definirEleicao(ligado ? 'ct' : '').catch(() => {}); },
     cadastro: (caixa) => {
       // Ordem (1.48): Opacidade, Áreas públicas, Edificações e Uso do Solo (3D + Planta + Uso do Solo), Condomínios, demais.
       // Subtítulo com interruptor; itens com marcação, mostrados ao clicar no nome do subtítulo.
