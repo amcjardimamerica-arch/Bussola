@@ -46,8 +46,8 @@ export const ORGANIZACAO = [
   // Energia (1.56): sem opacidade; Postes e Iluminação pública (Poste, Barramento Poste, Potência da Lâmpada) e as redes na ordem pedida
   { chave: 'energia', titulo: 'Energia', semFerramentas: true, semOpacidade: true, fontes: [
     { tema: 'Mapa_Energia', ids: [4, 1, 3], sub: 'Postes e Iluminação pública', plano: true },
+    { tema: 'Mapa_Energia', ids: [8], sub: 'Rede Elétrica Secundária' }, // 1.68: Secundária acima da Primária
     { tema: 'Mapa_Energia', ids: [7], sub: 'Rede Elétrica Primária' },
-    { tema: 'Mapa_Energia', ids: [8], sub: 'Rede Elétrica Secundária' },
     { tema: 'Mapa_Energia', ids: [6], sub: 'Rede Elétrica Abastecimento' },
     { tema: 'Mapa_Energia', ids: [5], sub: 'Subestação de Energia' },
   ] },

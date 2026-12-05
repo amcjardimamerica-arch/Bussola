@@ -416,9 +416,10 @@ async function iniciar() {
   globo.cena.postRender.addEventListener(() => {
     ALTURA.camera = globo.camera.positionCartographic.height;
     // Cadastro Imobiliário (Proprietário): só linhas até 10 km, com cores abaixo de 6 km — refaz ao cruzar essas alturas
-    const fp = ALTURA.camera > 5000 ? 1 : 0;
+    const fp = ALTURA.camera > 10000 ? 2 : ALTURA.camera > 5000 ? 1 : 0;
     ALTURA_DESENHO.camera = ALTURA.camera;
-    if (fp !== faixaProp) { faixaProp = fp; if (camadas._desenhadas('Mapa_UsoDoSoloNew').size) camadas._aplicar('Mapa_UsoDoSoloNew'); }
+    if (fp !== faixaProp) { faixaProp = fp; if (camadas._desenhadas('Mapa_UsoDoSoloNew').size) camadas._aplicar('Mapa_UsoDoSoloNew');
+      if (camadas._desenhadas('Mapa_Sanemanento').size) camadas._aplicar('Mapa_Sanemanento'); } // saneamento: abaixo de 10 km
     const f = faixaAltura(ALTURA.camera);
     if (f === faixa) return;
     faixa = f;
@@ -577,7 +578,7 @@ async function iniciar() {
       if (edicao) identificar.corpo.append(edicao);
       return;
     }
-    if (sinaliza?.aoClicar(pego) || vias.aoClicar(pego) || equipamentos.aoClicar(pego) || energia3d.aoClicar(pego) || poligonos.aoClicar(pego) || edificios.aoClicar(pego) || servicos.aoClicar(pego) || marcadores.aoClicar(pego) || drenagem.aoClicar(ponto) || vias.aoClicarPonto(ponto) || segmentos.aoClicarPonto(ponto) || geo360.aoClicar(ponto) || levantamento.aoClicar(pego, ponto)) return;
+    if (sinaliza?.aoClicar(pego) || vias.aoClicar(pego) || equipamentos.aoClicar(pego) || energia3d.aoClicar(pego) || poligonos.aoClicar(pego) || edificios.aoClicar(pego) || servicos.aoClicar(pego) || marcadores.aoClicar(pego) || drenagem.aoClicar(ponto) || equipamentos.aoClicarPonto(ponto) || vias.aoClicarPonto(ponto) || segmentos.aoClicarPonto(ponto) || geo360.aoClicar(ponto) || levantamento.aoClicar(pego, ponto)) return;
     if (eleicoes.aoClicar(ponto)) return; // mapa de eleição ligado: zona ou região inteira, nunca quadra ou lote
     if (ponto) identificar.emPonto(ponto);
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK);

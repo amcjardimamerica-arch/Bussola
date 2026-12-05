@@ -9,7 +9,8 @@ import { Postes, escalaMostrador } from './postes.js';
 import { consultarOuServidor } from './banco.js';
 
 const Cesium = window.Cesium;
-const ALTURA_3D = 1500;    // m de câmera: até aqui, o poste em 3D (1.51: menos postes montados de uma vez)
+const ALTURA_3D = 1200;    // 1.68: acima de 1,2 km os postes viram pontos simples (mais rápido, sem travar)
+const ALTURA_3D_ANTIGA = 1500;    // m de câmera: até aqui, o poste em 3D (1.51: menos postes montados de uma vez)
 const ALTURA_MAX = 7000;   // até aqui, os postes como pontos (crescem até 5 km); acima, somem
 const RAIO = 0.006;        // graus em torno do centro da vista (~650 m) para o 3D (1.51: ~4× menos postes, sem travar)
 
@@ -57,7 +58,7 @@ export class Energia3D {
     this._vez = 0;
     // De 2,5 km a 7 km: os postes como pontos (luminária ciano; sem luminária, a cor da tensão), crescendo até 5 km.
     this.pontos = globo.cena.primitives.add(new Cesium.PointPrimitiveCollection());
-    globo.camera.moveEnd.addEventListener(() => this.atualizar());
+    globo.camera.moveEnd.addEventListener(() => { clearTimeout(this._espera); this._espera = setTimeout(() => this.atualizar(), 250); });
   }
 
   /** Clique: poste em 3D ou ponto de longe abrem a mesma ficha (sem manutenção). */
@@ -81,7 +82,7 @@ export class Energia3D {
     const em3d = h <= ALTURA_3D;
     const c = this.globo.camera.positionCartographic;
     const lon = Cesium.Math.toDegrees(c.longitude), lat = Cesium.Math.toDegrees(c.latitude);
-    const raio = em3d ? RAIO : Math.min(0.07, Math.max(RAIO, (h / 111000) * 0.9)); // a vista inteira, até ~7 km
+    const raio = em3d ? RAIO : Math.min(0.045, Math.max(RAIO, (h / 111000) * 0.6)); // 1.68: só a área vista (antes carregava quase 3× mais pontos)
     const passo = em3d ? RAIO / 2 : raio / 3;
     const tam = em3d ? 0 : Math.round(4 + 5 * Math.min(1, (h - ALTURA_3D) / (5000 - ALTURA_3D))); // px: cresce até 5 km
     const chave = `${em3d}:${Math.round(lon / passo)}:${Math.round(lat / passo)}:${Math.round(raio * 100)}:${tam}:${this.comPostes}:${this.comLuz}`;
@@ -94,28 +95,39 @@ export class Energia3D {
       q(4, 'OBJECTID,id,pgf_barram,pgf_label,tb_pg_desc'), this.comLuz ? q(1, 'OBJECTID,Cod_Cad,Pot_Lamp,Qtd_Lamp,Barramento,Tipo_Lumin') : [], q(7, 'OBJECTID'), q(8, 'OBJECTID'),
     ]);
     if (vez !== this._vez) return;
-    const primarias = prim.map((f) => f.geometry?.paths || []).flat();
-    const secundarias = sec.map((f) => f.geometry?.paths || []).flat();
-    const lista = [];
+    // 1.68: busca em grade (células de ~11 m). Antes cada poste era comparado com todos os trechos da rede e cada
+    // lâmpada com todos os postes — bilhões de contas numa área grande, que travavam o navegador.
+    const CEL = 0.0001, cel = (x, y) => `${Math.floor(x / CEL)}:${Math.floor(y / CEL)}`;
+    const grade = (linhas) => { const g = new Set();
+      for (const f of linhas) for (const p of f.geometry?.paths || []) for (let k = 1; k < p.length; k++) {
+        const [x1, y1] = p[k - 1], [x2, y2] = p[k], n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / (CEL / 2)));
+        for (let t = 0; t <= n; t++) g.add(cel(x1 + ((x2 - x1) * t) / n, y1 + ((y2 - y1) * t) / n));
+      }
+      return g; };
+    const perto = (g, x, y) => { if (!g.size) return false; const cx = Math.floor(x / CEL), cy = Math.floor(y / CEL);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (g.has(`${cx + a}:${cy + b}`)) return true; return false; };
+    const gPrim = grade(prim), gSec = grade(sec);
+    const lista = [], porCelula = new Map();
+    const limpo = (v) => String(v ?? '').trim();
     for (const f of postes) {
       if (!f.geometry || f.geometry.x == null) continue;
-      const pt = [f.geometry.x, f.geometry.y];
-      const tensao = pertoDeLinha(pt, primarias, 0.00006) ? 'Alta' : pertoDeLinha(pt, secundarias, 0.00006) ? 'Baixa' : '';
-      const a = f.attributes;
-      const limpo = (v) => String(v ?? '').trim();
-      lista.push({ lon: pt[0], lat: pt[1], codigo: `CID-${a.id || a.OBJECTID}`, tensao, material: 'R',
+      const x = f.geometry.x, y = f.geometry.y, a = f.attributes;
+      const p = { lon: x, lat: y, codigo: `CID-${a.id || a.OBJECTID}`, tensao: perto(gPrim, x, y) ? 'Alta' : perto(gSec, x, y) ? 'Baixa' : '', material: 'R',
         numero: limpo(a.pgf_label) || limpo(a.pgf_barram), barramento: limpo(a.pgf_barram), tipoPoste: limpo(a.tb_pg_desc),
-        cadastro: limpo(a.id), iluminacao: false, bairro: '' });
+        cadastro: limpo(a.id), iluminacao: false, bairro: '' };
+      lista.push(p);
+      const k = cel(x, y); if (!porCelula.has(k)) porCelula.set(k, []); porCelula.get(k).push(p);
     }
     // Iluminação: no poste mais próximo (até ~12 m); sem poste perto, vira um poste com luminária.
     for (const f of luz) {
       if (!f.geometry || f.geometry.x == null) continue;
-      const pt = [f.geometry.x, f.geometry.y], kx = Math.cos((pt[1] * Math.PI) / 180);
+      const x = f.geometry.x, y = f.geometry.y, kx = Math.cos((y * Math.PI) / 180), cx = Math.floor(x / CEL), cy = Math.floor(y / CEL);
       let melhor = null, d = 0.00011 ** 2;
-      for (const p of lista) { const dd = dist2([p.lon, p.lat], pt, kx); if (dd < d) { d = dd; melhor = p; } }
-      const bar = String(f.attributes.Barramento ?? '').trim();
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const p of porCelula.get(`${cx + a}:${cy + b}`) || []) {
+        const dd = dist2([p.lon, p.lat], [x, y], kx); if (dd < d) { d = dd; melhor = p; } }
+      const bar = limpo(f.attributes.Barramento);
       if (melhor) { melhor.iluminacao = true; melhor.potencia = f.attributes.Pot_Lamp; melhor.luminaria = f.attributes.Tipo_Lumin; if (!melhor.barramento) melhor.barramento = bar; if (!melhor.numero) melhor.numero = bar; }
-      else lista.push({ lon: pt[0], lat: pt[1], codigo: `IP-${f.attributes.Cod_Cad || f.attributes.OBJECTID}`, tensao: '', material: 'R', iluminacao: true,
+      else lista.push({ lon: x, lat: y, codigo: `IP-${f.attributes.Cod_Cad || f.attributes.OBJECTID}`, tensao: '', material: 'R', iluminacao: true,
         potencia: f.attributes.Pot_Lamp, luminaria: f.attributes.Tipo_Lumin, barramento: bar, numero: bar, bairro: '' });
     }
     const mostrar = this.comPostes ? lista : lista.filter((p) => p.iluminacao);

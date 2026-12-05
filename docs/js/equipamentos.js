@@ -6,6 +6,40 @@
 import { consultarOuServidor } from './banco.js';
 import { CFG } from './config.js';
 import { noChao } from './globo.js';
+import { ProvedorCanvas, Quadro } from './mapavetorial.js';
+import { fmtNum } from './util.js';
+
+// Grande Equipamento (1.68): em vez de um ícone, a ÁREA de ocupação de cada equipamento (preenchida) e, em volta, a
+// sua área de influência (faixa translúcida); a cor muda com o tamanho da área ocupada.
+const CLASSES_GE = [
+  { ate: 5000, cor: '#FFD600', nome: 'até 5 mil m²' },
+  { ate: 20000, cor: '#FF9100', nome: 'de 5 mil a 20 mil m²' },
+  { ate: 100000, cor: '#FF1744', nome: 'de 20 mil a 100 mil m²' },
+  { ate: Infinity, cor: '#D500F9', nome: 'acima de 100 mil m²' },
+];
+const classeGE = (m2) => CLASSES_GE.find((c) => m2 <= c.ate);
+/** Raio da área de influência (m): cresce com a raiz da área ocupada, entre 40 m e 400 m. */
+const influenciaGE = (m2) => Math.max(40, Math.min(400, 0.6 * Math.sqrt(m2)));
+const R_T = 6378137, mxT = (lon) => (lon * Math.PI / 180) * R_T, myT = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R_T;
+
+class ProvedorGrandes extends ProvedorCanvas {
+  constructor(lista, retangulo) { super({ retangulo, nivelMinimo: 9 }); this.lista = lista; }
+  requestImage(x, y, nivel) {
+    const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), T = this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
+    const mpp = (ret.east - ret.west) / T, folga = 450;
+    g.lineJoin = 'round';
+    for (const e of this.lista) {
+      if (e.b[2] < ret.west - folga || e.b[0] > ret.east + folga || e.b[3] < ret.south - folga || e.b[1] > ret.north + folga) continue;
+      g.beginPath(); q.caminho(g, e.m);
+      // área de influência: faixa translúcida em volta da área ocupada
+      g.globalAlpha = 0.22; g.strokeStyle = e.classe.cor; g.lineWidth = Math.min(160, (2 * e.raio) / mpp); g.stroke();
+      // área de ocupação
+      g.globalAlpha = 0.6; g.fillStyle = e.classe.cor; g.fill('evenodd');
+      g.globalAlpha = 1; g.strokeStyle = '#000000'; g.lineWidth = 1.2; g.stroke();
+    }
+    return tela;
+  }
+}
 
 const Cesium = window.Cesium;
 const TIPOS = {
@@ -63,8 +97,12 @@ export class Equipamentos {
   async definir(op) {
     Object.assign(this.op, op);
     const vez = (this._vez = (this._vez || 0) + 1);
-    const listas = await Promise.all(Object.keys(TIPOS).map(async (k) => [k, this.op[k] ? await this._carregar(k) : []]));
+    const listas = await Promise.all(Object.keys(TIPOS).filter((k) => k !== 'grande').map(async (k) => [k, this.op[k] ? await this._carregar(k) : []]));
+    const grandes = this.op.grande ? await this._grandes() : null;
     if (vez !== this._vez) return;
+    if (this.camadaGrandes) { this.globo.viewer.imageryLayers.remove(this.camadaGrandes, true); this.camadaGrandes = null; }
+    this._prontos = grandes;
+    if (grandes) { this.camadaGrandes = this.globo.viewer.imageryLayers.addImageryProvider(new ProvedorGrandes(grandes, this.globo.ret)); this.globo.organizarPilha?.(); }
     this.fonte.entities.suspendEvents();
     this.fonte.entities.removeAll();
     for (const [k, lista] of listas) for (const it of lista) {
@@ -75,6 +113,32 @@ export class Equipamentos {
     }
     this.fonte.entities.resumeEvents();
     this.globo.redesenhar();
+  }
+
+  /** Áreas dos grandes equipamentos (Mapa_PontosNotaveis/2), com a classe de tamanho e o raio de influência. */
+  _grandes() {
+    return (this._listaGrandes ||= consultarOuServidor('Mapa_PontosNotaveis', 2, { f: 'json', where: '1=1', outFields: '*', outSR: '4326', returnGeometry: 'true' })
+      .then((r) => (r.features || []).filter((f) => f.geometry?.rings?.length).map((f) => {
+        const ll = f.geometry.rings, m = ll.map((anel) => anel.map(([x, y]) => [mxT(x), myT(y)]));
+        // área pelo contorno (em metros no terreno): a do cadastro vem em unidade que varia
+        let area = 0; for (const anel of ll) { let s = 0; for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) s += (anel[j][0] * 106600) * (anel[i][1] * 110600) - (anel[i][0] * 106600) * (anel[j][1] * 110600); area += Math.abs(s) / 2; }
+        const xs = m.flat().map((v) => v[0]), ys = m.flat().map((v) => v[1]);
+        return { a: f.attributes, ll, m, area, classe: classeGE(area), raio: influenciaGE(area), b: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+      })).catch(() => []));
+  }
+
+  /** Clique dentro da área de um grande equipamento: abre a janela dele. */
+  aoClicarPonto(ponto) {
+    if (!this.op.grande || !ponto || !this._prontos) return false;
+    const dentro = (aneis, x, y) => { let d = false; for (const a of aneis) for (let i = 0, j = a.length - 1; i < a.length; j = i++) if ((a[i][1] > y) !== (a[j][1] > y) && x < ((a[j][0] - a[i][0]) * (y - a[i][1])) / (a[j][1] - a[i][1]) + a[i][0]) d = !d; return d; };
+    const e = this._prontos.find((x) => dentro(x.ll, ponto.lon, ponto.lat));
+    if (!e) return false;
+    const id = this.identificar, nome = String(e.a.nm_gre || e.a.nm || 'Grande equipamento').trim();
+    id.abrir({ titulo: nome, subtitulo: 'Grande equipamento · Comércio', ponto });
+    id.corpo.textContent = '';
+    id.corpo.append(id.tabela([['Nome', nome], ['Área de ocupação', `${fmtNum(Math.round(e.area))} m²`], ['Faixa de tamanho', e.classe.nome],
+      ['Área de influência (raio)', `${fmtNum(Math.round(e.raio))} m`]]));
+    return true;
   }
 
   aoClicar(pego) {

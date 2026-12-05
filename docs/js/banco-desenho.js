@@ -202,7 +202,8 @@ export class ProvedorTema {
   _visivel(meta, nivel, info) {
     // 1.60: Divisas de Macrozona e de Região Administrativa aparecem em qualquer altura
     if (info && info._s === 'Mapa_Limites' && [3, 4, 5, 6].includes(Number(info._id))) return true; // 3: circunscrição do Registro de Imóveis (1.66)
-    if (info && proprietario(info)) return ALTURA_DESENHO.camera <= 5000; // 1.67: aparece com 5 km de altura ou menos
+    if (info && proprietario(info)) return ALTURA_DESENHO.camera <= 5000;
+    if (info && info._s === 'Mapa_Sanemanento') return ALTURA_DESENHO.camera <= 10000; // 1.68: redes de esgoto e água abaixo de 10 km // 1.67: aparece com 5 km de altura ou menos
     const escala = ESCALA_N0 / 2 ** nivel;
     if (meta.minScale && escala > meta.minScale) return false;
     if (meta.maxScale && escala < meta.maxScale) return false;
@@ -344,7 +345,8 @@ export class ProvedorTema {
       }
       for (const { linha, caminho } of lotesLinha.values()) {
         g.setLineDash(tracejado(linha.style, (linha.width || 1) * PT));
-        g.lineWidth = Math.max(0.6, (linha.width || 1) * PT);
+        // Saneamento: linhas finas, para mostrar a rede sem cobrir o mapa
+        g.lineWidth = this.S === 'Mapa_Sanemanento' ? (nivel >= 17 ? 1.4 : nivel >= 15 ? 1.1 : 0.8) : Math.max(0.6, (linha.width || 1) * PT);
         g.strokeStyle = corCss(linha.color, alfa);
         g.stroke(caminho);
         g.setLineDash([]);
