@@ -251,16 +251,16 @@ export function numerosNoLote(g, anelPx, x, y, lote, predial, max = 14) {
   if (v.w < 6 || v.h < 6) return;
   const linhas = [lote && { t: lote, fundo: '#000000', letra: '#FFFFFF' }, predial && { t: predial, fundo: '#FFFFFF', letra: '#000000' }].filter(Boolean);
   if (!linhas.length) return;
-  // 1.76: tamanho PADRÃO por altura (o mesmo em todos os lotes, para não haver números maiores ou menores de um lote
-  // para o outro); com o número predial, os dois ficam um pouco menores, também iguais em todos os lotes. O lote em que
-  // nem o tamanho padrão cabe (muito estreito) fica sem número, em vez de ter um número menor que os demais.
-  const px = linhas.length > 1 ? max * 0.82 : max;
+  // 1.78: o MAIOR tamanho que cabe no lote sem passar da divisa (até um teto por altura); com o número do lote e o
+  // predial juntos, os dois são reduzidos para caberem um em cima do outro no mesmo lote, no mesmo tamanho.
+  const altLinha = (v.h * 0.86) / linhas.length;
   g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-  g.font = `700 ${px.toFixed(1)}px system-ui, sans-serif`;
-  const larg = Math.max(...linhas.map((l) => g.measureText(l.t).width));
-  const passo = px * 1.12, alturaTotal = passo * (linhas.length - 1) + px;
-  if (larg > v.w * 1.05 || alturaTotal > v.h * 1.05) { g.restore(); return; }
-  g.lineWidth = Math.max(1.6, px / 3.6);
+  g.font = '800 10px system-ui, sans-serif';
+  const w10 = Math.max(...linhas.map((l) => g.measureText(l.t).width)) || 1;
+  const px = Math.min(max, altLinha * 0.92, (v.w * 0.88 * 10) / w10);
+  if (px < 5) { g.restore(); return; } // nem o mínimo cabe: aparece ao aproximar
+  g.font = `800 ${px.toFixed(1)}px system-ui, sans-serif`; g.lineWidth = Math.max(1.6, Math.min(3, px / 6.5)); // contorno fino: não engole o número
+  const passo = Math.min(altLinha, px * 1.12);
   linhas.forEach((l, i) => { const yy = v.cy + (i - (linhas.length - 1) / 2) * passo;
     g.strokeStyle = l.fundo; g.strokeText(l.t, v.cx, yy); g.fillStyle = l.letra; g.fillText(l.t, v.cx, yy); });
   g.restore();
@@ -428,7 +428,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       numeroQuadra: mostraNaAltura('numeroQuadra', nivel), numeroLote: baseVe('lotes') && mostraNaAltura('numeroLote', nivel),
       // áreas verdes e imóveis públicos: projeto Cadastro Imobiliário (1.41), independente da Base Cadastral
       // nomes das ruas da Base Cadastral até 5 km de altura (1.53)
-      ruas: BASE.ligado ? (BASE.ruas ? (ALTURA.camera <= 5000 ? true : ALTURA.camera <= 10000 ? 'principais' : false) : false) : true, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.areasOutras || BASE.impMun || BASE.impEst || BASE.impFed) && nivel >= 12,
+      ruas: BASE.ligado ? (BASE.ruas ? (ALTURA.camera <= 4000 ? true : ALTURA.camera <= 10000 ? 'principais' : false) : false) : true, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.areasOutras || BASE.impMun || BASE.impEst || BASE.impFed) && nivel >= 12,
       // Cadastro de Atividade Econômica: a partir de 5 km de altura (como quadras e lotes).
       atividades: baseVe('atividades') && ALTURA.camera <= 5000 && nivel >= 13,
       npo: baseVe('npo') && ALTURA.camera <= 2000 && nivel >= 16 }; // Numeração Predial Oficial até 2 km (1.53)
@@ -511,11 +511,13 @@ export class ProvedorVetorial extends ProvedorCanvas {
     // Vias, das menores para as maiores: contorno de todas e depois o miolo.
     const porClasse = Object.fromEntries(ORDEM.map((c) => [c, []]));
     // 1.67: sobre o satélite, com a Base Cadastral ligada, o traçado das ruas só aparece com "Nomes das ruas" marcado
+    // 1.78: sobre o satélite, com a Base Cadastral ligada, só os nomes das ruas (sem o traçado branco das vias)
+    const semTracado = !mapa && BASE.ligado;
     const viasDesenhadas = mapa || !BASE.ligado || BASE.ruas ? vias : [];
     for (const f of viasDesenhadas) if (f.geometry?.paths) porClasse[classeVia(f.attributes.in_hie)].push(f);
     const largura = (c) => Math.min(30, Math.max(LARGURA_MIN[c], LARGURA_M[c] / q.mpp));
     g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const etapa of [0, 1]) {
+    for (const etapa of (semTracado ? [] : [0, 1])) {
       for (const c of ORDEM) {
         // Avenidas e vias principais em amarelo só com a opção "Avenidas principais em destaque" (Sistema Viário).
         const [contorno, miolo] = !mapa && !BASE.avenidas && (c === 'arterial' || c === 'expressa') ? e.viaSemDestaque[c] : e.via[c];
@@ -541,7 +543,28 @@ export class ProvedorVetorial extends ProvedorCanvas {
         let ang = Math.abs(Math.atan2(z[1] - a[1], z[0] - a[0]) * 180 / Math.PI); if (ang > 90) ang = 180 - ang;
         return ang < 22.5 ? '#ffffff' : ang > 67.5 ? '#000000' : '#9e9e9e';
       };
-      for (const f of vias) {
+      // 1.78: duas linhas paralelas do mesmo logradouro a menos de 9 m (via sem canteiro central, como a C-104 e a
+      // C-233) viram uma linha só; com canteiro central (9 m ou mais entre as pistas) ficam as duas.
+      const unicas = [], porNome = new Map();
+      // pontos a 25%, 50% e 75% do trecho; se dois ou mais ficam a menos de 9 m de um trecho paralelo do mesmo nome, é a
+      // mesma pista desenhada duas vezes (sem canteiro central)
+      const amostras = (pa) => { const L = []; let tot = 0; for (let i = 1; i < pa.length; i++) { const d = Math.hypot(pa[i][0] - pa[i - 1][0], pa[i][1] - pa[i - 1][1]); L.push(d); tot += d; }
+        return [0.25, 0.5, 0.75].map((f) => { let alvo = tot * f; for (let i = 1; i < pa.length; i++) { if (alvo <= L[i - 1] || i === pa.length - 1) { const t = L[i - 1] ? Math.min(1, alvo / L[i - 1]) : 0;
+          return [pa[i - 1][0] + (pa[i][0] - pa[i - 1][0]) * t, pa[i - 1][1] + (pa[i][1] - pa[i - 1][1]) * t, pa[i][0] - pa[i - 1][0], pa[i][1] - pa[i - 1][1]]; } alvo -= L[i - 1]; } return null; }).filter(Boolean); };
+      const perto = (pt, pb) => { const La = Math.hypot(pt[2], pt[3]) || 1;
+        for (let i = 1; i < pb.length; i++) { const vx = pb[i][0] - pb[i - 1][0], vy = pb[i][1] - pb[i - 1][1], l2 = vx * vx + vy * vy || 1e-9, lv = Math.sqrt(l2);
+          if (Math.abs((pt[2] * vx + pt[3] * vy) / (La * lv)) < 0.9) continue;
+          const t = Math.max(0, Math.min(1, ((pt[0] - pb[i - 1][0]) * vx + (pt[1] - pb[i - 1][1]) * vy) / l2));
+          const dd = Math.hypot(pt[0] - pb[i - 1][0] - t * vx, pt[1] - pb[i - 1][1] - t * vy);
+          if (dd > 0.5 && dd < 9) return true; }
+        return false; };
+      const meio = (pa) => [(pa[0][0] + pa[pa.length - 1][0]) / 2, (pa[0][1] + pa[pa.length - 1][1]) / 2, pa[pa.length - 1][0] - pa[0][0], pa[pa.length - 1][1] - pa[0][1]];
+      const umLado = (pa, pb) => perto(meio(pa), pb) || amostras(pa).filter((pt) => perto(pt, pb)).length >= 2;
+      const paralela = (a, b) => { const pa = a.geometry.paths[0], pb = b.geometry.paths[0]; if (!pa || !pb || pa.length < 2 || pb.length < 2) return false;
+        return umLado(pa, pb) || umLado(pb, pa); };
+      for (const f of vias) { if (!f.geometry?.paths?.length) continue; const k = String(f.attributes.nm || '');
+        const ja = porNome.get(k) || []; if (k && ja.some((o) => paralela(f, o))) continue; ja.push(f); porNome.set(k, ja); unicas.push(f); }
+      for (const f of unicas) {
         if (!f.geometry?.paths?.length) continue;
         g.beginPath(); q.caminho(g, f.geometry.paths);
         g.strokeStyle = 'rgba(60,60,60,.55)'; g.lineWidth = w + 1.6; g.stroke();
@@ -551,7 +574,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       if (nivel >= 16) {
         const r = nivel >= 18 ? 3.2 : 2.4;
         g.fillStyle = '#ffffff'; g.strokeStyle = '#000000'; g.lineWidth = 1.2;
-        for (const f of vias) for (const p of f.geometry?.paths || []) for (const v of [p[0], p[p.length - 1]]) {
+        for (const f of unicas) for (const p of f.geometry?.paths || []) for (const v of [p[0], p[p.length - 1]]) {
           g.beginPath(); g.arc(q.x(v[0]), q.y(v[1]), r, 0, Math.PI * 2); g.fill(); g.stroke();
         }
       }
@@ -665,11 +688,11 @@ export class ProvedorVetorial extends ProvedorCanvas {
       for (const [k, ts] of predialDoLote) {
         if (k._solto) { etiquetaPredial(doisNumeros(ts), q.x(k._solto[0]), q.y(k._solto[1])); continue; }
         const anel = k.geometry.rings[0], [cx, cy] = centroDoAnel(anel);
-        numerosNoLote(g, anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts), nivel >= 20 ? 13 : nivel >= 19 ? 11 : nivel >= 18 ? 9.5 : nivel >= 17 ? 8 : 7);
+        numerosNoLote(g, anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts), nivel >= 20 ? 26 : nivel >= 19 ? 22 : nivel >= 18 ? 18 : nivel >= 17 ? 14 : 11);
       }
     }
     if (comNumeroLote) {
-      const max = nivel >= 20 ? 13 : nivel >= 19 ? 11 : nivel >= 18 ? 9.5 : nivel >= 17 ? 8 : 7; // tamanho padrão por altura
+      const max = nivel >= 20 ? 26 : nivel >= 19 ? 22 : nivel >= 18 ? 18 : nivel >= 17 ? 14 : 11; // teto por altura (1.78)
       for (const f of lotes) {
         const nm = String(f.attributes.nm_lot || '').trim();
         const anel = f.geometry?.rings?.[0];
@@ -684,7 +707,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       for (const [k, ts] of predialDoLote) {
         if (k._solto) { etiquetaPredial(doisNumeros(ts), q.x(k._solto[0]), q.y(k._solto[1])); continue; }
         const anel = k.geometry.rings[0], [cx, cy] = centroDoAnel(anel);
-        numerosNoLote(g, anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts), nivel >= 20 ? 13 : nivel >= 19 ? 11 : nivel >= 18 ? 9.5 : nivel >= 17 ? 8 : 7);
+        numerosNoLote(g, anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts), nivel >= 20 ? 26 : nivel >= 19 ? 22 : nivel >= 18 ? 18 : nivel >= 17 ? 14 : 11);
       }
     }
     return tela;

@@ -6,7 +6,8 @@
 // "Pça" que a contorna); "ÁREA" só fica onde os dados não trazem nenhuma referência de praça.
 import { CFG } from './config.js';
 import { noChao } from './globo.js';
-import { ALTURA, LIMITE_ALTURA, passaFiltro, BASE, centroDoAnel, pxMarcadorQuadra } from './mapavetorial.js';
+import { ALTURA, LIMITE_ALTURA, passaFiltro, BASE, centroDoAnel, pxMarcadorQuadra, AREAS } from './mapavetorial.js';
+import { consultarOuServidor } from './banco.js';
 
 const Cesium = window.Cesium;
 const R = 6378137;
@@ -88,6 +89,16 @@ export class Quadras {
         [],
         consulta(7, [o - 80, s - 80, l + 80, n + 80], { outFields: 'tp_log,nm', where: "tp_log = 'Pça'" }).catch(() => []),
       ]);
+      // 1.78: nomes de praças e parques também pelas unidades de conservação e parques do Meio Ambiente e pela
+      // classificação das áreas públicas (quando a praça não tem logradouro "Pça" em volta)
+      const ma = (id, campos) => consultarOuServidor('Mapa_MeioAmbiente', id, { f: 'json', where: '1=1', outFields: campos, geometry: [o, s, l, n].join(','), geometryType: 'esriGeometryEnvelope',
+        inSR: '3857', outSR: '3857', spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true' }).then((r) => r.features || []).catch(() => []);
+      const ap = consultarOuServidor('Feature_Base', 4, { f: 'json', where: '1=1', outFields: 'objectid', geometry: [o, s, l, n].join(','), geometryType: 'esriGeometryEnvelope',
+        inSR: '3857', outSR: '3857', spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true' }).then((r) => r.features || []).catch(() => []);
+      const [uc, pq, aps] = await Promise.all([ma(12, 'nm_unc,nm,tp_unc'), ma(11, 'nm_unc,tp_unc'), ap]);
+      this._nomesArea = [...uc, ...pq].map((f) => ({ aneis: f.geometry?.rings || [], nome: String(f.attributes.nm_unc || f.attributes.nm || '').trim(), tipo: String(f.attributes.tp_unc || '').trim() }))
+        .concat(aps.map((f) => ({ aneis: f.geometry?.rings || [], nome: String(AREAS.classes?.[String(f.attributes.objectid)]?.[3] || '').trim(), tipo: '' })))
+        .filter((x) => x.nome && x.aneis.length);
     } catch { return; }
     if (vez !== this._vez) return;
     // Centros dos lotes (onde ficam os números) por quadra, numa grade simples.
@@ -123,7 +134,14 @@ export class Quadras {
           if (!melhor || d < melhor.d) melhor = { d, nome: p.attributes.nm };
         }
         let raio = 0; for (const [a, b] of anel) raio = Math.max(raio, Math.hypot(a - cx, b - cy));
-        nm = melhor && melhor.d <= raio + 25 ? String(melhor.nome).replace(/^Pça\b/i, 'Pça.') : 'ÁREA';
+        if (melhor && melhor.d <= raio + 25) nm = String(melhor.nome).replace(/^Pça\b/i, 'Pça.');
+        else {
+          // a área (praça, parque ou área pública com nome) que contém o centro da quadra
+          const dentro = (aneis, x, y) => { let d2 = false; for (const a of aneis) for (let i = 0, j = a.length - 1; i < a.length; j = i++) if ((a[i][1] > y) !== (a[j][1] > y) && x < ((a[j][0] - a[i][0]) * (y - a[i][1])) / (a[j][1] - a[i][1]) + a[i][0]) d2 = !d2; return d2; };
+          const achou = (this._nomesArea || []).find((x) => dentro(x.aneis, cx, cy));
+          const curto = (t) => t.replace(/^PRA[CÇ]A\s+/i, 'Pça. ').replace(/^PARQUE\s+/i, 'Pq. ').replace(/\s+/g, ' ');
+          nm = achou ? curto(/^(PARQUE|PRA[CÇ]A)/i.test(achou.nome) || !achou.tipo ? achou.nome : `${achou.tipo} ${achou.nome}`) : (melhor && melhor.d <= raio + 60 ? String(melhor.nome).replace(/^Pça\b/i, 'Pça.') : 'ÁREA');
+        }
       }
       const img = this._imagem(nm, px);
       this.marcadores.add({ position: noChao(lonDe(cx), latDe(cy)), image: img.tela, width: img.w, height: img.h,
