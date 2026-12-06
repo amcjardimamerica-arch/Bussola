@@ -262,7 +262,7 @@ export class Identificar {
     }
     // 1.58: com "Cadastro de Atividade Econômica" ligado na Base Cadastral, o clique abre só o cadastro de atividade
     // econômica do local (estabelecimentos a até ~15 m), sem as demais informações do lote.
-    if (BASE.ligado && BASE.atividades) {
+    if (BASE.atividades) { // Cadastro de Atividade Econômica, agora no título Comércio (1.82)
       const d = 0.00014;
       const ats = await consultarOuServidor('Feature_Base', 9, { f: 'json', where: '1=1', outFields: 'NM_SOCIAL,NM_FANT,NM_ATIV1,NM_ATIV2,NM_ATIV3,NM_ATIV4,NM_ATIV5,NM_ATIV6,NM_BAI,NM_LOG,NM_QDR,NM_LOT,END_COMP,NR_INSCR',
         geometry: `${ponto.lon - d},${ponto.lat - d},${ponto.lon + d},${ponto.lat + d}`, geometryType: 'esriGeometryEnvelope', inSR: '4326',

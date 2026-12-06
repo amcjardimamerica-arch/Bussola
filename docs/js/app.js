@@ -29,7 +29,7 @@ import { Equipamentos } from './equipamentos.js';
 import { Segmentos } from './segmentos.js';
 import { UnidadesTerritoriais } from './unidades.js';
 import { Religiosos } from './religiosos.js';
-import { carregarAreas, carregarSegmentos } from './mapavetorial.js';
+import { carregarAreas, carregarSegmentos, REALCE } from './mapavetorial.js';
 import { Sinaliza } from './sinaliza.js';
 import { Arvores } from './arvores.js';
 import { CONTORNO, ALTURA_DESENHO } from './banco-desenho.js';
@@ -51,7 +51,9 @@ let sincronizarEleicoes = () => {
   for (const lab of g.corpo.querySelectorAll('[data-eleicao]')) { const on = !!cam.grupo(lab.dataset.eleicao)?.ligado; lab.querySelector('input').checked = on; algum ||= on; }
   g.ligado = algum; if (g.liga) g.liga.checked = algum; cam._atualizarConta?.(g);
 };
-let comercioLigado = false; // Grande Equipamento fica no projeto Comércio (1.66)
+let comercioLigado = false;
+let ativMarcado = false;
+const aplicarAtividades = () => { const v = ativMarcado && comercioLigado; if (BASE.atividades !== v) { BASE.atividades = v; window.bussola?.refazerMapas?.(); } }; // Grande Equipamento fica no projeto Comércio (1.66)
 let sinaliza = null; // edição da sinalização (engrenagem), criada quando o Trânsito carrega
 let aplicarSegmentos = () => {};
 
@@ -155,7 +157,7 @@ async function iniciar() {
         el('span', { class: 'interruptor' }, el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; gravarBase(); app.refazerMapas?.(); aplicarSegmentos(); } }), el('span', {})));
       caixa.append(op('ruas', 'Nomes das ruas'), op('quadras', 'Quadras'), op('lotes', 'Lotes'), op('divisas', 'Divisas dos bairros'),
         op('nomesBairros', 'Nomes dos bairros'),
-        op('segmentos', 'Segmentos de Logradouro'), op('atividades', 'Cadastro de Atividade Econômica'), op('npo', 'Número Predial Oficial'));
+        op('segmentos', 'Segmentos de Logradouro'), op('npo', 'Número Predial Oficial')); // Cadastro de Atividade Econômica foi para Comércio (1.82)
     },
     baseLigar: (ligado) => { BASE.ligado = ligado; gravarBase(); app.refazerMapas?.(); aplicarSegmentos(); },
     // Sistema Viário: destaque amarelo das avenidas e vias principais sobre o satélite (desligável).
@@ -260,8 +262,11 @@ async function iniciar() {
       const chave = el('input', { type: 'checkbox', checked: !!BASE.eq_grande, onchange: (e) => {
         BASE.eq_grande = e.target.checked; aplicarEquipamentos(); } }); // aparece com o título Comércio ligado (1.79)
       caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Grande Equipamento')), el('span', { class: 'interruptor' }, chave, el('span', {}))));
+      // Cadastro de Atividade Econômica (1.82: veio da Base Cadastral, sem mudar o que mostra); o título Comércio é portão
+      const ativ = el('input', { type: 'checkbox', checked: ativMarcado, onchange: (e) => { ativMarcado = e.target.checked; aplicarAtividades(); } });
+      caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Cadastro de Atividade Econômica')), el('span', { class: 'interruptor' }, ativ, el('span', {}))));
     },
-    comercioLigar: (ligado) => { comercioLigado = ligado; aplicarEquipamentos(); },
+    comercioLigar: (ligado) => { comercioLigado = ligado; aplicarEquipamentos(); aplicarAtividades(); },
     cadastroLigar: (ligado) => { BASE.cadastroLigado = ligado; gravarBase(); app.refazerMapas?.(); aplicarEquipamentos(); },
     // Drenagem Pluvial: base própria da A.M.C. (bocas de lobo, galerias, pontos de inspeção e análises).
     drenagem: (caixa) => drenagem.montarEm(caixa),
@@ -454,7 +459,8 @@ async function iniciar() {
     novasQuadras();
     if (globo.chaveBase === 'mapa') globo.definirBase('mapa').catch(() => {});
     // A Base Cadastral é desenhada na camada "Ruas e quadras": ligada a Base, a camada entra junto (1.35).
-    const precisa = realce.checked || BASE.ligado || (BASE.cadastroLigado && (BASE.areasVerdes || BASE.areasOutras || BASE.impMun || BASE.impEst || BASE.impFed)); // 1.81
+    REALCE.ligado = realce.checked;
+    const precisa = realce.checked || BASE.ligado || (BASE.cadastroLigado && (BASE.areasVerdes || BASE.areasOutras || BASE.impMun || BASE.impEst || BASE.impFed)) || BASE.atividades; // 1.81; atividades em Comércio (1.82)
     if (globo.camadaRealce) globo.definirRealce(false);
     if (precisa) globo.definirRealce(true);
     marcarBase();

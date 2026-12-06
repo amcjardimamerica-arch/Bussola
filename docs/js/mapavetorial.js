@@ -58,6 +58,8 @@ function marcasDeQuadra(quadras, q, pxM) {
  * Camadas da Base Cadastral (Feature_Base) controladas por cada opção — também entram na ficha do clique.
  * Lote (0), quadra (1) e bairro (2) entram sempre na ficha, para o clique selecionar o que aparece no mapa.
  */
+/** "Ruas e quadras" do painel de fundos ligado (o app atualiza). */
+export const REALCE = { ligado: false };
 export const CAMADAS_DA_OPCAO = { areasVerdes: 4, imoveisPublicos: 4, npo: 5, atividades: 9 };
 /** Área pública verde (praça, área verde, parque, reserva) x imóvel público (os demais destinos). */
 // 1.72: classificação de cada área pública (pacote de pendências 05/12/2026) e parques que faltam na camada de Área
@@ -452,7 +454,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       // nomes das ruas da Base Cadastral até 5 km de altura (1.53)
       ruas: BASE.ligado ? (BASE.ruas ? (ALTURA.camera <= 4000 ? true : ALTURA.camera <= 10000 ? 'principais' : false) : false) : true, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.areasOutras || BASE.impMun || BASE.impEst || BASE.impFed) && nivel >= 12,
       // Cadastro de Atividade Econômica: a partir de 5 km de altura (como quadras e lotes).
-      atividades: baseVe('atividades') && ALTURA.camera <= 5000 && nivel >= 13,
+      atividades: !!BASE.atividades && ALTURA.camera <= 5000 && nivel >= 13, // em Comércio, sem depender da Base Cadastral (1.82)
       npo: baseVe('npo') && ALTURA.camera <= 2000 && nivel >= 16 }; // Numeração Predial Oficial até 2 km (1.53)
     // com Segmentos de Logradouro (até 5 km) ou todos os nomes das ruas, todas as vias entram já no nível 13
     const todas = BASE.ligado && (BASE.segmentos || ver.ruas === true) && nivel >= 13;
@@ -498,7 +500,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       g.beginPath();
       for (const f of lotes) if (f.geometry?.rings) q.caminho(g, f.geometry.rings);
       g.lineJoin = 'round';
-      g.strokeStyle = BASE.ligado ? (mapa ? '#000000' : '#FFFFFF') : e.loteBorda; g.lineWidth = nivel >= 19 ? 1.1 : 0.8; g.stroke(); // branco no satélite, preto no mapa (1.56)
+      g.strokeStyle = BASE.ligado || BASE.atividades ? (mapa ? '#000000' : '#FFFFFF') : e.loteBorda; g.lineWidth = nivel >= 19 ? 1.1 : 0.8; g.stroke(); // branco no satélite, preto no mapa (1.56)
       g.restore();
     }
 
@@ -536,8 +538,10 @@ export class ProvedorVetorial extends ProvedorCanvas {
     const porClasse = Object.fromEntries(ORDEM.map((c) => [c, []]));
     // 1.67: sobre o satélite, com a Base Cadastral ligada, o traçado das ruas só aparece com "Nomes das ruas" marcado
     // 1.78: sobre o satélite, com a Base Cadastral ligada, só os nomes das ruas (sem o traçado branco das vias)
-    const semTracado = !mapa && BASE.ligado;
-    const viasDesenhadas = mapa || !BASE.ligado || BASE.ruas ? vias : [];
+    // 1.82: com o satélite e só o Cadastro de Atividade Econômica (Comércio) ligado, nada de ruas — como era na Base Cadastral
+    const soAtividades = !mapa && !BASE.ligado && !REALCE.ligado && BASE.atividades && !(BASE.cadastroLigado && (BASE.areasVerdes || BASE.areasOutras || BASE.impMun || BASE.impEst || BASE.impFed));
+    const semTracado = !mapa && (BASE.ligado || soAtividades);
+    const viasDesenhadas = soAtividades ? [] : mapa || !BASE.ligado || BASE.ruas ? vias : [];
     for (const f of viasDesenhadas) if (f.geometry?.paths) porClasse[classeVia(f.attributes.in_hie)].push(f);
     const largura = (c) => Math.min(30, Math.max(LARGURA_MIN[c], LARGURA_M[c] / q.mpp));
     g.lineCap = 'round'; g.lineJoin = 'round';
