@@ -263,7 +263,6 @@ export class Drenagem {
       n != null ? el('small', { class: 'dren-n' }, fmtNum(n)) : null,
       el('span', { class: 'interruptor' }, el('input', { type: 'checkbox', checked: !!op[id], onchange: (e) => { op[id] = e.target.checked;
         // o título liga e desliga os seus itens (Coleta: tipos e estado; Galeria: sentido)
-        if (id === 'bocas') { for (const k of ['simples', 'grelha', 'combinada', 'ruins']) op[k] = op.bocas; this._montarPainel(); }
         this._gravar(); this.redesenhar(); } }), el('span', {})));
     const rs = this.resumo?.cidade;
     const existe = (b) => b.estado !== 'Não implantada';

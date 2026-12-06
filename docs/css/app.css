@@ -624,3 +624,13 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
 .tema-corpo h4.subtitulo { margin: 0 !important; }
 .tema-corpo { gap: 0 !important; row-gap: 0 !important; }
 .tema-corpo > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+
+/* 1.79: caixas de marcação do painel com o mesmo desenho em qualquer navegador e tema (sem o quadrado preto do tema escuro) */
+.tema-corpo label.item-marcacao > input[type=checkbox], .tema-corpo ul.arvore li > label > input[type=checkbox],
+.tema-corpo .dren-sub-linha .interruptor input[type=checkbox] {
+  appearance: none; -webkit-appearance: none; width: 15px !important; height: 15px !important; flex: none; margin: 0; border: 1.5px solid #c9cfd6;
+  border-radius: 3px; background: #ffffff; display: inline-grid; place-content: center; cursor: pointer; position: static !important; opacity: 1 !important; }
+.tema-corpo label.item-marcacao > input[type=checkbox]:checked, .tema-corpo ul.arvore li > label > input[type=checkbox]:checked,
+.tema-corpo .dren-sub-linha .interruptor input[type=checkbox]:checked { background: var(--acento); border-color: var(--acento); }
+.tema-corpo label.item-marcacao > input[type=checkbox]:checked::after, .tema-corpo ul.arvore li > label > input[type=checkbox]:checked::after,
+.tema-corpo .dren-sub-linha .interruptor input[type=checkbox]:checked::after { content: ''; width: 4px; height: 8px; border: solid #1f2226; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }

@@ -271,6 +271,7 @@ def test_servicos_viram_marcadores(mapa):
     r = mapa.evaluate("""async () => {
       const C = bussola.camadas, g = C.grupo('servicos'), f = g.fontes[0];
       f.sel = new Set([33, 42]);            // Vapt Vupt (pontos) e Linhas de Ônibus (linhas)
+      g.subLig = new Set(g.fontes.map((x) => x.sub)); // 1.79: subtítulos são portões
       C.ligar('servicos', true);
       await C._aplicarMarcadores(g);
       const S = bussola.servicos;
@@ -753,7 +754,8 @@ def test_base_cadastral_eleicoes_e_associacao(mapa):
       cam.ligar('eleitoral', true); await new Promise((ok) => setTimeout(ok, 2500));
       const zonas = bussola.camadas.grupo('eleitoral').ligado;
       cam.ligar('conselho', true); await new Promise((ok) => setTimeout(ok, 2500));
-      const exclusivo = !cam.grupo('eleitoral').ligado && cam.grupo('conselho').ligado;
+      const exclusivo = cam.grupo('eleitoral').ligado && cam.grupo('conselho').ligado; // 1.79: cada botão é independente (os dois podem ficar ligados)
+      cam.ligar('eleitoral', false);
       cam.ligar('conselho', false);
       const titulo = document.querySelector('[data-secao=levantamento]').dataset.titulo;
       const camadasTitulo = document.querySelector('[data-secao=camadas]').dataset.titulo;
@@ -794,11 +796,13 @@ def test_eleicao_desligada_nao_deixa_camada_e_zonas_do_banco(mapa):
     r = mapa.evaluate("""async () => {
       const cam = bussola.camadas, n0 = bussola.globo.viewer.imageryLayers.length;
       const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      cam.ligar('eleicoes', true); // 1.79: o título Eleições é portão
       cam.ligar('eleitoral', true);
       for (let i = 0; i < 60 && !bussola.eleicoes.areas.length; i++) await espera(500);
       const zonas = bussola.eleicoes.areas.length;
       cam.ligar('eleitoral', false); await espera(1500);
       cam.ligar('conselho', true); await espera(3000); cam.ligar('conselho', false); await espera(1500);
+      cam.ligar('eleicoes', false);
       return { zonas, n0, depois: bussola.globo.viewer.imageryLayers.length };
     }""")
     assert r["zonas"] >= 9 and r["depois"] == r["n0"], r
@@ -1014,6 +1018,8 @@ def test_transito_no_painel_camadas(mapa):
       // 1.65: nada vem marcado; marca o grupo da Sinalização Semafórica pelo interruptor do título
       cam.ligar('viario', true);
       [...g.corpo.querySelectorAll('.linha-chave:not(.dren-sub-linha)')].find((x) => x.textContent.startsWith('Sinalização Semafórica')).querySelector('input').click();
+      // 1.79: o título do grupo é portão; o item é marcado à parte
+      [...g.corpo.querySelectorAll('.dren-sub-linha')].find((x) => x.textContent.startsWith('Cruzamentos semaforizados')).querySelector('input').click();
       for (let i = 0; i < 80 && !(window.BussolaTransito?.ligada('semaforos')); i++) await new Promise((o) => setTimeout(o, 250));
       const T = window.BussolaTransito;
       const r = { titulo: g.titulo, transito: !!cam.grupos.find((x) => x.chave === 'transito'), subt: [...g.corpo.querySelectorAll('.linha-chave:not(.dren-sub-linha) > span:first-child')].map((x) => x.textContent).filter((t) => /^Sinaliza|^Fiscaliza/.test(t)),

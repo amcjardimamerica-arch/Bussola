@@ -91,8 +91,8 @@ export const ORGANIZACAO = [
   // Eleições (1.70): Zonas Eleitorais e Conselho Tutelar como subtópicos de um título só. Os dois continuam funcionando
   // como antes (um mapa de eleição de cada vez, edição das divisas na janela da zona); só a disposição no painel mudou.
   { chave: 'eleicoes', titulo: 'Eleições', especial: 'eleicoes', proprio: true, independente: true, semConta: true, fontes: [{ tema: 'Mapa_Limites', ids: [] }] },
-  { chave: 'eleitoral', titulo: 'Zonas Eleitorais', especial: 'eleitoral', proprio: true, oculto: true, fontes: [{ tema: 'Mapa_Limites', ids: [10] }] },
-  { chave: 'conselho', titulo: 'Conselho Tutelar', especial: 'conselho', proprio: true, oculto: true, fontes: [{ tema: 'Mapa_Limites', ids: [10] }] },
+  { chave: 'eleitoral', titulo: 'Zonas Eleitorais', especial: 'eleitoral', proprio: true, independente: true, oculto: true, fontes: [{ tema: 'Mapa_Limites', ids: [10] }] },
+  { chave: 'conselho', titulo: 'Conselho Tutelar', especial: 'conselho', proprio: true, independente: true, oculto: true, fontes: [{ tema: 'Mapa_Limites', ids: [10] }] },
   // Zonas Municipais (1.43): os quatro planos de proteção do espaço aéreo como subtópicos (sem a pasta PZPA, que não
   // tinha concorrente) e os Limites Administrativos.
   { chave: 'zonas', titulo: 'Zonas Municipais', semFerramentas: true, fontes: [
@@ -195,7 +195,7 @@ export class Camadas {
 
   _montarGrupo(g) {
     const liga = el('input', { type: 'checkbox', class: 'tema-liga', 'aria-label': `Ligar ${g.titulo}`,
-      onchange: (ev) => { if (!ev.target.checked) this._desmarcarTudo(g); this.ligar(g.chave, ev.target.checked); } });
+      onchange: (ev) => this.ligar(g.chave, ev.target.checked) });
     liga.checked = g.ligado;
     liga.disabled = g.consulta && g.chave !== 'base'; // a Base Cadastral liga e desliga o desenho cadastral da cidade
     const conta = el('small', { class: 'tema-conta' });
@@ -257,7 +257,8 @@ export class Camadas {
         if (!itens.length) return null;
         const misto = itens.some((c) => c.grupo);
         return el('ul', { class: 'arvore' }, itens.map((c) => {
-          const caixa = el('input', { type: 'checkbox', dataset: { tema: f.tema.chave, id: c.id },
+          if (c.grupo && !c._pasta) (f.pastasNoPainel ||= new Set()).add(c.id); // pasta: portão das camadas dela
+          const caixa = el('input', { type: 'checkbox', dataset: { tema: f.tema.chave, id: c.id, pasta: c.grupo && !c._pasta ? '1' : '' },
             onchange: (ev) => this._marcar(g, f, c, ev.target.checked) });
           const faixa = this._faixaEscala(f.tema, c);
           const comoTitulo = c.grupo || !dentroDeSub; // item dentro de subtítulo: sempre caixa de marcação (1.50)
@@ -292,20 +293,10 @@ export class Camadas {
         let caixaSub = [...corpo.querySelectorAll(':scope > .compartimento')].find((d) => d.dataset.sub === f.sub);
         if (!caixaSub) {
           const chaveSub = el('input', { type: 'checkbox', onchange: (ev) => {
-            // 1.57: o estado pedido é guardado antes do laço — cada item, ao mudar, atualizava este interruptor e os
-            // seguintes eram religados (o subtítulo "não desligava" ou desligava um por um)
-            const alvo = ev.target.checked;
-            // Áreas Particulares (1.66): ligar o subtítulo não marca os itens de baixo — só abre a lista, e cada item é
-            // marcado por si; desligar o subtítulo desmarca todos.
-            if (alvo && g.fontes.some((x) => x.sub === f.sub && x.naoMarcaTudo)) {
-              caixaSub.classList.add('aberto'); caixaSub.querySelector('.titulo-sub')?.classList.add('aberto');
-              ev.target.checked = !!caixaSub.querySelector('ul.arvore input:checked, .sub-extra .item-marcacao input:checked');
-              return;
-            }
-            for (const c of caixaSub.querySelectorAll(':scope > ul.arvore > li > label input[data-id], :scope > .sub-extra .item-marcacao input')) {
-              if (c.checked !== alvo) { c.checked = alvo; c.dispatchEvent(new Event('change', { bubbles: true })); }
-            }
-            ev.target.checked = alvo;
+            g.subLig ||= new Set(); ev.target.checked ? g.subLig.add(f.sub) : g.subLig.delete(f.sub);
+            // subtítulo de um item só (a lista fica escondida): o interruptor é o próprio item
+            if (caixaSub.classList.contains('unico')) for (const c of caixaSub.querySelectorAll('ul.arvore input[data-id]')) if (c.checked !== ev.target.checked) { c.checked = ev.target.checked; c.dispatchEvent(new Event('change')); }
+            this._atualizarConta(g); this._aplicarGrupo(g, true); this.aoMudar(); this.aoPortao?.(g);
           } });
           caixaSub = el('div', { class: 'compartimento', dataset: { sub: f.sub } },
             el('label', { class: 'linha-chave titulo-sub' }, el('span', { class: 'abre-sub' }, el('strong', {}, f.sub)), el('span', { class: 'interruptor' }, chaveSub, el('span', {}))));
@@ -358,15 +349,13 @@ export class Camadas {
   _sincronizarCaixas(g) {
     for (const caixa of $$('.arvore input', g.corpo)) {
       const id = +caixa.dataset.id;
-      // a mesma fonte pode aparecer em mais de um subtópico (ex.: planos do espaço aéreo): a que contém este item
       const f = g.fontes.find((x) => x.tema.chave === caixa.dataset.tema && (x.folhas.has(id) || x.nos?.has?.(id)))
         || g.fontes.find((x) => x.tema.chave === caixa.dataset.tema);
-      const folhas = this._folhasSob(f.tema, +caixa.dataset.id).filter((id) => f.folhas.has(id));
-      const marcadas = folhas.filter((id) => f.sel.has(id)).length;
-      caixa.checked = marcadas > 0 && marcadas === folhas.length;
-      caixa.indeterminate = marcadas > 0 && marcadas < folhas.length;
+      if (caixa.dataset.pasta === '1') { caixa.checked = !!f.pastas?.has(id); caixa.indeterminate = false; continue; }
+      const folhas = this._folhasSob(f.tema, id).filter((x) => f.folhas.has(x));
+      caixa.checked = folhas.length > 0 && folhas.every((x) => f.sel.has(x)); caixa.indeterminate = false;
     }
-    for (const sub of g.corpo.querySelectorAll('.compartimento')) if (sub._chave) sub._chave.checked = !!sub.querySelector('ul.arvore input:checked, .sub-extra .item-marcacao input:checked');
+    for (const sub of g.corpo.querySelectorAll('.compartimento')) if (sub._chave) sub._chave.checked = !!g.subLig?.has(sub.dataset.sub);
     this._atualizarConta(g);
   }
 
@@ -393,32 +382,7 @@ export class Camadas {
    * 1.69: o interruptor do projeto acompanha os seus itens — liga quando algum item é marcado e volta a desligar
    * quando o último é desmarcado (antes ficava ligado sem nada marcado). Cada item continua valendo só por si.
    */
-  _aoMudarCorpo(g) {
-    this._atualizarConta(g);
-    if (this._desligando) return;
-    clearTimeout(g._tReflexo);
-    g._tReflexo = setTimeout(() => {
-      if (this._desligando || !g.corpo.querySelector('input[type=checkbox]')) return;
-      // o interruptor de cada subtítulo acompanha os seus itens (inclusive as opções próprias, como Prédios e Condomínios)
-      for (const sub of g.corpo.querySelectorAll('.compartimento')) if (sub._chave) sub._chave.checked = [...sub.querySelectorAll('input[type=checkbox]:checked')].some((x) => x !== sub._chave);
-      const algum = [...g.corpo.querySelectorAll('input[type=checkbox]:checked')].some((x) => !x.closest('.titulo-sub'));
-      if (algum && !g.ligado) this.ligar(g.chave, true);
-      else if (!algum && g.ligado) this.ligar(g.chave, false);
-    }, 30);
-  }
-
-  /** Desligar o projeto pelo interruptor desmarca todos os itens dele (nada fica marcado com o projeto desligado). */
-  _desmarcarTudo(g) {
-    this._desligando = true;
-    try {
-      for (const f of g.fontes) f.sel.clear();
-      for (const inp of g.corpo.querySelectorAll('input[type=checkbox]:checked')) {
-        inp.checked = false;
-        if (!inp.dataset.id) inp.dispatchEvent(new Event('change', { bubbles: true })); // opções próprias do projeto
-      }
-      if (g.corpo.dataset.pronto) this._sincronizarCaixas(g);
-    } finally { this._desligando = false; }
-  }
+  _aoMudarCorpo(g) { this._atualizarConta(g); }
 
   _atualizarConta(g) {
     if (!g.conta) return;
@@ -472,10 +436,15 @@ export class Camadas {
   }
 
   // ----------------------------------------------------------------- ações
+  /**
+   * 1.79 — cada botão é independente: marcar ou desmarcar um item, uma pasta, um subtítulo ou um título muda SÓ esse
+   * botão. Título, subtítulo e pasta funcionam como portões: uma camada aparece quando ela, as pastas acima dela, o seu
+   * subtítulo e o título do projeto estão ligados.
+   */
   _marcar(g, f, camada, marcado) {
-    for (const id of [...this._folhasSob(f.tema, camada.id), ...(f.juntar?.[camada.id] || [])]) if (f.folhas.has(id)) marcado ? f.sel.add(id) : f.sel.delete(id);
-    if (!g.consulta && marcado && !g.ligado) { g.ligado = true; g.liga.checked = true; this._aoLigar(g, true); }
-    this._sincronizarCaixas(g);
+    if (camada.grupo && !camada._pasta) { f.pastas ||= new Set(); marcado ? f.pastas.add(camada.id) : f.pastas.delete(camada.id); }
+    else for (const id of [...this._folhasSob(f.tema, camada.id), ...(f.juntar?.[camada.id] || [])]) if (f.folhas.has(id)) marcado ? f.sel.add(id) : f.sel.delete(id);
+    this._atualizarConta(g);
     this._aplicarGrupo(g, true);
     this.aoMudar();
   }
@@ -490,10 +459,10 @@ export class Camadas {
     g.ligado = ligado;
     // 1.43.1: ligar o projeto não marca nada sozinho (antes marcava o padrão do portal ou tudo): só o que a pessoa marcar.
     // Energia: ligar o PROJETO sem nada marcado traz postes e iluminação (pedido do titular); marcar um item liga só ele.
-    if (ligado && g.chave === 'energia' && g.fontes.every((f) => !f.sel.size)) for (const f of g.fontes) for (const id of [1, 4]) if (f.folhas.has(id)) f.sel.add(id);
     g.liga.checked = ligado;
     if (g.corpo.dataset.pronto) this._sincronizarCaixas(g); else this._atualizarConta(g);
     this._aoLigar(g, ligado);
+    this.aoPortao?.(g);
     this._aplicarGrupo(g, false);
     this.aoMudar();
   }
@@ -530,13 +499,22 @@ export class Camadas {
   }
 
   /** Camadas de um serviço que vão no desenho: as marcadas em todos os projetos ligados (menos as de marcador). */
+  /** Camadas que aparecem de fato numa fonte: marcadas, com as pastas acima, o subtítulo e o título ligados. */
+  _efetivas(g, f) {
+    if (!g.ligado) return [];
+    if (f.sub && !g.subLig?.has(f.sub)) return [];
+    const nos = f.pastasNoPainel || new Set();
+    return [...f.sel].filter((id) => { let c = f.tema._porId.get(f.tema._porId.get(id)?.pai);
+      while (c) { if (nos.has(c.id) && !f.pastas?.has(c.id)) return false; c = f.tema._porId.get(c.pai); } return true; });
+  }
+
   _desenhadas(chave) {
     const ids = new Set();
     for (const g of this.grupos) {
       if (!g.ligado || g.consulta || g.proprio) continue;
       for (const f of g.fontes) {
         if (f.tema.chave !== chave) continue;
-        for (const id of f.sel) {
+        for (const id of this._efetivas(g, f)) {
           if (chave === 'Mapa_Energia' && id <= 4) continue; // postes e iluminação: desenho 3D (energia3d.js)
           if ((chave === 'Mapa_Edificios' && id === 7) || (chave === 'Mapa_MeioAmbiente' && id === 14)) continue; // versão 2016-2025 (geo360.js)
           if (!(g.marcadores && this.servicos?.ehMarcador(chave, id))) ids.add(id);
@@ -553,7 +531,7 @@ export class Camadas {
     const temas = new Map(g.fontes.map((f) => [f.tema.chave, f.tema]));
     for (const [chave, tema] of temas) {
       let ids = [];
-      for (const o of this.grupos) if (o.marcadores && o.ligado) for (const f of o.fontes) if (f.tema.chave === chave) ids.push(...f.sel);
+      for (const o of this.grupos) if (o.marcadores && o.ligado) for (const f of o.fontes) if (f.tema.chave === chave) ids.push(...this._efetivas(o, f));
       ids = [...new Set(ids)];
       await this.servicos.definir(tema, ids);
       this._redesenhar(chave); // as que não são pontos seguem como imagem
@@ -563,12 +541,12 @@ export class Camadas {
   _aplicar(chave) {
     const e = this.porTema.get(chave), t = e.tema;
     if ((chave === 'Mapa_Edificios' || chave === 'Mapa_MeioAmbiente') && this.geo360) {
-      const sel = (k, tema, id) => { const g = this.grupos.find((x) => x.chave === k); const f = g?.fontes.find((y) => y.tema.chave === tema); return !!(g?.ligado && f?.sel.has(id)); };
+      const sel = (k, tema, id) => { const g = this.grupos.find((x) => x.chave === k); const f = g?.fontes.find((y) => y.tema.chave === tema); return !!(g && f && this._efetivas(g, f).includes(id)); };
       this.geo360.definirExterno({ planta: sel('edificacoes', 'Mapa_Edificios', 7), risco: sel('meio', 'Mapa_MeioAmbiente', 14) });
     }
     if (chave === 'Mapa_Energia' && this.energia3d) {
       const g = this.grupos.find((x) => x.chave === 'energia');
-      const sel = g?.ligado ? g.fontes.filter((x) => x.tema.chave === 'Mapa_Energia').flatMap((x) => [...x.sel]) : [];
+      const sel = g ? g.fontes.filter((x) => x.tema.chave === 'Mapa_Energia').flatMap((x) => this._efetivas(g, x)) : [];
       this.energia3d.definir({ postes: sel.includes(4), luz: sel.includes(1) || sel.includes(3) });
     }
     if (t.somente_consulta) return;

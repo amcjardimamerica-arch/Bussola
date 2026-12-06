@@ -41,6 +41,8 @@ const Cesium = window.Cesium;
 let botoesEdicao = () => null;
 let aplicarEquipamentos = () => {};
 /** Interruptores de Eleições: cada subtópico mostra o estado do seu mapa; o título fica ligado se algum estiver. */
+let aplicarEleicoes = () => {};
+let utMarcado = false;
 let sincronizarEleicoes = () => {
   const cam = window.bussola?.camadas; if (!cam) return;
   const g = cam.grupo('eleicoes'); if (!g) return;
@@ -176,7 +178,8 @@ async function iniciar() {
       };
       const tc = [marcar(chave('Terminais de ônibus', est.terminais, mudar('terminais'), true)), marcar(chave('Rotas de ônibus', est.rotas, mudar('rotas'), true)), marcar(chave('Pontos e paradas de ônibus', est.paradas, mudar('paradas'), true)),
         porEngrenagem(marcar(chave(TRANSITO_NOMES.estudo_onibus, est.t.estudo_onibus, (v) => { est.t.estudo_onibus = v; viasGravar(est); aplicarVias(); }, true)), 'estudo_onibus')];
-      const transporte = [chave('Transporte Coletivo', est.rotas || est.paradas || est.t.estudo_onibus, (v) => { est.rotas = est.paradas = est.terminais = v; est.t.estudo_onibus = v; viasGravar(est); aplicarVias(); tc.forEach((x) => { x.querySelector('input').checked = v; }); }), ...tc];
+      est.g ||= {};
+      const transporte = [chave('Transporte Coletivo', !!est.g.transporte, (v) => { est.g.transporte = v; aplicarVias(); }), ...tc]; // portão (1.79)
       caixa.append(
         chave('Avenidas e Eixos Principais', est.avenidas, mudar('avenidas')),
         chave('Vias Sem Asfalto', est.semAsfalto, mudar('semAsfalto')),
@@ -185,16 +188,13 @@ async function iniciar() {
       for (const [g, itens] of TRANSITO_GRUPOS) {
         const presentes = itens.filter((k) => T.indice.camadas.some((x) => x.chave === k));
         const subs = [];
-        const geral = chave(g, presentes.some((k) => est.t[k]), (v) => {
-          for (const k of presentes) est.t[k] = v;
-          subs.forEach((x) => { x.querySelector('input').checked = v; });
-          viasGravar(est); aplicarVias();
-        });
+        // 1.79: o título do grupo é portão — os itens guardam só o seu estado
+        est.g ||= {};
+        const geral = chave(g, !!est.g[g], (v) => { est.g[g] = v; aplicarVias(); });
         caixa.append(geral);
         for (const k of presentes) {
           const linha = chave(TRANSITO_NOMES[k] || k, est.t[k], (v) => {
-            est.t[k] = v; viasGravar(est); aplicarVias();
-            geral.querySelector('input').checked = presentes.some((x) => est.t[x]);
+            est.t[k] = v; aplicarVias();
           }, true);
           if (!['ciclovias', 'faixas_onibus'].includes(k)) porEngrenagem(linha, k); // rotas não têm engrenagem
           subs.push(linha); caixa.append(linha);
@@ -205,27 +205,29 @@ async function iniciar() {
     viarioLigar: (ligado) => { viasLigado = ligado; aplicarVias(); },
     // Mapas de eleição: Zonas Eleitorais (TSE) e Conselho Tutelar (regiões e locais da eleição de 2023).
     eleitoral: () => {}, // editar e salvar divisas: na ficha da zona, à direita (1.58)
-    // Eleições: um subtópico por mapa de eleição; cada interruptor liga o seu (e desliga o outro, como sempre foi)
+    // Eleições (1.79): cada interruptor guarda só o seu estado; o título é portão dos dois mapas
     eleicoes: (caixa) => {
       const sub = (chave, titulo) => {
-        const inp = el('input', { type: 'checkbox', checked: !!camadas.grupo(chave)?.ligado, onchange: (e) => camadas.ligar(chave, e.target.checked) });
+        const inp = el('input', { type: 'checkbox', checked: false, onchange: (e) => camadas.ligar(chave, e.target.checked) });
         return el('label', { class: 'linha-chave', dataset: { eleicao: chave } }, el('span', {}, el('strong', {}, titulo)), el('span', { class: 'interruptor' }, inp, el('span', {})));
       };
       caixa.append(sub('eleitoral', 'Zonas Eleitorais'), sub('conselho', 'Conselho Tutelar'));
     },
-    eleicoesLigar: (ligado) => { if (!ligado) { camadas.ligar('eleitoral', false); camadas.ligar('conselho', false); } sincronizarEleicoes(); },
-    eleitoralLigar: (ligado) => { setTimeout(sincronizarEleicoes, 0); if (!ligado) eleicoes.pararEdicao(); eleicoes.definir(ligado ? 'zonas' : '').catch(() => {}); levantamento.definirEleicao(ligado ? 'geral' : '').catch(() => {}); },
+    eleicoesLigar: () => aplicarEleicoes(),
+    eleitoralLigar: (ligado) => { if (!ligado) eleicoes.pararEdicao(); aplicarEleicoes(); },
+    conselhoLigar: (ligado) => { if (!ligado) eleicoesCT.pararEdicao(); aplicarEleicoes(); },
     // Trânsito: um botão por camada (semáforos, faixas, quebra-molas, PARE, rotatórias, ciclovias, fiscalização…)
     conselho: () => {},
-    conselhoLigar: (ligado) => { setTimeout(sincronizarEleicoes, 0); if (!ligado) eleicoes.pararEdicao(); eleicoes.definir(ligado ? 'conselho' : '').catch(() => {}); levantamento.definirEleicao(ligado ? 'ct' : '').catch(() => {}); },
     cadastro: (caixa) => {
       // Ordem (1.48): Opacidade, Áreas públicas, Edificações e Uso do Solo (3D + Planta + Uso do Solo), Condomínios, demais.
       // Subtítulo com interruptor; itens com marcação, mostrados ao clicar no nome do subtítulo.
       const mudou = () => { gravarBase(); app.refazerMapas?.(); aplicarEquipamentos(); };
+      // 1.79: o título do bloco é portão — cada item guarda só o seu estado e aparece com ele e o título ligados
       const bloco = (alvo, titulo, itens) => {
-        const caixas = itens.map(([k]) => el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; geral.checked = itens.some(([x]) => BASE[x]); mudou(); } }));
-        const geral = el('input', { type: 'checkbox', checked: itens.some(([k]) => BASE[k]), onchange: (e) => {
-          itens.forEach(([k], n) => { BASE[k] = e.target.checked; caixas[n].checked = e.target.checked; }); mudou(); } });
+        const est = {};
+        const aplicar = () => { for (const [k] of itens) BASE[k] = !!est[k] && geral.checked; mudou(); };
+        const caixas = itens.map(([k]) => el('input', { type: 'checkbox', checked: false, onchange: (e) => { est[k] = e.target.checked; aplicar(); } }));
+        const geral = el('input', { type: 'checkbox', checked: false, onchange: () => { if (itens.length === 1) est[itens[0][0]] = geral.checked; aplicar(); } });
         alvo.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, titulo)), el('span', { class: 'interruptor' }, geral, el('span', {}))));
         if (itens.length > 1) itens.forEach(([, rot], n) => alvo.append(el('label', { class: 'item-marcacao' }, caixas[n], el('span', {}, rot))));
       };
@@ -255,8 +257,7 @@ async function iniciar() {
     },
     comercio: (caixa) => {
       const chave = el('input', { type: 'checkbox', checked: !!BASE.eq_grande, onchange: (e) => {
-        BASE.eq_grande = e.target.checked;
-        if (e.target.checked && !comercioLigado) camadas.ligar('comercio', true); else aplicarEquipamentos(); } });
+        BASE.eq_grande = e.target.checked; aplicarEquipamentos(); } }); // aparece com o título Comércio ligado (1.79)
       caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Grande Equipamento')), el('span', { class: 'interruptor' }, chave, el('span', {}))));
     },
     comercioLigar: (ligado) => { comercioLigado = ligado; aplicarEquipamentos(); },
@@ -270,23 +271,32 @@ async function iniciar() {
     servicos: (caixa) => {
       const g3 = el('div', {}); caixa.append(g3); geo360.montarEm(g3);
       const itens = [['espInst', 'Instalações esportivas'], ['espArea', 'Áreas com destinação esportiva'], ['espCampo', 'Campos e quadras (vistos em imagem)'], ['espLazer', 'Lazer e playground'], ['espAcad', 'Academias ao ar livre']];
-      const cxs = itens.map(([k]) => el('input', { type: 'checkbox', checked: !!BASE[`esp_${k}`], onchange: (e) => { BASE[`esp_${k}`] = e.target.checked; geral.checked = itens.some(([x]) => BASE[`esp_${x}`]); aplicarEquipamentos(); } }));
-      const geral = el('input', { type: 'checkbox', checked: itens.some(([k]) => BASE[`esp_${k}`]), onchange: (e) => { itens.forEach(([k], n) => { BASE[`esp_${k}`] = e.target.checked; cxs[n].checked = e.target.checked; }); aplicarEquipamentos(); } });
+      const est = {}; const aplicar = () => { for (const [k] of itens) BASE[`esp_${k}`] = !!est[k] && geral.checked; aplicarEquipamentos(); };
+      const cxs = itens.map(([k]) => el('input', { type: 'checkbox', checked: false, onchange: (e) => { est[k] = e.target.checked; aplicar(); } }));
+      const geral = el('input', { type: 'checkbox', checked: false, onchange: aplicar });
       caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Esporte')), el('span', { class: 'interruptor' }, geral, el('span', {}))),
         ...itens.map(([, rot], n) => el('label', { class: 'item-marcacao' }, cxs[n], el('span', {}, rot))));
     },
     servicosLigar: (ligado) => { geo360.ligar(ligado).catch(() => {}); aplicarEquipamentos(); },
     // Regulação e Arrecadação: Unidades Territoriais do Simplifica Goiânia (1.72)
     regulacao: (caixa) => {
-      const inp = el('input', { type: 'checkbox', onchange: (e) => { unidadesT.definir(e.target.checked); } });
+      const inp = el('input', { type: 'checkbox', onchange: (e) => { utMarcado = e.target.checked; unidadesT.definir(utMarcado && !!camadas.grupo('legislacao')?.ligado); } });
       caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Unidades Territoriais (Simplifica Goiânia)')), el('span', { class: 'interruptor' }, inp, el('span', {}))));
     },
-    regulacaoLigar: (ligado) => { if (!ligado) unidadesT.definir(false); },
+    regulacaoLigar: (ligado) => { unidadesT.definir(ligado && utMarcado); }, // título é portão (1.79)
     geo360Ligar: (ligado) => { geo360.ligar(ligado).catch(() => {}); },
   };
   const camadas = new Camadas(globo, catalogo, $('#lista-camadas'), { especiais });
   const identificar = new Identificar(globo, camadas, territorio);
   const eleicoes = new Eleicoes({ globo, identificar });
+  const eleicoesCT = new Eleicoes({ globo, identificar }); // Conselho Tutelar: instância própria, para os dois mapas poderem ficar ligados (1.79)
+  app.eleicoesCT = eleicoesCT;
+  aplicarEleicoes = () => {
+    const t = !!camadas.grupo('eleicoes')?.ligado, z = t && !!camadas.grupo('eleitoral')?.ligado, c = t && !!camadas.grupo('conselho')?.ligado;
+    if (eleicoes.modo !== (z ? 'zonas' : '')) eleicoes.definir(z ? 'zonas' : '').catch(() => {});
+    if (eleicoesCT.modo !== (c ? 'conselho' : '')) eleicoesCT.definir(c ? 'conselho' : '').catch(() => {});
+    levantamento.definirEleicao(c ? 'ct' : z ? 'geral' : '').catch(() => {});
+  };
   const drenagem = new Drenagem({ globo, identificar });
   const geo360 = new Geo360({ globo, identificar });
   const servicos = new Servicos({ globo, identificar });
@@ -494,6 +504,7 @@ async function iniciar() {
 
   edificios.aoMudar = () => atualizarLink();
   camadas.aoMudar = () => atualizarLink();
+  camadas.aoPortao = (g) => { if (['edificacoes', 'comercio', 'servicos'].includes(g.chave)) aplicarEquipamentos(); };
   // 1.65: o mapa abre sempre limpo — o endereço só guarda a posição, o fundo e o relevo
   // if (hash.t) camadas.restaurarDe(hash.t);
   lotes.aoMudar = () => atualizarLink();
@@ -550,11 +561,12 @@ async function iniciar() {
   const unidadesT = new UnidadesTerritoriais({ globo, identificar });
   carregarAreas().then(() => app.refazerMapas?.()); // classificação das áreas públicas e parques que faltam (1.72)
   BASE.cadastroLigado = false; // o projeto Cadastro Imobiliário começa desligado (mapa limpo)
-  aplicarEquipamentos = () => { const on = !!BASE.cadastroLigado;
-    geo360.definirExterno({ condominios: on && !!BASE.condContornos }).catch?.(() => {}); // contornos dos condomínios (recadastramento)
+  aplicarEquipamentos = () => { const on = !!BASE.cadastroLigado, ip = on && !!camadas.grupo('edificacoes')?.subLig?.has('Imóveis Particulares');
+    edificios.portao = () => ip; if (edificios.marcado !== undefined) edificios.ligar(!!edificios.marcado && ip);
+    geo360.definirExterno({ condominios: ip && !!BASE.condContornos }).catch?.(() => {}); // contornos dos condomínios (recadastramento)
     const sv = !!camadas.grupo('servicos')?.ligado;
     return equipamentos.definir({ grande: comercioLigado && !!BASE.eq_grande, educacao: false, saude: false, social: false,
-      escolaPart: on && !!BASE.eq_escolaPart, saudePart: on && !!BASE.eq_saudePart,
+      escolaPart: ip && !!BASE.eq_escolaPart, saudePart: ip && !!BASE.eq_saudePart,
       espInst: sv && !!BASE.esp_espInst, espArea: sv && !!BASE.esp_espArea, espCampo: sv && !!BASE.esp_espCampo, espLazer: sv && !!BASE.esp_espLazer, espAcad: sv && !!BASE.esp_espAcad }).catch(() => {}); };
   aplicarEquipamentos();
   const arvores = new Arvores({ globo, aoMudar: () => { if (camadas._desenhadas('Mapa_MeioAmbiente').size) camadas._aplicar('Mapa_MeioAmbiente'); } });
@@ -562,10 +574,14 @@ async function iniciar() {
   const vias = new Vias({ globo, identificar });
   esperarTransito().then((T) => { sinaliza = new Sinaliza({ globo, identificar, transito: T, nomes: TRANSITO_NOMES }); app.sinaliza = sinaliza; }).catch(() => {});
   app.vias = vias;
-  aplicarVias = async () => {
+  // 1.79: uma aplicação de cada vez (cliques seguidos se atropelavam e uma camada podia ficar ligada depois de desligada)
+  let filaVias = Promise.resolve();
+  aplicarVias = () => (filaVias = filaVias.then(() => aplicarViasAgora()).catch(() => {}));
+  const aplicarViasAgora = async () => {
     const est = viasEstado(), on = viasLigado;
     if (BASE.avenidas) { BASE.avenidas = false; gravarBase(); app.refazerMapas?.(); } // 1.59: eixos em azul, em camada própria
-    vias.definir({ corredores: on && !!est.t.faixas_onibus, eixos: on && est.avenidas, terminais: on && !!est.terminais, rotas: on && est.rotas, paradas: on && est.paradas, semAsfalto: on && est.semAsfalto, propostas: on && est.propostas });
+    const gr = (k) => !!est.g?.[TRANSITO_GRUPOS.find(([, l]) => l.includes(k))?.[0]], tcOn = !!est.g?.transporte;
+    vias.definir({ corredores: on && !!est.t.faixas_onibus && gr('faixas_onibus'), eixos: on && est.avenidas, terminais: on && tcOn && !!est.terminais, rotas: on && tcOn && est.rotas, paradas: on && tcOn && est.paradas, semAsfalto: on && est.semAsfalto, propostas: on && est.propostas });
     const T = await esperarTransito().catch(() => null);
     if (!T) return;
     for (const cam of T.indice.camadas) {
@@ -573,7 +589,7 @@ async function iniciar() {
       if (cam.chave.startsWith('estudo_')) cam.icone = 'alerta';
       const k = TRANSITO_JUNTOS[cam.chave] || cam.chave;
       // faixas exclusivas de ônibus: desenhadas nos blocos do mapa (viario.js), não como centenas de linhas soltas
-      const quer = k !== 'faixas_onibus' && on && !!est.t[k] && (TRANSITO_GRUPOS.some(([, l]) => l.includes(k)) || TRANSITO_TRANSPORTE.includes(k));
+      const quer = k !== 'faixas_onibus' && on && !!est.t[k] && (TRANSITO_GRUPOS.some(([g2, l]) => l.includes(k) && est.g?.[g2]) || (TRANSITO_TRANSPORTE.includes(k) && est.g?.transporte));
       if (k === 'videomonitoramento') cam.cor = '#FF00FF'; // câmeras em rosa (1.56)
       if (quer !== T.ligada(cam.chave)) await T.ligar(cam.chave, quer);
       if (quer) sinaliza?.aplicar(cam.chave); // exclusões, mudanças de lugar e de ângulo salvas
@@ -622,7 +638,7 @@ async function iniciar() {
       return;
     }
     if (sinaliza?.aoClicar(pego) || vias.aoClicar(pego) || equipamentos.aoClicar(pego) || energia3d.aoClicar(pego) || poligonos.aoClicar(pego) || edificios.aoClicar(pego) || servicos.aoClicar(pego) || marcadores.aoClicar(pego) || drenagem.aoClicar(ponto) || equipamentos.aoClicarPonto(ponto) || unidadesT.aoClicarPonto(ponto) || vias.aoClicarPonto(ponto) || segmentos.aoClicarPonto(ponto) || geo360.aoClicar(ponto) || levantamento.aoClicar(pego, ponto)) return;
-    if (eleicoes.aoClicar(ponto)) return; // mapa de eleição ligado: zona ou região inteira, nunca quadra ou lote
+    if (eleicoes.aoClicar(ponto) || eleicoesCT.aoClicar(ponto)) return; // mapa de eleição ligado: zona ou região inteira, nunca quadra ou lote
     if (ponto) identificar.emPonto(ponto);
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
   maos.setInputAction(() => {

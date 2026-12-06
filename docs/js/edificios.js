@@ -271,7 +271,8 @@ export class Edificios {
   /** Monta os controles no projeto Edificações do painel Camadas. */
   montarEm(caixa) {
     this.raiz = caixa;
-    this.chave = el('input', { type: 'checkbox', id: 'edi-liga', checked: this.cidade, onchange: (ev) => this.ligar(ev.target.checked) });
+    // 1.79: o marcador de Prédios guarda só o seu estado; os prédios aparecem com ele, o subtítulo e o título ligados
+    this.chave = el('input', { type: 'checkbox', id: 'edi-liga', checked: this.cidade, onchange: (ev) => { this.marcado = ev.target.checked; this.ligar(this.marcado && (this.portao ? this.portao() : true)); } });
     this.caixaBairros = el('div', { class: 'edi-bairros' });
     this.detalhes = el('div', { id: 'edi-detalhes' });
     caixa.append(
