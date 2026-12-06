@@ -13,6 +13,7 @@ export function definirFornecedorDesenho(fn) { fornecer = fn; }
 function camposDoDesenho(meta, info) {
   const todos = camposDe(info);
   if (info._s === 'Mapa_UsoDoSoloNew' && Number(info._id) === 16 && todos.includes('OBJECTID')) return ['OBJECTID', ...camposDoDesenhoBase(meta, info, todos).filter((c) => c !== 'OBJECTID')];
+  if (info._s === 'Mapa_UsoDoSoloNew' && Number(info._id) === 14 && todos.includes('objectid')) return ['objectid', ...camposDoDesenhoBase(meta, info, todos).filter((c) => c !== 'objectid')];
   return camposDoDesenhoBase(meta, info, todos);
 }
 function camposDoDesenhoBase(meta, info, todos) {
@@ -54,9 +55,23 @@ export const ALTURA_DESENHO = { camera: 0 };
 const proprietario = (info) => info._s === 'Mapa_UsoDoSoloNew' && Number(info._id) >= 1 && Number(info._id) <= 6;
 /** Árvores excluídas ou mudadas de lugar (arvores.js): não são desenhadas no ponto antigo. */
 export const ARVORES = { fora: new Set() };
+/** Áreas públicas (contornos), para tirar dos Vazios Urbanos e das Glebas o que está sobre área pública (1.81). */
+export const AREAS_PUB = { grade: null };
+fetch(new URL('../data/cadastro/areas_publicas_contornos.json.gz', import.meta.url)).then(async (r) => {
+  const d = JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text()); const C = 0.01, grade = new Map();
+  for (const aneis of d.areas) { const xs = aneis.flat().map((p) => p[0]), ys = aneis.flat().map((p) => p[1]); const it = { aneis, b: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    for (let gx = Math.floor(it.b[0] / C); gx <= Math.floor(it.b[2] / C); gx++) for (let gy = Math.floor(it.b[1] / C); gy <= Math.floor(it.b[3] / C); gy++) { const k = `${gx}:${gy}`; if (!grade.has(k)) grade.set(k, []); grade.get(k).push(it); } }
+  AREAS_PUB.grade = grade;
+}).catch(() => { AREAS_PUB.grade = new Map(); });
+const emAreaPublica = (x, y) => { const g = AREAS_PUB.grade; if (!g) return false;
+  for (const it of g.get(`${Math.floor(x / 0.01)}:${Math.floor(y / 0.01)}`) || []) {
+    if (x < it.b[0] || x > it.b[2] || y < it.b[1] || y > it.b[3]) continue;
+    let d = false; for (const a of it.aneis) for (let i = 0, j = a.length - 1; i < a.length; j = i++) if ((a[i][1] > y) !== (a[j][1] > y) && x < ((a[j][0] - a[i][0]) * (y - a[i][1])) / (a[j][1] - a[i][1]) + a[i][0]) d = !d;
+    if (d) return true; }
+  return false; };
 /** Vazios Urbanos sobre área pública (praça, parque, equipamento ou outra): não são desenhados (1.72). */
 export const VAZIOS_FORA = { ids: null };
-fetch(new URL('../data/cadastro/vazios_urbanos_excluir.json', import.meta.url)).then((r) => r.json()).then((d) => { VAZIOS_FORA.ids = new Set(d.objectid); }).catch(() => { VAZIOS_FORA.ids = new Set(); });
+fetch(new URL('../data/cadastro/vazios_urbanos_excluir.json', import.meta.url)).then((r) => r.json()).then((d) => { VAZIOS_FORA.ids = new Set(d.objectid); VAZIOS_FORA.glebas = new Set(d.glebas_objectid || []); }).catch(() => { VAZIOS_FORA.ids = new Set(); VAZIOS_FORA.glebas = new Set(); });
 const COM_CONTORNO = { Mapa_UsoDoSoloNew: null, Mapa_Simplifica_Goiania_UsoDoSolo: null, Mapa_PatrimonioHistorico: [0, 1, 2, 4, 6], Mapa_Limites: [3] };
 const temContorno = (s, id) => s in COM_CONTORNO && (COM_CONTORNO[s] === null || COM_CONTORNO[s].includes(Number(id)));
 
@@ -158,7 +173,8 @@ const ESCALA_N0 = 591657527.591555 * Math.cos(16.68 * Math.PI / 180); // escala 
 
 export class ProvedorTema {
   /** Desenha as camadas escolhidas de um tema a partir do banco local, como a imagem "export" do portal. */
-  constructor({ servico, camadas, retangulo, tamanho = 512, credito }) {
+  constructor({ servico, camadas, retangulo, tamanho = 512, credito, soContorno = false }) {
+    this.soContorno = soContorno; // só a linha branca de cada área (contorno intermitente dos Vazios Urbanos)
     this.S = servico;
     this.ids = camadas;
     this._T = tamanho; this._ret = retangulo;
@@ -284,7 +300,10 @@ export class ProvedorTema {
       const { xy, partes, inicio, caixas: cx } = d;
       // 1.71: no cadastro de imóveis, várias inscrições (apartamentos, salas) repetem o mesmo contorno do lote: desenha uma vez só
       const unicos = this.S === 'Mapa_UsoDoSoloNew' ? new Set() : null;
-      const vaziosFora = this.S === 'Mapa_UsoDoSoloNew' && Number(info._id) === 16 && campos[0] === 'OBJECTID' ? VAZIOS_FORA.ids : null;
+      const vaziosFora = this.S === 'Mapa_UsoDoSoloNew' && Number(info._id) === 16 && campos[0] === 'OBJECTID' ? VAZIOS_FORA.ids
+        : this.S === 'Mapa_UsoDoSoloNew' && Number(info._id) === 14 && campos[0] === 'objectid' ? VAZIOS_FORA.glebas : null; // glebas sobre área pública (1.81)
+      // Vazios Urbanos com as Glebas (1.81): miolo preto a 75% e, numa camada à parte, o contorno branco intermitente
+      const vazio = this.S === 'Mapa_UsoDoSoloNew' && [14, 16].includes(Number(info._id));
       // item específico de Imóveis Particulares apaga o que estiver por baixo antes de pintar (sem misturar cores)
       const especifico = this.S === 'Mapa_UsoDoSoloNew' && [5, 14, 16].includes(Number(info._id));
       const tipo = d.geo;
@@ -297,6 +316,8 @@ export class ProvedorTema {
         const p0 = inicio[i], p1 = inicio[i + 1];
         const ini = (k) => (k === 0 ? 0 : partes[k - 1]);
         if (vaziosFora && vaziosFora.has(Number(valores?.[0]))) continue; // vazio sobre área pública
+        if (vazio && tipo === 'area') { let sx = 0, sy = 0, nv = 0; for (let a = (p0 === 0 ? 0 : partes[p0 - 1]); a < partes[p0]; a++) { sx += xy[a * 2]; sy += xy[a * 2 + 1]; nv++; }
+          if (nv && emAreaPublica(sx / nv, sy / nv)) continue; } // centro sobre área pública: não é imóvel particular
         if (unicos && tipo === 'area') { // contorno idêntico (mesmos vértices): pula
           let sx = 0, sy = 0, nv = 0; for (let a = ini(p0); a < partes[p1 - 1]; a++) { sx += xy[a * 2]; sy += xy[a * 2 + 1]; nv++; }
           const kk = `${(sx / nv).toFixed(7)}:${(sy / nv).toFixed(7)}:${nv}`; if (unicos.has(kk)) continue; unicos.add(kk);
@@ -345,6 +366,11 @@ export class ProvedorTema {
           if (sim.type === 'esriPFS') {
             const { img } = imagemDe(sim);
             if (img.naturalWidth) { g.save(); g.globalAlpha = alfa; g.fillStyle = g.createPattern(img, 'repeat'); g.fill('evenodd'); g.restore(); }
+          } else if (this.soContorno) {
+            g.lineWidth = 1.6; g.strokeStyle = '#FFFFFF'; g.stroke(); continue;
+          } else if (vazio) {
+            g.save(); g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.fill('evenodd'); g.restore();
+            g.fillStyle = 'rgba(0,0,0,0.75)'; g.fill('evenodd'); continue;
           } else if (sim.color && sim.style !== 'esriSFSNull') {
             if (especifico) { g.save(); g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.fill('evenodd'); g.restore(); }
             g.fillStyle = corCss(sim.color, alfa * (sim.style && sim.style !== 'esriSFSSolid' ? 0.45 : 1));

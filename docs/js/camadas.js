@@ -27,7 +27,8 @@ export const ORGANIZACAO = [
     // Imóveis Particulares (1.71): junta Áreas Particulares e Cadastro Imobiliário (Proprietário). Ordem: Prédios e
     // Condomínios (painel), Religioso, Glebas, Vazios Urbanos, Particular (cadastro geral: inclui o "Particular" das duas
     // origens e o "Não Identificado") e, por último, Planta de Valores.
-    { tema: 'Mapa_UsoDoSoloNew', ids: [5, 14, 16, 4, 6, 11], sub: 'Imóveis Particulares', plano: true, juntar: { 4: [6, 11] }, nomes: { 4: 'Particular' } },
+    // 1.81: Glebas reunidas em Vazios Urbanos (só imóveis particulares sem construção ou abandonados)
+    { tema: 'Mapa_UsoDoSoloNew', ids: [5, 16, 14, 4, 6, 11], sub: 'Imóveis Particulares', plano: true, juntar: { 4: [6, 11], 16: [14] }, nomes: { 4: 'Particular' } },
     { tema: 'Mapa_Edificios', ids: [7], sub: 'Imóveis Particulares' },
     { tema: 'Mapa_PatrimonioHistorico', sub: 'Patrimônio Histórico' },
     { tema: 'Mapa_PontosNotaveis', ids: [3], sub: 'Patrimônio Histórico' },
@@ -517,6 +518,7 @@ export class Camadas {
         for (const id of this._efetivas(g, f)) {
           if (chave === 'Mapa_Energia' && id <= 4) continue; // postes e iluminação: desenho 3D (energia3d.js)
           if ((chave === 'Mapa_Edificios' && id === 7) || (chave === 'Mapa_MeioAmbiente' && id === 14)) continue; // versão 2016-2025 (geo360.js)
+          if (chave === 'Mapa_UsoDoSoloNew' && id === 5) continue; // Religioso: templos com ícone e ficha próprios (religiosos.js, 1.81)
           if (!(g.marcadores && this.servicos?.ehMarcador(chave, id))) ids.add(id);
         }
       }
@@ -555,9 +557,16 @@ export class Camadas {
     const ids = this._desenhadas(chave);
     // 1.58: itens intermitentes (patrimônio histórico: classificação da área, área interna pública, imóveis e área
     // pública municipal) numa camada à parte, que aparece e some a cada 0,7 s
+    if (chave === 'Mapa_UsoDoSoloNew') this.religiosos?.definir(this.grupos.some((g) => g.fontes.some((f) => f.tema.chave === chave && this._efetivas(g, f).includes(5))));
     const PISCA = { Mapa_PatrimonioHistorico: [0, 1, 2, 4] };
     const piscam = [...ids].filter((id) => (PISCA[chave] || []).includes(id)).sort((a, b) => a - b);
     for (const id of piscam) ids.delete(id);
+    // Vazios Urbanos (com as Glebas): o miolo fica no desenho do tema e o contorno branco pisca numa camada própria
+    const contornoVazio = chave === 'Mapa_UsoDoSoloNew' ? [...ids].filter((id) => id === 16 || id === 14) : [];
+    if (contornoVazio.length) {
+      e.camadaPisca = this.globo.adicionarTema(new ProvedorTema({ servico: t.chave, camadas: contornoVazio, retangulo: this.globo.ret, soContorno: true, credito: `${t.titulo}: Prefeitura de Goiânia (Mapa Fácil) · banco local` }), 1);
+      e.tPisca = setInterval(() => { if (document.hidden) return; if (e.camadaPisca) { e.camadaPisca.show = !e.camadaPisca.show; this.globo.cena.requestRender(); } }, 1000);
+    }
     if (piscam.length && temServico(t.chave)) {
       e.camadaPisca = this.globo.adicionarTema(new ProvedorTema({ servico: t.chave, camadas: piscam, retangulo: this.globo.ret, credito: `${t.titulo}: Prefeitura de Goiânia (Mapa Fácil) · banco local` }), e.opacidade);
       e.tPisca = setInterval(() => { if (document.hidden) return; if (e.camadaPisca) { e.camadaPisca.show = !e.camadaPisca.show; this.globo.cena.requestRender(); } }, 1000);

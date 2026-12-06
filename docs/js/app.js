@@ -28,6 +28,7 @@ import { Vias } from './viario.js';
 import { Equipamentos } from './equipamentos.js';
 import { Segmentos } from './segmentos.js';
 import { UnidadesTerritoriais } from './unidades.js';
+import { Religiosos } from './religiosos.js';
 import { carregarAreas, carregarSegmentos } from './mapavetorial.js';
 import { Sinaliza } from './sinaliza.js';
 import { Arvores } from './arvores.js';
@@ -453,7 +454,7 @@ async function iniciar() {
     novasQuadras();
     if (globo.chaveBase === 'mapa') globo.definirBase('mapa').catch(() => {});
     // A Base Cadastral é desenhada na camada "Ruas e quadras": ligada a Base, a camada entra junto (1.35).
-    const precisa = realce.checked || BASE.ligado || (BASE.cadastroLigado && (BASE.areasVerdes || BASE.imoveisPublicos));
+    const precisa = realce.checked || BASE.ligado || (BASE.cadastroLigado && (BASE.areasVerdes || BASE.areasOutras || BASE.impMun || BASE.impEst || BASE.impFed)); // 1.81
     if (globo.camadaRealce) globo.definirRealce(false);
     if (precisa) globo.definirRealce(true);
     marcarBase();
@@ -559,6 +560,7 @@ async function iniciar() {
   aplicarSegmentos();
   const equipamentos = new Equipamentos({ globo, identificar });
   const unidadesT = new UnidadesTerritoriais({ globo, identificar });
+  const religiosos = new Religiosos({ globo, identificar }); camadas.religiosos = religiosos; // templos (1.81)
   carregarAreas().then(() => app.refazerMapas?.()); // classificação das áreas públicas e parques que faltam (1.72)
   BASE.cadastroLigado = false; // o projeto Cadastro Imobiliário começa desligado (mapa limpo)
   aplicarEquipamentos = () => { const on = !!BASE.cadastroLigado, ip = on && !!camadas.grupo('edificacoes')?.subLig?.has('Imóveis Particulares');
@@ -637,7 +639,7 @@ async function iniciar() {
       if (edicao) identificar.corpo.append(edicao);
       return;
     }
-    if (sinaliza?.aoClicar(pego) || vias.aoClicar(pego) || equipamentos.aoClicar(pego) || energia3d.aoClicar(pego) || poligonos.aoClicar(pego) || edificios.aoClicar(pego) || servicos.aoClicar(pego) || marcadores.aoClicar(pego) || drenagem.aoClicar(ponto) || equipamentos.aoClicarPonto(ponto) || unidadesT.aoClicarPonto(ponto) || vias.aoClicarPonto(ponto) || segmentos.aoClicarPonto(ponto) || geo360.aoClicar(ponto) || levantamento.aoClicar(pego, ponto)) return;
+    if (sinaliza?.aoClicar(pego) || religiosos.aoClicar(pego) || vias.aoClicar(pego) || equipamentos.aoClicar(pego) || energia3d.aoClicar(pego) || poligonos.aoClicar(pego) || edificios.aoClicar(pego) || servicos.aoClicar(pego) || marcadores.aoClicar(pego) || drenagem.aoClicar(ponto) || equipamentos.aoClicarPonto(ponto) || unidadesT.aoClicarPonto(ponto) || vias.aoClicarPonto(ponto) || segmentos.aoClicarPonto(ponto) || geo360.aoClicar(ponto) || levantamento.aoClicar(pego, ponto)) return;
     if (eleicoes.aoClicar(ponto) || eleicoesCT.aoClicar(ponto)) return; // mapa de eleição ligado: zona ou região inteira, nunca quadra ou lote
     if (ponto) identificar.emPonto(ponto);
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK);

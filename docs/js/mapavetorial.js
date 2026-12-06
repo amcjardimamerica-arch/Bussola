@@ -515,9 +515,11 @@ export class ProvedorVetorial extends ProvedorCanvas {
     const grupos = [
       ['#00FF00', BASE.areasVerdes, (c) => c[0] === 'v', true],
       ['#9E9E9E', BASE.areasOutras, (c) => c[0] === 'o', false],
-      ['#FFFF00', BASE.impMun, (c) => c[0] === 'e' && !['E', 'F'].includes(c[1]), false],
-      ['#FFB300', BASE.impEst, (c) => c[0] === 'e' && c[1] === 'E', false],
-      ['#FF6D00', BASE.impFed, (c) => c[0] === 'e' && c[1] === 'F', false],
+      // 1.81: Imóveis Públicos = todas as áreas públicas, só pela esfera (municipal, estadual ou federal); as praças estão
+      // também no seu segundo cadastro, em Áreas Públicas
+      ['#FFFF00', BASE.impMun, (c) => !['E', 'F'].includes(c[1]), false],
+      ['#FFB300', BASE.impEst, (c) => c[1] === 'E', false],
+      ['#FF6D00', BASE.impFed, (c) => c[1] === 'F', false],
     ];
     for (const [cor, ligado, filtro, comParques] of grupos) {
       if (!ligado) continue;

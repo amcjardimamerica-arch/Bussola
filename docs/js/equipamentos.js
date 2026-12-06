@@ -22,6 +22,29 @@ const classeGE = (m2) => CLASSES_GE.find((c) => m2 <= c.ate);
 const influenciaGE = (m2) => Math.max(40, Math.min(400, 0.6 * Math.sqrt(m2)));
 const R_T = 6378137, mxT = (lon) => (lon * Math.PI / 180) * R_T, myT = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R_T;
 
+// 1.81: delimitação do lote de cada escola (azul) e estabelecimento de saúde (vermelho) particular: o lote do cadastro
+// que contém o ponto, desenhado nos blocos do mapa a partir de 2 km
+class ProvedorLotesDosPontos extends ProvedorCanvas {
+  constructor(grupos, retangulo) { super({ retangulo, nivelMinimo: 14 }); this.grupos = grupos; }
+  async requestImage(x, y, nivel) {
+    const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), T = this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
+    const dentroRet = (p) => p[0] >= ret.west && p[0] <= ret.east && p[1] >= ret.south && p[1] <= ret.north;
+    const pts = this.grupos.flatMap(({ cor, lista }) => lista.filter((e) => dentroRet(e.m)).map((e) => ({ cor, m: e.m })));
+    if (!pts.length) return tela;
+    const lotes = await consultarOuServidor('Feature_Base', 0, { f: 'json', where: '1=1', outFields: 'OBJECTID', geometry: [ret.west, ret.south, ret.east, ret.north].join(','),
+      geometryType: 'esriGeometryEnvelope', inSR: '3857', outSR: '3857', spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true' }).then((r) => r.features || []).catch(() => []);
+    const dentro = (aneis, px, py) => { let d = false; for (const a of aneis) for (let i = 0, j = a.length - 1; i < a.length; j = i++) if ((a[i][1] > py) !== (a[j][1] > py) && px < ((a[j][0] - a[i][0]) * (py - a[i][1])) / (a[j][1] - a[i][1]) + a[i][0]) d = !d; return d; };
+    g.lineJoin = 'round';
+    for (const p of pts) {
+      const lote = lotes.find((f) => f.geometry?.rings && dentro(f.geometry.rings, p.m[0], p.m[1]));
+      if (!lote) continue;
+      g.beginPath(); q.caminho(g, lote.geometry.rings);
+      g.strokeStyle = '#000000'; g.lineWidth = nivel >= 17 ? 4 : 3; g.stroke(); g.strokeStyle = p.cor; g.lineWidth = nivel >= 17 ? 2.4 : 1.6; g.stroke();
+    }
+    return tela;
+  }
+}
+
 class ProvedorGrandes extends ProvedorCanvas {
   constructor(lista, retangulo) { super({ retangulo, nivelMinimo: 9 }); this.lista = lista; }
   requestImage(x, y, nivel) {
@@ -116,12 +139,15 @@ export class Equipamentos {
     if (vez !== this._vez) return;
     if (this.camadaGrandes) { this.globo.viewer.imageryLayers.remove(this.camadaGrandes, true); this.camadaGrandes = null; }
     this._prontos = grandes;
+    if (this.camadaLotesPts) { this.globo.viewer.imageryLayers.remove(this.camadaLotesPts, true); this.camadaLotesPts = null; }
+    const comLote = [['escolaPart', '#2962FF'], ['saudePart', '#FF1744']].filter(([k]) => this.op[k]).map(([k, cor]) => ({ cor, lista: (listas.find(([t]) => t === k)?.[1] || []).map((e) => ({ m: [mxT(e.c[0]), myT(e.c[1])] })) }));
+    if (comLote.length) { this.camadaLotesPts = this.globo.viewer.imageryLayers.addImageryProvider(new ProvedorLotesDosPontos(comLote, this.globo.ret)); }
     if (grandes) { this.camadaGrandes = this.globo.viewer.imageryLayers.addImageryProvider(new ProvedorGrandes(grandes, this.globo.ret)); this.globo.organizarPilha?.(); }
     this.fonte.entities.suspendEvents();
     this.fonte.entities.removeAll();
     for (const [k, lista] of listas) for (const it of lista) {
       const ent = this.fonte.entities.add({ position: noChao(it.c[0], it.c[1]),
-        billboard: { image: icone(k), width: k === 'grande' ? 26 : 22, height: k === 'grande' ? 26 : 22, disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        billboard: { image: icone(k), width: k === 'grande' ? 26 : ['escolaPart', 'saudePart'].includes(k) ? 11 : 22, height: k === 'grande' ? 26 : ['escolaPart', 'saudePart'].includes(k) ? 11 : 22, disableDepthTestDistance: Number.POSITIVE_INFINITY,
           distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, k === 'grande' ? 40000 : 12000) } });
       ent.equipamento = { tipo: k, a: it.a, c: it.c };
     }
