@@ -71,6 +71,28 @@ export const carregarAreas = () => (AREAS._p ||= Promise.all([
     AREAS.parques = d.features.map((f) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).flat().map((anel) => anel.map(([x, y]) => [mxA(x), myA(y)])));
   }).catch(() => { AREAS.parques = []; }),
 ]));
+// Segmentos de logradouro unificados (1.80): carregados uma vez, com índice em grade (células de 2 km)
+export const SEGMENTOS = { lista: null, grade: null,
+  noRetangulo(ret) {
+    const C = 2000, out = new Set();
+    for (let gx = Math.floor(ret.west / C); gx <= Math.floor(ret.east / C); gx++) for (let gy = Math.floor(ret.south / C); gy <= Math.floor(ret.north / C); gy++)
+      for (const x of this.grade.get(`${gx}:${gy}`) || []) if (!(x.b[2] < ret.west || x.b[0] > ret.east || x.b[3] < ret.south || x.b[1] > ret.north)) out.add(x);
+    return [...out];
+  } };
+export const carregarSegmentos = () => (SEGMENTOS._p ||= fetch('data/segmentos/segmentos.json.gz').then(async (r) => {
+  const d = JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text());
+  const C = 2000, grade = new Map();
+  const lista = d.itens.map(([v, partes]) => {
+    const a = Object.fromEntries(d.campos.map((c, i) => [c, v[i]]));
+    const m = partes.map((p) => p.map(([x, y]) => [mxA(x), myA(y)])), xs = m.flat().map((q) => q[0]), ys = m.flat().map((q) => q[1]);
+    const it = { a, ll: partes, m, b: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    for (let gx = Math.floor(it.b[0] / C); gx <= Math.floor(it.b[2] / C); gx++) for (let gy = Math.floor(it.b[1] / C); gy <= Math.floor(it.b[3] / C); gy++) {
+      const k = `${gx}:${gy}`; if (!grade.has(k)) grade.set(k, []); grade.get(k).push(it); }
+    return it;
+  });
+  SEGMENTOS.grade = grade; SEGMENTOS.lista = lista;
+  return lista;
+}).catch(() => null));
 export const ehAreaVerde = (a = {}) => /AREAS VERDES|PARQUES|RESERVAS ECOL/i.test(a.nm_grupo_d || '') || /PRA[CÇ]A|AREA VERDE|PARQUE|BOSQUE/i.test(a.nm_destin || '');
 export function idsDaFicha() {
   const ids = [0, 1, 2];
@@ -203,7 +225,7 @@ export class Quadro {
 }
 
 /** Ponto e ângulo no meio de uma linha (em pixels), para o rótulo seguir a rua. */
-function meioDaLinha(q, partes) {
+function meioDaLinha(q, partes, fracao = 0.5) {
   let melhor = null;
   for (const p of partes) {
     const pts = p.map(([x, y]) => [q.x(x), q.y(y)]);
@@ -212,7 +234,7 @@ function meioDaLinha(q, partes) {
     if (!melhor || total > melhor.total) melhor = { pts, total };
   }
   if (!melhor || melhor.total < 1) return null;
-  let alvo = melhor.total / 2;
+  let alvo = melhor.total * fracao;
   const { pts } = melhor;
   for (let i = 1; i < pts.length; i++) {
     const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
@@ -543,27 +565,9 @@ export class ProvedorVetorial extends ProvedorCanvas {
         let ang = Math.abs(Math.atan2(z[1] - a[1], z[0] - a[0]) * 180 / Math.PI); if (ang > 90) ang = 180 - ang;
         return ang < 22.5 ? '#ffffff' : ang > 67.5 ? '#000000' : '#9e9e9e';
       };
-      // 1.78: duas linhas paralelas do mesmo logradouro a menos de 9 m (via sem canteiro central, como a C-104 e a
-      // C-233) viram uma linha só; com canteiro central (9 m ou mais entre as pistas) ficam as duas.
-      const unicas = [], porNome = new Map();
-      // pontos a 25%, 50% e 75% do trecho; se dois ou mais ficam a menos de 9 m de um trecho paralelo do mesmo nome, é a
-      // mesma pista desenhada duas vezes (sem canteiro central)
-      const amostras = (pa) => { const L = []; let tot = 0; for (let i = 1; i < pa.length; i++) { const d = Math.hypot(pa[i][0] - pa[i - 1][0], pa[i][1] - pa[i - 1][1]); L.push(d); tot += d; }
-        return [0.25, 0.5, 0.75].map((f) => { let alvo = tot * f; for (let i = 1; i < pa.length; i++) { if (alvo <= L[i - 1] || i === pa.length - 1) { const t = L[i - 1] ? Math.min(1, alvo / L[i - 1]) : 0;
-          return [pa[i - 1][0] + (pa[i][0] - pa[i - 1][0]) * t, pa[i - 1][1] + (pa[i][1] - pa[i - 1][1]) * t, pa[i][0] - pa[i - 1][0], pa[i][1] - pa[i - 1][1]]; } alvo -= L[i - 1]; } return null; }).filter(Boolean); };
-      const perto = (pt, pb) => { const La = Math.hypot(pt[2], pt[3]) || 1;
-        for (let i = 1; i < pb.length; i++) { const vx = pb[i][0] - pb[i - 1][0], vy = pb[i][1] - pb[i - 1][1], l2 = vx * vx + vy * vy || 1e-9, lv = Math.sqrt(l2);
-          if (Math.abs((pt[2] * vx + pt[3] * vy) / (La * lv)) < 0.9) continue;
-          const t = Math.max(0, Math.min(1, ((pt[0] - pb[i - 1][0]) * vx + (pt[1] - pb[i - 1][1]) * vy) / l2));
-          const dd = Math.hypot(pt[0] - pb[i - 1][0] - t * vx, pt[1] - pb[i - 1][1] - t * vy);
-          if (dd > 0.5 && dd < 9) return true; }
-        return false; };
-      const meio = (pa) => [(pa[0][0] + pa[pa.length - 1][0]) / 2, (pa[0][1] + pa[pa.length - 1][1]) / 2, pa[pa.length - 1][0] - pa[0][0], pa[pa.length - 1][1] - pa[0][1]];
-      const umLado = (pa, pb) => perto(meio(pa), pb) || amostras(pa).filter((pt) => perto(pt, pb)).length >= 2;
-      const paralela = (a, b) => { const pa = a.geometry.paths[0], pb = b.geometry.paths[0]; if (!pa || !pb || pa.length < 2 || pb.length < 2) return false;
-        return umLado(pa, pb) || umLado(pb, pa); };
-      for (const f of vias) { if (!f.geometry?.paths?.length) continue; const k = String(f.attributes.nm || '');
-        const ja = porNome.get(k) || []; if (k && ja.some((o) => paralela(f, o))) continue; ja.push(f); porNome.set(k, ja); unicas.push(f); }
+      // 1.80: segmentos do arquivo com as pistas duplas sem canteiro já unificadas e os cruzamentos refeitos
+      // (scripts/segmentos_unificar.py); enquanto o arquivo não chega, os segmentos do cadastro
+      const unicas = SEGMENTOS.lista ? SEGMENTOS.noRetangulo(ret).map((x) => ({ geometry: { paths: x.m }, attributes: x.a })) : vias;
       for (const f of unicas) {
         if (!f.geometry?.paths?.length) continue;
         g.beginPath(); q.caminho(g, f.geometry.paths);
@@ -635,11 +639,30 @@ export class ProvedorVetorial extends ProvedorCanvas {
     // 1.56: entre 8 km e 4 km de altura, só as avenidas principais e corredores; abaixo de 4 km, todas as ruas
     const nomeadas = ver.ruas === false ? [] : ver.ruas === 'principais' ? [...porClasse.expressa, ...porClasse.arterial]
       : [...porClasse.expressa, ...porClasse.arterial, ...(nivel >= 15 || BASE.ligado ? porClasse.coletora : []), ...(nivel >= 16 || (BASE.ligado && nivel >= 15) ? porClasse.local : [])];
+    // 1.80: tamanho do nome igual em toda a tela — a fonte é calculada para o tamanho NA TELA e corrigida pela escala de
+    // cada bloco (os blocos das bordas, de outro nível, eram ampliados e os nomes ficavam de tamanhos diferentes).
+    // Acima de 2 km: 14 px na tela (pode ser maior que a rua); até 2 km: do tamanho da rua (entre 12 e 20 px).
+    const telaMpp = Math.max(0.05, (ALTURA.camera * 1.155) / ((typeof innerHeight !== 'undefined' && innerHeight) || 900));
+    const escalaBloco = Math.max(0.35, Math.min(3, telaMpp / q.mpp));
     for (const f of nomeadas) {
       const t = nomeVia(f.attributes.nm);
       if (!t || nivel < (BASE.ligado ? 11 : 14)) continue;
-      const m = meioDaLinha(q, f.geometry.paths);
-      if (!m) continue;
+      const classe = classeVia(f.attributes.in_hie);
+      const naTela = ALTURA.camera > 2000 ? 14 : Math.max(12, Math.min(20, (LARGURA_M[classe] / telaMpp) * 0.8));
+      const px = (naTela * escalaBloco).toFixed(1);
+      const fonteR = `${classe === 'local' ? 600 : 700} ${px}px system-ui, "Segoe UI", Roboto, sans-serif`;
+      g.font = fonteR;
+      const larg = g.measureText(t).width;
+      // repete o nome ao longo da rua: um a cada ~3 nomes de distância
+      const m0 = meioDaLinha(q, f.geometry.paths);
+      if (!m0 || m0.total < larg + 12) continue;
+      const vezes = Math.max(1, Math.min(6, Math.floor(m0.total / (larg * 3.2))));
+      for (let n = 0; n < vezes; n++) {
+        const m = meioDaLinha(q, f.geometry.paths, (n + 0.5) / vezes);
+        if (m) r.texto(t, m.x, m.y, { ang: m.ang, fonte: fonteR, cor: e.texto, halo: e.halo, distanciaNome: Math.max(90, larg * 2.2) });
+      }
+      continue;
+      const m = m0;
       // fonte menor de longe, para os nomes caberem na rua sem um cobrir o outro (o nome que não cabe no trecho não é escrito)
       const fonte = `${classeVia(f.attributes.in_hie) === 'local' ? 500 : 600} ${nivel >= 17 ? 12.5 : nivel >= 16 ? 11.5 : nivel >= 15 ? 10.5 : nivel >= 14 ? 9.5 : 9}px system-ui, "Segoe UI", Roboto, sans-serif`;
       g.font = fonte;

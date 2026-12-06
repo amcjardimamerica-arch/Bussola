@@ -28,7 +28,7 @@ import { Vias } from './viario.js';
 import { Equipamentos } from './equipamentos.js';
 import { Segmentos } from './segmentos.js';
 import { UnidadesTerritoriais } from './unidades.js';
-import { carregarAreas } from './mapavetorial.js';
+import { carregarAreas, carregarSegmentos } from './mapavetorial.js';
 import { Sinaliza } from './sinaliza.js';
 import { Arvores } from './arvores.js';
 import { CONTORNO, ALTURA_DESENHO } from './banco-desenho.js';
@@ -555,7 +555,7 @@ async function iniciar() {
   // Vias e Mobilidade: desenho próprio (viario.js) + avenidas (Base) + sinalização de trânsito (transito.js).
   const segmentos = new Segmentos({ globo, identificar });
   app.segmentos = segmentos;
-  aplicarSegmentos = () => segmentos.definir(!!(BASE.ligado && BASE.segmentos));
+  aplicarSegmentos = () => { if (BASE.ligado && BASE.segmentos) carregarSegmentos().then(() => app.refazerMapas?.()); segmentos.definir(!!(BASE.ligado && BASE.segmentos)); };
   aplicarSegmentos();
   const equipamentos = new Equipamentos({ globo, identificar });
   const unidadesT = new UnidadesTerritoriais({ globo, identificar });

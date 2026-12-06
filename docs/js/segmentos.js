@@ -3,6 +3,7 @@
 // O clique abre a ficha: logradouro, bairro, extensão e — a informar, se faltar no cadastro — sentido (mão única ou
 // dupla), largura da via (de margem a margem) e largura da calçada. O que for informado é gravado no banco de dados.
 import { consultarOuServidor } from './banco.js';
+import { carregarSegmentos } from './mapavetorial.js';
 import { CFG } from './config.js';
 import { el, aviso, fmtNum } from './util.js';
 import { gravacaoAberta, lerDado, gravarDado } from './gravacao.js';
@@ -41,11 +42,18 @@ export class Segmentos {
     const raio = Math.max(RAIO, (c.height / 111000) * 0.9);
     const chave = `${Math.round(lon / (raio / 2))}:${Math.round(lat / (raio / 2))}:${Math.round(raio * 1000)}`;
     if (chave === this._chave) return;
-    const r = await consultarOuServidor('Feature_Base', 7, { f: 'json', where: '1=1', outFields: 'id,id_log,tp_log,nm_log,nm,logbai,in_pavim,in_hie',
-      geometry: [lon - raio, lat - raio, lon + raio, lat + raio].join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326',
-      spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true' }).catch(() => ({ features: [] }));
+    // 1.80: os mesmos segmentos do desenho (pistas duplas sem canteiro unificadas), para a seleção mostrar uma linha só
+    const todos = await carregarSegmentos();
     if (vez !== this._vez) return;
-    this.lista = (r.features || []).map((f) => ({ a: f.attributes, paths: f.geometry?.paths || [] }));
+    if (todos) {
+      this.lista = todos.filter((x) => { const p = x.ll.flat(); return p.some(([a, b]) => Math.abs(a - lon) < raio && Math.abs(b - lat) < raio); }).map((x) => ({ a: x.a, paths: x.ll }));
+    } else {
+      const r = await consultarOuServidor('Feature_Base', 7, { f: 'json', where: '1=1', outFields: 'id,id_log,tp_log,nm_log,nm,logbai,in_pavim,in_hie',
+        geometry: [lon - raio, lat - raio, lon + raio, lat + raio].join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326',
+        spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true' }).catch(() => ({ features: [] }));
+      if (vez !== this._vez) return;
+      this.lista = (r.features || []).map((f) => ({ a: f.attributes, paths: f.geometry?.paths || [] }));
+    }
     this._chave = chave;
   }
 
