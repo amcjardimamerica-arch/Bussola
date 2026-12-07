@@ -81,6 +81,18 @@ export const SEGMENTOS = { lista: null, grade: null,
       for (const x of this.grade.get(`${gx}:${gy}`) || []) if (!(x.b[2] < ret.west || x.b[0] > ret.east || x.b[3] < ret.south || x.b[1] > ret.north)) out.add(x);
     return [...out];
   } };
+// Nomes das avenidas e eixos principais de 10 a 5 km (1.84): usa como REFERÊNCIA o levantamento de Vias e Mobilidade →
+// Avenidas e Eixos Principais (data/transporte/eixos.json), sem desenhar o traçado — só os nomes
+export const EIXOS = { lista: null, grade: null };
+export const carregarEixos = () => (EIXOS._p ||= fetch('data/transporte/eixos.json').then((r) => r.json()).then((d) => {
+  const C = 3000, grade = new Map();
+  EIXOS.lista = d.eixos.filter((e) => e.n && e.p?.length > 1).map((e) => { const m = e.p.map(([x, y]) => [mxA(x), myA(y)]); const xs = m.map((q) => q[0]), ys = m.map((q) => q[1]);
+    const it = { geometry: { paths: [m] }, attributes: { nm: e.n, in_hie: e.h }, b: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    for (let gx = Math.floor(it.b[0] / C); gx <= Math.floor(it.b[2] / C); gx++) for (let gy = Math.floor(it.b[1] / C); gy <= Math.floor(it.b[3] / C); gy++) { const k = `${gx}:${gy}`; if (!grade.has(k)) grade.set(k, []); grade.get(k).push(it); }
+    return it; });
+  EIXOS.grade = grade;
+}).catch(() => { EIXOS.lista = []; EIXOS.grade = new Map(); }));
+carregarEixos();
 export const carregarSegmentos = () => (SEGMENTOS._p ||= fetch('data/segmentos/segmentos.json.gz').then(async (r) => {
   const d = JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text());
   const C = 2000, grade = new Map();
@@ -452,7 +464,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
       numeroQuadra: mostraNaAltura('numeroQuadra', nivel), numeroLote: baseVe('lotes') && mostraNaAltura('numeroLote', nivel),
       // áreas verdes e imóveis públicos: projeto Cadastro Imobiliário (1.41), independente da Base Cadastral
       // nomes das ruas da Base Cadastral até 5 km de altura (1.53)
-      ruas: BASE.ligado ? (BASE.ruas ? (ALTURA.camera <= 4000 ? true : ALTURA.camera <= 10000 ? 'principais' : false) : false) : true, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.areasOutras || BASE.impMun || BASE.impEst || BASE.impFed) && nivel >= 12,
+      ruas: BASE.ligado ? (BASE.ruas ? (ALTURA.camera <= 5000 ? true : ALTURA.camera <= 10000 ? 'principais' : false) : false) : true, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.areasOutras || BASE.impMun || BASE.impEst || BASE.impFed) && nivel >= 12,
       // Cadastro de Atividade Econômica: a partir de 5 km de altura (como quadras e lotes).
       atividades: !!BASE.atividades && ALTURA.camera <= 5000 && nivel >= 13, // em Comércio, sem depender da Base Cadastral (1.82)
       npo: baseVe('npo') && ALTURA.camera <= 2000 && nivel >= 16 }; // Numeração Predial Oficial até 2 km (1.53)
@@ -643,37 +655,54 @@ export class ProvedorVetorial extends ProvedorCanvas {
     }
     // Nomes de rua: arteriais desde o nível 14, todas a partir do 16.
     // 1.56: entre 8 km e 4 km de altura, só as avenidas principais e corredores; abaixo de 4 km, todas as ruas
-    const nomeadas = ver.ruas === false ? [] : ver.ruas === 'principais' ? [...porClasse.expressa, ...porClasse.arterial]
+    // 1.84: de 10 a 5 km, os nomes das Avenidas e Eixos Principais (Vias e Mobilidade) como referência; abaixo de 5 km, todas
+    const eixosNoBloco = () => { if (!EIXOS.grade) return []; const C = 3000, out = new Set();
+      for (let gx = Math.floor(ret.west / C); gx <= Math.floor(ret.east / C); gx++) for (let gy = Math.floor(ret.south / C); gy <= Math.floor(ret.north / C); gy++)
+        for (const x of EIXOS.grade.get(`${gx}:${gy}`) || []) if (!(x.b[2] < ret.west || x.b[0] > ret.east || x.b[3] < ret.south || x.b[1] > ret.north)) out.add(x);
+      return [...out]; };
+    const nomeadas = ver.ruas === false ? [] : ver.ruas === 'principais' ? eixosNoBloco()
       : [...porClasse.expressa, ...porClasse.arterial, ...(nivel >= 15 || BASE.ligado ? porClasse.coletora : []), ...(nivel >= 16 || (BASE.ligado && nivel >= 15) ? porClasse.local : [])];
-    // 1.80: tamanho do nome igual em toda a tela — a fonte é calculada para o tamanho NA TELA e corrigida pela escala de
-    // cada bloco (os blocos das bordas, de outro nível, eram ampliados e os nomes ficavam de tamanhos diferentes).
-    // Acima de 2 km: 14 px na tela (pode ser maior que a rua); até 2 km: do tamanho da rua (entre 12 e 20 px).
+    // 1.84: nomes do mesmo tamanho em toda a tela (fonte calculada para a tela e corrigida pela escala de cada bloco),
+    // tamanho médio e fácil de ler, repetidos ao longo da rua sem se sobrepor (nem a outro nome, nem à borda do bloco)
     const telaMpp = Math.max(0.05, (ALTURA.camera * 1.155) / ((typeof innerHeight !== 'undefined' && innerHeight) || 900));
     const escalaBloco = Math.max(0.35, Math.min(3, telaMpp / q.mpp));
-    for (const f of nomeadas) {
+    const principais = ver.ruas === 'principais';
+    const prioridade = { expressa: 0, arterial: 1, coletora: 2, local: 3 };
+    // os trechos de cada rua são unidos (pelas pontas) numa linha contínua — trecho a trecho, a maioria era curta demais
+    // para caber o nome e as ruas ficavam sem nome
+    const unir = (lista) => { const porNome = new Map();
+      for (const f of lista) { const k = String(f.attributes.nm || ''); if (!k) continue; if (!porNome.has(k)) porNome.set(k, []); for (const p of f.geometry.paths || []) if (p.length > 1) porNome.get(k).push({ p: p.slice(), hie: f.attributes.in_hie }); }
+      const out = [], perto = (a, b) => Math.abs(a[0] - b[0]) < 3 && Math.abs(a[1] - b[1]) < 3;
+      for (const [nm, ps] of porNome) {
+        const usados = new Set();
+        for (let i = 0; i < ps.length; i++) { if (usados.has(i)) continue; usados.add(i); let linha = ps[i].p, cresceu = true;
+          while (cresceu) { cresceu = false;
+            for (let j = 0; j < ps.length; j++) { if (usados.has(j)) continue; const q2 = ps[j].p, a = linha[0], z = linha[linha.length - 1];
+              if (perto(z, q2[0])) linha = linha.concat(q2.slice(1)); else if (perto(z, q2[q2.length - 1])) linha = linha.concat(q2.slice(0, -1).reverse());
+              else if (perto(a, q2[q2.length - 1])) linha = q2.slice(0, -1).concat(linha); else if (perto(a, q2[0])) linha = q2.slice(1).reverse().concat(linha); else continue;
+              usados.add(j); cresceu = true; } }
+          out.push({ geometry: { paths: [linha] }, attributes: { nm, in_hie: ps[i].hie } }); } }
+      return out; };
+    const ordenadas = unir(nomeadas).sort((a, b) => (prioridade[classeVia(a.attributes.in_hie)] ?? 3) - (prioridade[classeVia(b.attributes.in_hie)] ?? 3));
+    for (const f of ordenadas) {
       const t = nomeVia(f.attributes.nm);
       if (!t || nivel < (BASE.ligado ? 11 : 14)) continue;
       const classe = classeVia(f.attributes.in_hie);
-      const naTela = ALTURA.camera > 2000 ? 14 : Math.max(12, Math.min(20, (LARGURA_M[classe] / telaMpp) * 0.8));
+      const naTela = principais ? 13 : classe === 'local' ? 11 : 12;
       const px = (naTela * escalaBloco).toFixed(1);
-      const fonteR = `${classe === 'local' ? 600 : 700} ${px}px system-ui, "Segoe UI", Roboto, sans-serif`;
+      const fonteR = `${principais || classe !== 'local' ? 700 : 600} ${px}px system-ui, "Segoe UI", Roboto, sans-serif`;
       g.font = fonteR;
       const larg = g.measureText(t).width;
-      // repete o nome ao longo da rua: um a cada ~3 nomes de distância
       const m0 = meioDaLinha(q, f.geometry.paths);
-      if (!m0 || m0.total < larg + 12) continue;
-      const vezes = Math.max(1, Math.min(6, Math.floor(m0.total / (larg * 3.2))));
+      if (!m0 || m0.total < larg + 10) continue;
+      const vezes = Math.max(1, Math.min(8, Math.floor(m0.total / (larg * 2.6))));
       for (let n = 0; n < vezes; n++) {
         const m = meioDaLinha(q, f.geometry.paths, (n + 0.5) / vezes);
-        if (m) r.texto(t, m.x, m.y, { ang: m.ang, fonte: fonteR, cor: e.texto, halo: e.halo, distanciaNome: Math.max(90, larg * 2.2) });
+        if (!m) continue;
+        const meia = larg / 2 + 4; // fora da borda do bloco (o nome cortado colidiria com o do bloco vizinho)
+        if (m.x - meia < 0 || m.x + meia > T || m.y - meia < 0 || m.y + meia > T) continue;
+        r.texto(t, m.x, m.y, { ang: m.ang, fonte: fonteR, cor: e.texto, halo: e.halo, distanciaNome: larg * 1.7 });
       }
-      continue;
-      const m = m0;
-      // fonte menor de longe, para os nomes caberem na rua sem um cobrir o outro (o nome que não cabe no trecho não é escrito)
-      const fonte = `${classeVia(f.attributes.in_hie) === 'local' ? 500 : 600} ${nivel >= 17 ? 12.5 : nivel >= 16 ? 11.5 : nivel >= 15 ? 10.5 : nivel >= 14 ? 9.5 : 9}px system-ui, "Segoe UI", Roboto, sans-serif`;
-      g.font = fonte;
-      if (m.total < g.measureText(t).width + 16) continue;
-      r.texto(t, m.x, m.y, { ang: m.ang, fonte, cor: e.texto, halo: e.halo, distanciaNome: 220 });
     }
     // Número da quadra: camada própria por cima de tudo (ProvedorQuadras), com marcador preto e número amarelo.
     // Número de todos os lotes, por cima da quadra: nenhum é escondido; a fonte se ajusta ao lote.
