@@ -98,7 +98,7 @@ window.AMC_BIRD={"vb":[1000,752.2],"f":[{"c":"#001D7E","p":[[216.1,0.3],[306.1,2
 .vbird{position:absolute;left:0;top:0;width:var(--w);pointer-events:none;z-index:8;will-change:transform;transform-origin:50% 100%}
 .vbird .face{display:block;transform-origin:50% 50%}
 .vbird .amc-bird{width:100%;height:auto;transform-origin:50% 100%;filter:drop-shadow(0 4px 4px rgba(0,29,126,.16))}
-.vbird .amc-bird.flap .amc-wing{animation:amc-flap .16s ease-in-out infinite alternate}
+.vbird .amc-bird.flap .amc-wing{animation:lv-amc-flap .16s ease-in-out infinite alternate}
 .vbird.idle .amc-bird{animation:v-breathe 3.2s ease-in-out infinite}
 .vbird.land .amc-bird{animation:v-land .45s cubic-bezier(.3,.7,.4,1.3) 1}
 .vbird.hop .amc-bird{animation:v-hop .55s cubic-bezier(.3,.7,.4,1.4) 1}
@@ -233,7 +233,7 @@ window.AMC_BIRD={"vb":[1000,752.2],"f":[{"c":"#001D7E","p":[[216.1,0.3],[306.1,2
 .ro .mini{position:absolute;left:0;top:0;width:var(--mw,26px);pointer-events:none;z-index:7;opacity:0;transition:opacity .15s;will-change:transform}
 .ro .mini.on{opacity:1}.ro .mini .face{display:block}
 .ro .mini .amc-bird{width:100%;height:auto;filter:drop-shadow(0 2px 2px rgba(0,29,126,.2))}
-.ro .mini.fly .amc-bird .amc-wing{animation:amc-flap .15s ease-in-out infinite alternate}
+.ro .mini.fly .amc-bird .amc-wing{animation:lv-amc-flap .15s ease-in-out infinite alternate}
 .ro .mini.peck .amc-bird{animation:v-peck .5s ease-in-out 1;transform-origin:50% 100%}
 `,
     html: () => '<div class="ro" id="w">' + V.lockupHTML() + rowsHTML() + '</div>',
@@ -385,7 +385,9 @@ window.AMC_BIRD={"vb":[1000,752.2],"f":[{"c":"#001D7E","p":[[216.1,0.3],[306.1,2
       '#logo-viva .pg{padding:58px 12px 12px;gap:0;height:100%;box-sizing:border-box}' +
       '#logo-viva .lockup{background:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;padding:0!important;transform:none!important;outline:none}' +
       '#logo-viva .lockup:focus-visible{outline:none}#logo-viva .lockup::after,#logo-viva .lockup::before{display:none!important}' +
-      '#logo-viva .rows{display:none!important}';
+      '#logo-viva .rows{display:none!important}' +
+      // estilo base do pássaro do modelo (articulações e batida de asa), só dentro da logomarca viva
+      '#logo-viva .amc-bird{display:block;overflow:visible}#logo-viva .amc-bird .amc-wing{transform-box:view-box;transform-origin:558px 355px}#logo-viva .amc-bird .amc-beak{transform-box:view-box;transform-origin:940px 330px}#logo-viva .amc-bird.flap .amc-wing{animation:lv-amc-flap .26s ease-in-out infinite alternate}#logo-viva .amc-bird.ruffle .amc-wing{animation:lv-amc-ruffle .9s ease-in-out 1}#logo-viva .amc-bird.chirp .amc-beak{animation:lv-amc-chirp .5s ease-in-out 1}@keyframes lv-amc-flap{0%{transform:rotate(-16deg) scale(1,.92)}100%{transform:rotate(7deg) scale(1,1.01)}}@keyframes lv-amc-ruffle{0%,100%{transform:none}30%{transform:rotate(-9deg)}55%{transform:rotate(4deg)}75%{transform:rotate(-3deg)}}@keyframes lv-amc-chirp{0%,100%{transform:none}25%,60%{transform:rotate(16deg)}42%{transform:rotate(4deg)}}';
     document.head.appendChild(st);
     alvo.innerHTML = D.html(); D.init(alvo.querySelector('#w'));
   }

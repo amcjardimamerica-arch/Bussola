@@ -36,7 +36,8 @@ ul, ol { padding: 0; list-style: none; }
   background: linear-gradient(118deg, transparent 0 62%, rgba(133, 193, 234, .16) 62% 74%, rgba(76, 117, 180, .10) 74% 86%, rgba(0, 29, 126, .07) 86%),
     radial-gradient(ellipse at 50% 40%, #ffffff 0%, #EEF3FA 75%); transition: opacity .7s ease; }
 #abertura.sai { opacity: 0; pointer-events: none; }
-.abertura-caixa { width: min(360px, 86vw); text-align: center; }
+.abertura-caixa { width: min(420px, 92vw); text-align: center; }
+#abertura #logo-viva { margin: 0 auto 6px; } /* logomarca viva Pássaro Guia (1.85) */
 .marca-grande { display: flex; align-items: center; justify-content: center; gap: 14px; text-align: left; margin-bottom: 22px; }
 .marca-grande strong { display: block; font-size: 30px; font-weight: 750; letter-spacing: -.01em; color: #001D7E; }
 .marca-grande small { color: #4d5568; font-size: 13.5px; }
