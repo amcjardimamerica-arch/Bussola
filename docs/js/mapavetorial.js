@@ -534,8 +534,8 @@ export class ProvedorVetorial extends ProvedorCanvas {
       ['#1B5E20', BASE.areasOutras, (c, a) => c[0] === 'o' && !!AREAS.demais?.has(a.objectid), false],
       // 1.81: Imóveis Públicos = todas as áreas públicas, só pela esfera (municipal, estadual ou federal); as praças estão
       // também no seu segundo cadastro, em Áreas Públicas
-      // 1.88: cores vivas e bem separadas — municipal amarelo ouro, estadual laranja, federal vermelho
-      ['#FFC400', BASE.impMun, (c) => !['E', 'F'].includes(c[1]), false],
+      // 1.88: cores vivas e bem separadas — municipal amarelo #FFFF00, estadual laranja, federal vermelho
+      ['#FFFF00', BASE.impMun, (c) => !['E', 'F'].includes(c[1]), false],
       ['#FF6D00', BASE.impEst, (c) => c[1] === 'E', false],
       ['#E00000', BASE.impFed, (c) => c[1] === 'F', false],
     ];
