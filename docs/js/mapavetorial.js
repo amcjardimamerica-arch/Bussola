@@ -664,8 +664,12 @@ export class ProvedorVetorial extends ProvedorCanvas {
       : [...porClasse.expressa, ...porClasse.arterial, ...(nivel >= 15 || BASE.ligado ? porClasse.coletora : []), ...(nivel >= 16 || (BASE.ligado && nivel >= 15) ? porClasse.local : [])];
     // 1.84: nomes do mesmo tamanho em toda a tela (fonte calculada para a tela e corrigida pela escala de cada bloco),
     // tamanho médio e fácil de ler, repetidos ao longo da rua sem se sobrepor (nem a outro nome, nem à borda do bloco)
-    const telaMpp = Math.max(0.05, (ALTURA.camera * 1.155) / ((typeof innerHeight !== 'undefined' && innerHeight) || 900));
-    const escalaBloco = Math.max(0.35, Math.min(3, telaMpp / q.mpp));
+    // 1.86: metros por pixel da tela pela câmera de verdade (campo de visão e altura da área do mapa), para o nome sair
+    // com o MESMO tamanho na tela em todos os blocos
+    const camG = globalThis.bussola?.globo?.camera, telaG = globalThis.bussola?.globo?.cena?.canvas;
+    const fovy = camG?.frustum?.fovy || (Math.PI / 3), altTela = telaG?.clientHeight || (typeof innerHeight !== 'undefined' && innerHeight) || 900;
+    const telaMpp = Math.max(0.05, (2 * ALTURA.camera * Math.tan(fovy / 2)) / altTela);
+    const escalaBloco = Math.max(0.25, Math.min(4, telaMpp / q.mpp));
     const principais = ver.ruas === 'principais';
     const prioridade = { expressa: 0, arterial: 1, coletora: 2, local: 3 };
     // os trechos de cada rua são unidos (pelas pontas) numa linha contínua — trecho a trecho, a maioria era curta demais
@@ -688,9 +692,10 @@ export class ProvedorVetorial extends ProvedorCanvas {
       const t = nomeVia(f.attributes.nm);
       if (!t || nivel < (BASE.ligado ? 11 : 14)) continue;
       const classe = classeVia(f.attributes.in_hie);
-      const naTela = principais ? 13 : classe === 'local' ? 11 : 12;
+      // 1.86: um tamanho só para todos os nomes — 11 px na tela (dentro do limite de 10 a 12), mesmo peso de letra
+      const naTela = 11;
       const px = (naTela * escalaBloco).toFixed(1);
-      const fonteR = `${principais || classe !== 'local' ? 700 : 600} ${px}px system-ui, "Segoe UI", Roboto, sans-serif`;
+      const fonteR = `600 ${px}px system-ui, "Segoe UI", Roboto, sans-serif`;
       g.font = fonteR;
       const larg = g.measureText(t).width;
       const m0 = meioDaLinha(q, f.geometry.paths);
