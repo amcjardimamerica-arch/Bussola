@@ -126,7 +126,12 @@ export class Segmentos {
     // extensão do logradouro inteiro na cidade, sem contar duas vezes as pistas paralelas (data/logradouros_extensao.json)
     const tabela = await (this._extensoes ||= fetch(`${CFG.dados}logradouros_extensao.json`).then((r) => r.json()).then((d) => d.logradouros).catch(() => ({})));
     const ext = tabela[String(a.id_log ?? `n:${a.nm_log}`)];
-    this._piscar(this.lista.filter((s) => (a.id_log != null ? s.a.id_log === a.id_log : s.a.nm_log === a.nm_log)));
+    // 1.87: acende o logradouro INTEIRO (todos os segmentos dele na cidade), não só os da área vista
+    carregarSegmentos().then((todos) => {
+      const mesmo = (x) => (a.id_log != null ? x.id_log === a.id_log : x.nm_log === a.nm_log);
+      const lista = todos ? todos.filter((x) => mesmo(x.a)).map((x) => ({ a: x.a, paths: x.ll })) : this.lista.filter((x) => mesmo(x.a));
+      this._piscar(lista);
+    });
     const chave = `segmentos/${a.id || `${a.id_log}-${meio[0].toFixed(5)}-${meio[1].toFixed(5)}`}.json`;
     const local = `bussola:${chave}`;
     let d = guardado(local) || {};

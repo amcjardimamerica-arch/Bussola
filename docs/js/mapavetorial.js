@@ -68,6 +68,7 @@ export const AREAS = { classes: null, parques: null };
 const R_A = 6378137, mxA = (lon) => (lon * Math.PI / 180) * R_A, myA = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R_A;
 export const carregarAreas = () => (AREAS._p ||= Promise.all([
   fetch('data/cadastro/areas_publicas_classes.json').then((r) => r.json()).then((d) => { AREAS.classes = d.areas; }).catch(() => { AREAS.classes = {}; }),
+  fetch('data/cadastro/demais_areas_publicas.json').then((r) => r.json()).then((d) => { AREAS.demais = new Set(d.objectid); }).catch(() => { AREAS.demais = new Set(); }),
   fetch('data/cadastro/npo_invalidos.json').then((r) => r.json()).then((d) => { AREAS.npoFora = new Set(d.objectid); AREAS.npoDetalhe = d.detalhe; }).catch(() => { AREAS.npoFora = new Set(); }),
   fetch('data/cadastro/parques_faltantes.geojson').then((r) => r.json()).then((d) => {
     AREAS.parques = d.features.map((f) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).flat().map((anel) => anel.map(([x, y]) => [mxA(x), myA(y)])));
@@ -528,7 +529,9 @@ export class ProvedorVetorial extends ProvedorCanvas {
     const classe = (a) => { const c = AREAS.classes?.[String(a.objectid)]; return c ? c : [ehAreaVerde(a) ? 'v' : 'o', '', '', '']; };
     const grupos = [
       ['#00FF00', BASE.areasVerdes, (c) => c[0] === 'v', true],
-      ['#9E9E9E', BASE.areasOutras, (c) => c[0] === 'o', false],
+      // 1.87: Demais áreas públicas — verde escuro; só lotes e áreas institucionais públicos vazios (sem sistema viário,
+      // canteiros e rotatórias, sem praça ou área verde e sem construção)
+      ['#1B5E20', BASE.areasOutras, (c, a) => c[0] === 'o' && !!AREAS.demais?.has(a.objectid), false],
       // 1.81: Imóveis Públicos = todas as áreas públicas, só pela esfera (municipal, estadual ou federal); as praças estão
       // também no seu segundo cadastro, em Áreas Públicas
       ['#FFFF00', BASE.impMun, (c) => !['E', 'F'].includes(c[1]), false],
@@ -537,7 +540,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
     ];
     for (const [cor, ligado, filtro, comParques] of grupos) {
       if (!ligado) continue;
-      const lista = areas.filter((f) => f.geometry?.rings && filtro(classe(f.attributes)));
+      const lista = areas.filter((f) => f.geometry?.rings && filtro(classe(f.attributes), f.attributes));
       if (!lista.length && !(comParques && AREAS.parques?.length)) continue;
       g.save(); g.beginPath();
       for (const f of lista) q.caminho(g, f.geometry.rings);
@@ -551,7 +554,8 @@ export class ProvedorVetorial extends ProvedorCanvas {
     // 1.67: sobre o satélite, com a Base Cadastral ligada, o traçado das ruas só aparece com "Nomes das ruas" marcado
     // 1.78: sobre o satélite, com a Base Cadastral ligada, só os nomes das ruas (sem o traçado branco das vias)
     // 1.82: com o satélite e só o Cadastro de Atividade Econômica (Comércio) ligado, nada de ruas — como era na Base Cadastral
-    const soAtividades = !mapa && !BASE.ligado && !REALCE.ligado && BASE.atividades && !(BASE.cadastroLigado && (BASE.areasVerdes || BASE.areasOutras || BASE.impMun || BASE.impEst || BASE.impFed));
+    // 1.87: o mesmo vale para as áreas do Cadastro Imobiliário — sem Base Cadastral nem "Ruas e quadras", não aparecem ruas nem nomes
+    const soAtividades = !mapa && !BASE.ligado && !REALCE.ligado;
     const semTracado = !mapa && (BASE.ligado || soAtividades);
     const viasDesenhadas = soAtividades ? [] : mapa || !BASE.ligado || BASE.ruas ? vias : [];
     for (const f of viasDesenhadas) if (f.geometry?.paths) porClasse[classeVia(f.attributes.in_hie)].push(f);
