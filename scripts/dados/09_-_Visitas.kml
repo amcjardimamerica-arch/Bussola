@@ -1,0 +1,663 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2" xmlns:kml="http://www.opengis.net/kml/2.2" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:ex="http://earth.google.com/kml/ext">
+<Document id="1kHLeVD_NJsfvICWd__1OFKEx32wTXGuK">
+	<ex:extension>base64;Co4BCoEBCn8KAggBEnkKdwokCiAKAwjQDxoHCNLtZRD_ASEAAAAAAADwPykAAAAAAAAAABgAEg8KCAitgO8HEP8BEKAfGAAaGgoHCP___wcQQBIICK2A7wcQ_wEYoB8gACgAIgkIARIFCP___wcqFwgBEggI____BxD_ARkAAAAAAADwPyAAEgQIARAAGgIIAA</ex:extension>
+	<name>09 - Visitas</name>
+	<StyleMap id="__managed_style_0DD7815D8C438AE93C7B">
+		<Pair>
+			<key>normal</key>
+			<styleUrl>#__managed_style_0DD7815D8C438AE93C7B_normal</styleUrl>
+		</Pair>
+		<Pair>
+			<key>highlight</key>
+			<styleUrl>#__managed_style_0DD7815D8C438AE93C7B_highlight</styleUrl>
+		</Pair>
+	</StyleMap>
+	<gx:CascadingStyle kml:id="__managed_style_0E924FED5D438AE93C79_highlight">
+		<ex:extension>base64;EgIYAQ</ex:extension>
+		<Style>
+			<IconStyle>
+				<scale>1.2</scale>
+				<Icon>
+					<href>https://earth.google.com/earth/document/icon?color=1976d2&amp;id=2000&amp;scale=4</href>
+				</Icon>
+				<hotSpot x="64" y="128" xunits="pixels" yunits="insetPixels"/>
+			</IconStyle>
+			<LabelStyle>
+			</LabelStyle>
+			<LineStyle>
+				<color>ff2f2fd3</color>
+				<width>18</width>
+			</LineStyle>
+			<PolyStyle>
+				<color>00ffffff</color>
+			</PolyStyle>
+			<BalloonStyle>
+			</BalloonStyle>
+		</Style>
+	</gx:CascadingStyle>
+	<gx:CascadingStyle kml:id="__managed_style_0DD7815D8C438AE93C7B_highlight">
+		<ex:extension>base64;EgIYAQ</ex:extension>
+		<Style>
+			<IconStyle>
+				<scale>1.2</scale>
+				<Icon>
+					<href>https://earth.google.com/earth/document/icon?color=1976d2&amp;id=2000&amp;scale=4</href>
+				</Icon>
+				<hotSpot x="64" y="128" xunits="pixels" yunits="insetPixels"/>
+			</IconStyle>
+			<LabelStyle>
+			</LabelStyle>
+			<LineStyle>
+				<color>ff2f2fd3</color>
+				<width>18</width>
+			</LineStyle>
+			<PolyStyle>
+				<color>00ffffff</color>
+			</PolyStyle>
+			<BalloonStyle>
+			</BalloonStyle>
+		</Style>
+	</gx:CascadingStyle>
+	<gx:CascadingStyle kml:id="__managed_style_0E924FED5D438AE93C79_normal">
+		<ex:extension>base64;EgIYAQ</ex:extension>
+		<Style>
+			<IconStyle>
+				<Icon>
+					<href>https://earth.google.com/earth/document/icon?color=1976d2&amp;id=2000&amp;scale=4</href>
+				</Icon>
+				<hotSpot x="64" y="128" xunits="pixels" yunits="insetPixels"/>
+			</IconStyle>
+			<LabelStyle>
+			</LabelStyle>
+			<LineStyle>
+				<color>ff2f2fd3</color>
+				<width>12</width>
+			</LineStyle>
+			<PolyStyle>
+				<color>00ffffff</color>
+			</PolyStyle>
+			<BalloonStyle>
+			</BalloonStyle>
+		</Style>
+	</gx:CascadingStyle>
+	<gx:CascadingStyle kml:id="__managed_style_1F992FB78A438AE93C79_normal">
+		<ex:extension>base64;Eq4BGAEiqQEKpgEKT2h0dHBzOi8vZWFydGguZ29vZ2xlLmNvbS9iYWxsb29uX2NvbXBvbmVudHMvYmFzZS8xLjEuMC4wL2NhcmRfdGVtcGxhdGUua21sI21haW4SUwpPaHR0cHM6Ly9lYXJ0aC5nb29nbGUuY29tL2JhbGxvb25fY29tcG9uZW50cy9iYXNlL2N1cnJlbnQvY2FyZF90ZW1wbGF0ZS5rbWwjbWFpbhgA</ex:extension>
+		<styleUrl>https://earth.google.com/balloon_components/base/1.1.0.0/card_template.kml#main</styleUrl>
+		<Style>
+			<IconStyle>
+				<Icon>
+					<href>https://earth.google.com/earth/document/icon?color=1976d2&amp;id=2000&amp;scale=4</href>
+				</Icon>
+				<hotSpot x="64" y="128" xunits="pixels" yunits="insetPixels"/>
+			</IconStyle>
+			<LabelStyle>
+			</LabelStyle>
+			<LineStyle>
+				<color>ff2f2fd3</color>
+				<width>12</width>
+			</LineStyle>
+			<PolyStyle>
+				<color>00ffffff</color>
+			</PolyStyle>
+			<BalloonStyle>
+			</BalloonStyle>
+		</Style>
+	</gx:CascadingStyle>
+	<gx:CascadingStyle kml:id="__managed_style_0DD7815D8C438AE93C7B_normal">
+		<ex:extension>base64;EgIYAQ</ex:extension>
+		<Style>
+			<IconStyle>
+				<Icon>
+					<href>https://earth.google.com/earth/document/icon?color=1976d2&amp;id=2000&amp;scale=4</href>
+				</Icon>
+				<hotSpot x="64" y="128" xunits="pixels" yunits="insetPixels"/>
+			</IconStyle>
+			<LabelStyle>
+			</LabelStyle>
+			<LineStyle>
+				<color>ff2f2fd3</color>
+				<width>12</width>
+			</LineStyle>
+			<PolyStyle>
+				<color>00ffffff</color>
+			</PolyStyle>
+			<BalloonStyle>
+			</BalloonStyle>
+		</Style>
+	</gx:CascadingStyle>
+	<StyleMap id="__managed_style_0E924FED5D438AE93C79">
+		<Pair>
+			<key>normal</key>
+			<styleUrl>#__managed_style_0E924FED5D438AE93C79_normal</styleUrl>
+		</Pair>
+		<Pair>
+			<key>highlight</key>
+			<styleUrl>#__managed_style_0E924FED5D438AE93C79_highlight</styleUrl>
+		</Pair>
+	</StyleMap>
+	<gx:CascadingStyle kml:id="__managed_style_1F992FB78A438AE93C79_highlight">
+		<ex:extension>base64;Eq4BGAEiqQEKpgEKT2h0dHBzOi8vZWFydGguZ29vZ2xlLmNvbS9iYWxsb29uX2NvbXBvbmVudHMvYmFzZS8xLjEuMC4wL2NhcmRfdGVtcGxhdGUua21sI21haW4SUwpPaHR0cHM6Ly9lYXJ0aC5nb29nbGUuY29tL2JhbGxvb25fY29tcG9uZW50cy9iYXNlL2N1cnJlbnQvY2FyZF90ZW1wbGF0ZS5rbWwjbWFpbhgA</ex:extension>
+		<styleUrl>https://earth.google.com/balloon_components/base/1.1.0.0/card_template.kml#main</styleUrl>
+		<Style>
+			<IconStyle>
+				<scale>1.2</scale>
+				<Icon>
+					<href>https://earth.google.com/earth/document/icon?color=1976d2&amp;id=2000&amp;scale=4</href>
+				</Icon>
+				<hotSpot x="64" y="128" xunits="pixels" yunits="insetPixels"/>
+			</IconStyle>
+			<LabelStyle>
+			</LabelStyle>
+			<LineStyle>
+				<color>ff2f2fd3</color>
+				<width>18</width>
+			</LineStyle>
+			<PolyStyle>
+				<color>00ffffff</color>
+			</PolyStyle>
+			<BalloonStyle>
+			</BalloonStyle>
+		</Style>
+	</gx:CascadingStyle>
+	<StyleMap id="__managed_style_1F992FB78A438AE93C79">
+		<Pair>
+			<key>normal</key>
+			<styleUrl>#__managed_style_1F992FB78A438AE93C79_normal</styleUrl>
+		</Pair>
+		<Pair>
+			<key>highlight</key>
+			<styleUrl>#__managed_style_1F992FB78A438AE93C79_highlight</styleUrl>
+		</Pair>
+	</StyleMap>
+	<Placemark id="0F5EBB1C3B2F36237611">
+		<name>Área 01 - Abaixo C4</name>
+		<description><![CDATA[<div><span><span><span><span><span><span><span><span><span><span><font dir="auto" style="vertical-align: inherit;"><font dir="auto" style="vertical-align: inherit;">29 Quadras</font></font></span></span></span></span></span></span></span></span></span></span><br></div>]]></description>
+		<LookAt>
+			<longitude>-49.29160918938561</longitude>
+			<latitude>-16.69944992268064</latitude>
+			<altitude>760.3249918058912</altitude>
+			<heading>-9.232448998792103</heading>
+			<tilt>0.1319077369603857</tilt>
+			<gx:fovy>49.13337217000001</gx:fovy>
+			<range>6956.956331451656</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_1F992FB78A438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.29283065044067,-16.69247554044252,0 -49.29251667701254,-16.69440487233956,0 -49.29255969662768,-16.69509419555079,0 -49.28673463508123,-16.69596749277092,0 -49.28441991921133,-16.69636175450519,0 -49.28424343767199,-16.69625497831522,0 -49.28366689990918,-16.6958635684148,0 -49.28270801691051,-16.69520468832269,0 -49.28299834106031,-16.6949159620933,0 -49.28363220354598,-16.6943935278462,0 -49.2849168310289,-16.69326319229852,0 -49.2889319223282,-16.69105693598195,0 -49.28919215223872,-16.69254732669982,0 -49.29204792163544,-16.69134774968118,0 -49.2925573404415,-16.69109339973676,0 -49.29267908354861,-16.69142000798301,0 -49.29273964247383,-16.69183147736702,0 -49.29284965097188,-16.69211621103251,0 -49.29283065044067,-16.69247554044252,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="0AD97094CA2F363934E8">
+		<name>Área 02 - Delegacia da Criança</name>
+		<LookAt>
+			<longitude>-49.29004447322267</longitude>
+			<latitude>-16.69830600210602</latitude>
+			<altitude>761.4285112516541</altitude>
+			<heading>-12.88797382242038</heading>
+			<tilt>0.500583592610175</tilt>
+			<gx:fovy>49.13337217000001</gx:fovy>
+			<range>56.27880956782066</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.29433074781261,-16.70147867230464,0 -49.29090494915746,-16.7023067729479,0 -49.29017739775939,-16.69820345582952,0 -49.28977261109653,-16.69567926139522,0 -49.29255233485844,-16.69527067739794,0 -49.29386484731195,-16.70050843373695,0 -49.29433074781261,-16.70147867230464,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="03980D23D941CCE958D4">
+		<name>Área 03 - Tatico</name>
+		<LookAt>
+			<longitude>-49.28703041032725</longitude>
+			<latitude>-16.69864190388435</latitude>
+			<altitude>764.8088260485928</altitude>
+			<heading>353.1986276472171</heading>
+			<tilt>0</tilt>
+			<gx:fovy>35</gx:fovy>
+			<range>1387.140290604875</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.29002995997843,-16.69825189509639,0 -49.28540372232748,-16.70045577665246,0 -49.28450606638877,-16.69652578127374,0 -49.28962164809136,-16.69568335685273,0 -49.29002995997843,-16.69825189509639,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="096DD7871C41CCEB66F8">
+		<name>Área 04 - Crespa</name>
+		<LookAt>
+			<longitude>-49.28777579354954</longitude>
+			<latitude>-16.69915139416323</latitude>
+			<altitude>765.147768402</altitude>
+			<heading>353.1945122730367</heading>
+			<tilt>0</tilt>
+			<gx:fovy>35</gx:fovy>
+			<range>1355.312533032848</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.29073768928151,-16.70235715813803,0 -49.2860222546028,-16.70347942169442,0 -49.28537916446758,-16.70053849105382,0 -49.29003293370326,-16.69834584225713,0 -49.29073768928151,-16.70235715813803,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="00F05EC29A41CCF28369">
+		<name>Area 05 - UPA Jardim América</name>
+		<LookAt>
+			<longitude>-49.28416279433058</longitude>
+			<latitude>-16.69954105219529</latitude>
+			<altitude>768.1785343932606</altitude>
+			<heading>353.1902957924156</heading>
+			<tilt>0</tilt>
+			<gx:fovy>35</gx:fovy>
+			<range>1498.51903909308</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.28568579533759,-16.70272517096517,0 -49.28517179022568,-16.70284529508804,0 -49.27966257437648,-16.69908965444629,0 -49.28081058316651,-16.69779346345613,0 -49.28161891247236,-16.69702541172449,0 -49.28227400119473,-16.69562502579729,0 -49.2825289764893,-16.69528105868581,0 -49.28432925008548,-16.69652350598331,0 -49.28568579533759,-16.70272517096517,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="0ED4390EE82F361AC296">
+		<name>Área 06 - Carrefour T9</name>
+		<LookAt>
+			<longitude>-49.29220869285407</longitude>
+			<latitude>-16.71369111370017</latitude>
+			<altitude>778.3080996720703</altitude>
+			<heading>-14.92425938374365</heading>
+			<tilt>0.1349960263291102</tilt>
+			<gx:fovy>49.13337217000001</gx:fovy>
+			<range>12010.80109199742</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.29526395155499,-16.70878211223859,0 -49.29507815056989,-16.71000949161638,0 -49.2917361533171,-16.70939087347109,0 -49.29183148660816,-16.7088838423067,0 -49.29191998951359,-16.70841725773348,0 -49.29200314106694,-16.70799167806164,0 -49.29216710362964,-16.70712874879075,0 -49.29217361960042,-16.70704241201665,0 -49.29113177664154,-16.70316143305116,0 -49.29096948179585,-16.70240904055806,0 -49.29386937624645,-16.70168620302246,0 -49.29465556980054,-16.70469823418223,0 -49.29474072670828,-16.70649070613214,0 -49.29523009529394,-16.70824278135068,0 -49.2952706172996,-16.70850928657642,0 -49.29526395155499,-16.70878211223859,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="0EDAB46DFD41CCFA2619">
+		<name>Area 07 - Rotary Goiânia Oeste</name>
+		<LookAt>
+			<longitude>-49.29087331379039</longitude>
+			<latitude>-16.70274106329159</latitude>
+			<altitude>762.5428553747646</altitude>
+			<heading>348.4902359529733</heading>
+			<tilt>0</tilt>
+			<gx:fovy>35</gx:fovy>
+			<range>176.0322794718923</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.29208937114291,-16.70703552385212,0 -49.29163164082364,-16.70937016927748,0 -49.28925077678346,-16.70894246151432,0 -49.29032481234314,-16.70336621940724,0 -49.2910842433652,-16.70316912195254,0 -49.29208937114291,-16.70703552385212,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="036CBA9A4041CCF8C8CC">
+		<name>Area 08 - Col. José de Assis</name>
+		<LookAt>
+			<longitude>-49.28722060745383</longitude>
+			<latitude>-16.70541383557738</latitude>
+			<altitude>772.6322558855138</altitude>
+			<heading>346.1779070726063</heading>
+			<tilt>0</tilt>
+			<gx:fovy>35</gx:fovy>
+			<range>611.2049302719971</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.29000193981675,-16.70330621684499,0 -49.29020849135811,-16.70345121451442,0 -49.28914946137192,-16.70894904886377,0 -49.2851704617406,-16.7082101536929,0 -49.28573107050916,-16.70528850201081,0 -49.28603282780551,-16.70390162421048,0 -49.28610457172266,-16.70355010543354,0 -49.28983155361038,-16.70266547198273,0 -49.29000193981675,-16.70330621684499,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="04C0C86F3541CD0448D0">
+		<name>Área 09 - 7ª Delegacia</name>
+		<LookAt>
+			<longitude>-49.28116814350441</longitude>
+			<latitude>-16.70214680261062</latitude>
+			<altitude>777.7492263812294</altitude>
+			<heading>-10.58876497574058</heading>
+			<tilt>0.1618300584537864</tilt>
+			<gx:fovy>35.00006423471397</gx:fovy>
+			<range>1275.107655683532</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.28507941861825,-16.70818654765887,0 -49.27975513010058,-16.70721832811088,0 -49.28213832935646,-16.70094585355618,0 -49.28515508698233,-16.70298186522368,0 -49.2849999524284,-16.70371994754195,0 -49.28591546799156,-16.70388945135442,0 -49.28507941861825,-16.70818654765887,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="07EFAAECCC2F362D4C40">
+		<name>Área 10 - Sesc</name>
+		<description><![CDATA[<div><span><span><span><span><span><span><span><span><span><span><span><span><span><span><span><span><font dir="auto" style="vertical-align: inherit;"><font dir="auto" style="vertical-align: inherit;">11 Quadras</font></font></span></span></span></span></span></span></span></span></span></span></span></span></span></span></span></span><br></div>]]></description>
+		<LookAt>
+			<longitude>-49.2798965310117</longitude>
+			<latitude>-16.70379483764979</latitude>
+			<altitude>789.8954211561357</altitude>
+			<heading>-16.10932089914711</heading>
+			<tilt>0.1403462719837674</tilt>
+			<gx:fovy>49.13337217000001</gx:fovy>
+			<range>702.6451025557617</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_1F992FB78A438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.27958787352478,-16.70713923197179,0 -49.27704865455575,-16.70541489432503,0 -49.27800621532202,-16.70413131019789,0 -49.27727547486366,-16.70353700102102,0 -49.27791341955972,-16.70270261119077,0 -49.27814737696683,-16.70133613254045,0 -49.2794647253409,-16.69946487291158,0 -49.27950515550932,-16.69932364321834,0 -49.27959837421661,-16.69922388396691,0 -49.27999166707097,-16.69952561507904,0 -49.28207994190661,-16.70090442863389,0 -49.2810179428719,-16.70366891522273,0 -49.28081851165194,-16.70420341481666,0 -49.28024594973456,-16.70563429390425,0 -49.27995271040145,-16.7064170973864,0 -49.27968275795253,-16.70710505139337,0 -49.27958787352478,-16.70713923197179,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="0F15B50C882F35EFFE33">
+		<name>Área 11 - Antigo Wassily Chuck</name>
+		<visibility>0</visibility>
+		<LookAt>
+			<longitude>-49.29196932294474</longitude>
+			<latitude>-16.71216301304547</latitude>
+			<altitude>777.7874493618733</altitude>
+			<heading>-10.75970838722222</heading>
+			<tilt>2.292614217636928</tilt>
+			<gx:fovy>49.13337217000001</gx:fovy>
+			<range>1737.741809944273</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.29356311746248,-16.71759386587514,0 -49.29025505040928,-16.71698170065005,0 -49.29170030976327,-16.70955383085438,0 -49.29500045537819,-16.71017659257732,0 -49.29356311746248,-16.71759386587514,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="055845245541CCFF7958">
+		<name>Área 12 Patinação inforzato</name>
+		<LookAt>
+			<longitude>-49.2880628382074</longitude>
+			<latitude>-16.71400241098878</latitude>
+			<altitude>788.4485872177471</altitude>
+			<heading>-10.58164064744674</heading>
+			<tilt>0.1618169434317079</tilt>
+			<gx:fovy>35.00006423471397</gx:fovy>
+			<range>754.1155047436042</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.29014792549977,-16.71696056517811,0 -49.28777030295069,-16.71653009669802,0 -49.28922100557072,-16.70911851374233,0 -49.29161732359232,-16.70953406027875,0 -49.29014792549977,-16.71696056517811,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="0AEBDD7FD541CD070A34">
+		<name>Área 13 - CEJA</name>
+		<LookAt>
+			<longitude>-49.28913718960112</longitude>
+			<latitude>-16.70922535826102</latitude>
+			<altitude>774.1012133814723</altitude>
+			<heading>348.8078164732308</heading>
+			<tilt>0</tilt>
+			<gx:fovy>35</gx:fovy>
+			<range>142.1269977812517</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0DD7815D8C438AE93C7B</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.28767513592965,-16.7165074361681,0 -49.28368862283119,-16.71580503179885,0 -49.28514266533587,-16.70837633553059,0 -49.28911060530133,-16.70909112446084,0 -49.28767513592965,-16.7165074361681,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="0AB56C5E272F361553BB">
+		<name>Área 14 - Santo Expedito</name>
+		<LookAt>
+			<longitude>-49.28240033682762</longitude>
+			<latitude>-16.70739295768745</latitude>
+			<altitude>828.32373314734</altitude>
+			<heading>-10.80134392315682</heading>
+			<tilt>0.1348059857722743</tilt>
+			<gx:fovy>49.13337217000001</gx:fovy>
+			<range>3016.181848153356</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.28363793705494,-16.71579332956853,0 -49.27795987319446,-16.7147797876401,0 -49.27896713322509,-16.70962304187525,0 -49.27940896747564,-16.70970156434981,0 -49.27984823117303,-16.70743653942294,0 -49.28223465001297,-16.70786644014039,0 -49.28208486214282,-16.70858226779591,0 -49.28278772902576,-16.70871215614667,0 -49.28279030876042,-16.7086997498961,0 -49.28293870846894,-16.70799601985206,0 -49.28508011216021,-16.7083665958062,0 -49.28363793705494,-16.71579332956853,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="041A2897B62F360F5FCE">
+		<name>Área 15 - Kingdom</name>
+		<description><![CDATA[<div><span><span><span><span><span><span><span><span><span><span><font dir="auto" style="vertical-align: inherit;"><font dir="auto" style="vertical-align: inherit;">17 Quadras</font></font></span></span></span></span></span></span></span></span></span></span><br></div>]]></description>
+		<LookAt>
+			<longitude>-49.27315302376118</longitude>
+			<latitude>-16.71506414449011</latitude>
+			<altitude>834.385446293979</altitude>
+			<heading>-10.78650272661613</heading>
+			<tilt>2.292081190996507</tilt>
+			<gx:fovy>49.13337217000001</gx:fovy>
+			<range>256.5802200581311</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_1F992FB78A438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.27785814451295,-16.71476126978452,0 -49.27469794102073,-16.7141957583672,0 -49.27477071177626,-16.71368377929706,0 -49.2733914002363,-16.71359270405148,0 -49.27336619302623,-16.71413877189159,0 -49.27235002369107,-16.71416691654953,0 -49.27118492720511,-16.71412015190435,0 -49.2712328577404,-16.71347050486719,0 -49.27143313900996,-16.71293940586988,0 -49.27264749936549,-16.7113535318062,0 -49.27695826403154,-16.70555398339481,0 -49.2794756809521,-16.70730065041277,0 -49.27814808946938,-16.70908694794921,0 -49.27886756261342,-16.70958075659732,0 -49.27785814451295,-16.71476126978452,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="023A4A134941CD1095A9">
+		<name>Área 16 - Frango Gaúcho</name>
+		<visibility>0</visibility>
+		<LookAt>
+			<longitude>-49.28881489636132</longitude>
+			<latitude>-16.72025480207565</latitude>
+			<altitude>793.1104818609297</altitude>
+			<heading>348.8034330714001</heading>
+			<tilt>0</tilt>
+			<gx:fovy>35</gx:fovy>
+			<range>1422.632333925285</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.29337195763366,-16.72209000687759,0 -49.28694371340514,-16.72090871968717,0 -49.28774303305685,-16.71674857022665,0 -49.29356010121457,-16.71779964065028,0 -49.29329003672068,-16.71914265384233,0 -49.29350916571666,-16.72146226910831,0 -49.29337195763366,-16.72209000687759,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="07966B12C82F35E81758">
+		<name>Área 17 - Par. Nossa Senhora das Graças</name>
+		<LookAt>
+			<longitude>-49.29767309515081</longitude>
+			<latitude>-16.72488526569738</latitude>
+			<altitude>794.3361472312696</altitude>
+			<heading>-10.75775332325496</heading>
+			<tilt>2.293477107115996</tilt>
+			<gx:fovy>49.13337217000001</gx:fovy>
+			<range>4137.220769481501</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.29243548806036,-16.72409039568794,0 -49.29250064155269,-16.7245386144028,0 -49.28977539905621,-16.72594317707651,0 -49.28701627642836,-16.72458446504979,0 -49.28543070916473,-16.72387136502121,0 -49.28693126998377,-16.7210277698114,0 -49.28722051671448,-16.72106763351542,0 -49.28781705508434,-16.72117190366965,0 -49.28862618256528,-16.7213109765766,0 -49.29017959254409,-16.7215835001016,0 -49.29332541194385,-16.7221938525656,0 -49.29310593226997,-16.72278382528153,0 -49.29243548806036,-16.72409039568794,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="0B2E5178DB2F35FB422D">
+		<name>Área 18 - Buteko do Gordinho</name>
+		<LookAt>
+			<longitude>-49.28111385043047</longitude>
+			<latitude>-16.72010581053933</latitude>
+			<altitude>813.8627348422414</altitude>
+			<heading>-10.76797013704683</heading>
+			<tilt>2.292519847864558</tilt>
+			<gx:fovy>49.13337217000001</gx:fovy>
+			<range>1476.30627683946</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.28449952437571,-16.7205042368244,0 -49.2842487511257,-16.72045391543197,0 -49.28220679907088,-16.72007652470258,0 -49.27937398971845,-16.71957240647573,0 -49.2781009615599,-16.71933907522074,0 -49.27754778218817,-16.71914712372892,0 -49.27753676436804,-16.71883931574118,0 -49.27743072351204,-16.71846664418804,0 -49.27738378143508,-16.7182660643355,0 -49.27737262353403,-16.71804148514645,0 -49.27762461328363,-16.71651959524783,0 -49.27792595073383,-16.71499944408971,0 -49.28761394856529,-16.71675049465667,0 -49.28686529760195,-16.72054712821845,0 -49.28612045043031,-16.7204127992758,0 -49.28595074947241,-16.72041665436019,0 -49.28579280561028,-16.72048248674608,0 -49.28563512347043,-16.72062288697141,0 -49.28559338908477,-16.72071266450213,0 -49.28538355229123,-16.72067978806988,0 -49.28496443351909,-16.72059627778199,0 -49.2847793047539,-16.72055645762843,0 -49.28469200428662,-16.72053864713035,0 -49.28449952437571,-16.7205042368244,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="0928D45AD041CD0F67C0">
+		<name>Área 19 - Panificadora Paraguay</name>
+		<LookAt>
+			<longitude>-49.28482265176029</longitude>
+			<latitude>-16.72080854331981</latitude>
+			<altitude>801.7848443041102</altitude>
+			<heading>348.8029936665783</heading>
+			<tilt>0</tilt>
+			<gx:fovy>35</gx:fovy>
+			<range>1718.22182118427</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.285259352089,-16.7238234366808,0 -49.28224425935972,-16.72248700967041,0 -49.27778851384137,-16.72360581081965,0 -49.27755580737856,-16.71926227715323,0 -49.27827084292125,-16.71947585896038,0 -49.28557064678725,-16.72080426492622,0 -49.2855820799174,-16.72086829945165,0 -49.28560287135193,-16.72093969255188,0 -49.28563535818198,-16.72102253528133,0 -49.28569479512219,-16.72110518559948,0 -49.28577992017978,-16.72116781408265,0 -49.28649934041176,-16.72150928783347,0 -49.285259352089,-16.7238234366808,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="07BF6E03512F3606756D">
+		<name>Área 20 - Paróquis Santa Edwirges</name>
+		<description><![CDATA[<div><span><span><span><span><span><span><span><span><span><span><span><span><span><span><font dir="auto" style="vertical-align: inherit;"><font dir="auto" style="vertical-align: inherit;">25 Quadras</font></font></span></span></span></span></span></span></span></span></span></span></span></span></span></span><br></div>]]></description>
+		<LookAt>
+			<longitude>-49.27732009417107</longitude>
+			<latitude>-16.7180876471065</latitude>
+			<altitude>826.6953485016484</altitude>
+			<heading>-10.77935355004995</heading>
+			<tilt>2.292682620239666</tilt>
+			<gx:fovy>49.13337217000001</gx:fovy>
+			<range>1928.993347138166</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_1F992FB78A438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.27760419138763,-16.72248616395362,0 -49.275866918666,-16.72258444843792,0 -49.27317871087833,-16.7220710479548,0 -49.27404640696235,-16.71798536989714,0 -49.27417549974304,-16.71796611949503,0 -49.27428815396397,-16.71790615351223,0 -49.27438440965253,-16.71783146455999,0 -49.27443243898654,-16.71770032845023,0 -49.27441414668227,-16.71756296373432,0 -49.27431879064262,-16.71741393992108,0 -49.27422967774473,-16.71734102573944,0 -49.27419540631315,-16.71724926940755,0 -49.27443219284088,-16.7158268951848,0 -49.27448608443834,-16.71550473946349,0 -49.27452405161689,-16.71529921597055,0 -49.27457682794315,-16.7150023929288,0 -49.27467482264952,-16.71439491498892,0 -49.27782197504463,-16.7149795792878,0 -49.27737164092525,-16.71730865808553,0 -49.2773186405794,-16.71757534005335,0 -49.2772899534259,-16.71783535233422,0 -49.27728281391479,-16.71810625574629,0 -49.27731810382149,-16.7183847910251,0 -49.27743772737605,-16.71888798061942,0 -49.27760419138763,-16.72248616395362,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+	<Placemark id="0A5276ABE641CD19C788">
+		<name>Área 21 - Praça Irene Machado</name>
+		<LookAt>
+			<longitude>-49.27276940249479</longitude>
+			<latitude>-16.72213229072456</latitude>
+			<altitude>836.5060570817482</altitude>
+			<heading>349.5151054761702</heading>
+			<tilt>0</tilt>
+			<gx:fovy>35</gx:fovy>
+			<range>155.7999387843665</range>
+			<altitudeMode>absolute</altitudeMode>
+		</LookAt>
+		<styleUrl>#__managed_style_0E924FED5D438AE93C79</styleUrl>
+		<Polygon>
+			<outerBoundaryIs>
+				<LinearRing>
+					<coordinates>
+						-49.27402760772413,-16.71723864572051,0 -49.27396690819922,-16.71729666576781,0 -49.27383392136991,-16.71736755950844,0 -49.27372290098589,-16.71748754817255,0 -49.27366083653433,-16.71766736336428,0 -49.273728276442,-16.71783323093965,0 -49.27390086239475,-16.71797132742178,0 -49.27304600757207,-16.722048593444,0 -49.26972245432972,-16.72142399263724,0 -49.26976419064061,-16.72097949971834,0 -49.26896957149361,-16.72044783011536,0 -49.26902580967199,-16.71937297907591,0 -49.26982078772394,-16.71936592458722,0 -49.26991104141618,-16.71764682568015,0 -49.27025610799978,-16.71588702556391,0 -49.27064033684228,-16.71590134453255,0 -49.27068280847039,-16.71432271770842,0 -49.27335789025471,-16.71437688698131,0 -49.27336623426471,-16.71487550686073,0 -49.27444324900218,-16.71492979370626,0 -49.27402760772413,-16.71723864572051,0 
+					</coordinates>
+				</LinearRing>
+			</outerBoundaryIs>
+		</Polygon>
+	</Placemark>
+</Document>
+</kml>

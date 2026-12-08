@@ -339,6 +339,7 @@ export class Levantamento {
       sub('particular', 'Particulares (verde claro)', '#8de0a0', conta.particular),
       ...NIVEIS.map((n) => sub(n.id, n.nome, n.cor, porNivel(n.id), n.corPublica)),
       sub('aulas', `Cursos (idiomas, lutas, dança, música e outros)`, AULAS.cor, conta.aulas))));
+    this.regioes?.montarEm(this.legenda); // Regiões de visita (1.89)
   }
 
   /** Liga/desliga as edificações em 3D só nos dois bairros (mesmo motor das Edificações da cidade). */

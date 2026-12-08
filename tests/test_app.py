@@ -527,7 +527,7 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
     assert r["infra"]["escalas"] == [1, 1, 4.25, 6], r["infra"]["escalas"]
     assert r["infra"]["corPedido"] == "#ff00ff", r["infra"]
     assert r["infra"]["altura"] == 13.5 and r["infra"]["cores"] == {"quadrado": "#9e9e9e", "madeira": "#8d6e63", "trafo": "#ff0000"}, r["infra"]
-    assert r["infra"]["grupos"] == ["Residencial", "Comercial", "Misto", "Público", "Religioso", "Lote vago", "Não identificado", "Escolas e cursos"], r["infra"]["grupos"]
+    assert r["infra"]["grupos"] == ["Residencial", "Comercial", "Misto", "Público", "Religioso", "Lote vago", "Não identificado", "Escolas e cursos", "Regiões de visita"], r["infra"]["grupos"]  # 1.89
     assert "Pedir manutenção (LT-" in r["ficha"], r["ficha"][:200]
     assert r["hash"], r
 
