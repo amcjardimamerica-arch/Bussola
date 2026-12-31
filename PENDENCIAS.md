@@ -23,6 +23,8 @@
 
 - Regiões do Conselho Tutelar: feito na 1.23.4 (Resolução CMDCA 85/2023 sobre as 12 Regiões da SEPLAM).
 - Logs de acesso: falta o endereço /exec do Apps Script (registro-acessos.gs) para ligar.
+- Cadastro dos lotes no Google Drive (1.90): falta o endereço /exec do Apps Script (cadastro-associacao.gs) em `CFG.cadastroAssociacao.url`; até lá fica só no aparelho.
+- Lotes sem cadastro imobiliário (13.852) não têm classe: aparecem em Lotes, mas em nenhum item de Imóveis Particulares.
 - Associações: só a A.M.C. Jardim América cadastrada; cada nova precisa de nome, bairros, logins e levantamento. A separação entre associações é só de tela (site estático).
 - Busca de pessoas no cofre: não testada com a senha real.
 - Números de lote do painel Associação sobre o satélite ainda não desviam do marcador de quadra.

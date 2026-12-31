@@ -3,6 +3,7 @@
 // Ordem pedida pelo titular:
 //   1. título "Rua, nº · Quadra · Lote" e, abaixo, "Bairro · Goiânia · CEP";
 //   2. botões Copiar (endereço completo) e Street View;
+//   2b. ocupação do lote (1.90, ocupacao.js): ocupante, contato, comércio e unidades, cadastrados pelo login;
 //   3. caixa de texto do lote (moradores, comerciantes, contatos) — com o cofre aberto, editável;
 //   4. tipo do imóvel e edição do lote;
 //   5. proprietário (cofre) — com o cofre aberto, nome, documentos e telefone editáveis;
@@ -15,6 +16,7 @@ import { el, fmtNum, fmtGraus, aviso, nomeBairro } from './util.js';
 import { cofreDisponivel, cofreAberto, consultarOuServidor } from './banco.js';
 import { gravacaoAberta, lerDado, gravarDado, quemGrava, repoDoSite } from './gravacao.js';
 import { CFG } from './config.js';
+import { painelOcupacao } from './ocupacao.js';
 
 /** Classificação de cada lote (cor no mapa): docs/data/lotes_classificacao.json, público e gravável. */
 let classificacao = null;
@@ -168,6 +170,12 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   };
   const liberado = !cofreDisponivel() || cofreAberto();
   const fechado = (texto) => el('p', { class: 'nota cadeado' }, `🔒 ${texto} Libere os dados complementares na página de validação (senha do cofre).`);
+
+  // 2b. Ocupação do lote (1.90): cadastro da Associação deste login, sem senha e editável — só nos lotes da associação
+  if (extra?.colunas && await window.bussola?.levantamento?.associacaoDoAcesso?.()) {
+    if (n !== ident.pedido) return;
+    ident.corpo.append(painelOcupacao({ chave: `${nb}|${nq}|${nl}`, ci, bairro: nb, quadra: nq, lote: nl, endereco: ruaNum, extra, liberado }));
+  }
 
   // 3. Morador ou comerciante e proprietário (dados que mudam com a ocupação; protegidos pela senha)
   const s3 = ident.secao('Morador ou comerciante e proprietário', { aberto: true });

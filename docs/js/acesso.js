@@ -41,7 +41,9 @@ export async function conferir(login, senha, usuarios) {
   const ref = alvo || { sal: '00'.repeat(16), iteracoes: 310000, resumo: '' };
   const calculado = await resumoSenha(String(senha || ''), ref.sal, ref.iteracoes);
   if (!alvo || !iguais(calculado, alvo.resumo)) return null;
-  return { login: alvo.login, nome: alvo.nome, perfil: alvo.perfil || 'membro', marca: alvo.resumo.slice(0, 12) };
+  // Chave do cadastro da Associação no Drive (1.90): derivada da senha com outro sal; não sai do resumo público.
+  const chaveCadastro = await resumoSenha(String(senha), `${alvo.sal}636164617374726f`, alvo.iteracoes);
+  return { login: alvo.login, nome: alvo.nome, perfil: alvo.perfil || 'membro', marca: alvo.resumo.slice(0, 12), chaveCadastro };
 }
 
 export function abrirSessao(usuario, lembrar) {

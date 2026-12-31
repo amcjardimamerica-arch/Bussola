@@ -770,11 +770,13 @@ export class ProvedorVetorial extends ProvedorCanvas {
 
 // ------------------------------------------------------------------- lotes
 export class ProvedorLotes extends ProvedorCanvas {
-  constructor({ lotes, retangulo, borda = '#ffd54a', credito = 'Lotes: Prefeitura de Goiânia', nivelMinimo = 12, rotulos = () => true, estiloRotulo = () => 'mapa' }) {
+  constructor({ lotes, retangulo, borda = '#ffd54a', credito = 'Lotes: Prefeitura de Goiânia', nivelMinimo = 12, rotulos = () => true, estiloRotulo = () => 'mapa', soCor = false, linhaFina = false }) {
     super({ retangulo, credito, nivelMinimo });
     this.rotulos = rotulos; // false quando o mapa de baixo já escreve o número do lote (evita número duplicado)
     this.estiloRotulo = estiloRotulo; // 'sobre' (número branco sobre a foto) ou 'mapa' (número escuro)
     this.lotes = lotes; // [{ aneis: [[[x,y]…]], ext: [o,s,l,n], nm, cor }]
+    this.soCor = soCor; // camada intermitente: só o preenchimento, sem linha nem número
+    this.linhaFina = linhaFina; // só a linha dos Lotes da Base Cadastral, sem a sombra escura em volta
     this.borda = borda; // cor da divisa, ou null para usar a cor de cada lote
   }
   async requestImage(x, y, nivel) {
@@ -785,14 +787,19 @@ export class ProvedorLotes extends ProvedorCanvas {
     const dentro = this.lotes.filter((l) => l.ext[0] < ret.east && l.ext[2] > ret.west && l.ext[1] < ret.north && l.ext[3] > ret.south);
     if (!dentro.length) return tela;
     for (const l of dentro) {
+      if (l.pisca) continue; // a cor deste lote está na camada intermitente
       g.beginPath(); q.caminho(g, l.aneis);
       g.fillStyle = l.cor; g.fill('evenodd');
     }
+    if (this.soCor) return tela;
     g.beginPath();
     for (const l of dentro) q.caminho(g, l.aneis);
     g.lineJoin = 'round';
-    g.strokeStyle = 'rgba(20,24,28,.55)'; g.lineWidth = nivel >= 17 ? 2.6 : 1.8; g.stroke();
-    if (this.borda) { g.strokeStyle = this.borda; g.lineWidth = nivel >= 17 ? 1.3 : 0.8; g.stroke(); }
+    if (this.linhaFina) { g.strokeStyle = this.borda; g.lineWidth = nivel >= 19 ? 1.1 : 0.8; g.stroke(); }
+    else {
+      g.strokeStyle = 'rgba(20,24,28,.55)'; g.lineWidth = nivel >= 17 ? 2.6 : 1.8; g.stroke();
+      if (this.borda) { g.strokeStyle = this.borda; g.lineWidth = nivel >= 17 ? 1.3 : 0.8; g.stroke(); }
+    }
     if (mostraNaAltura('numeroLote', nivel) && this.rotulos()) {
       const max = nivel >= 20 ? 14 : nivel >= 19 ? 12.5 : nivel >= 18 ? 11 : 9.5;
       // Marcadores de número da quadra (no centro exato de cada quadra): o número de lote que cair embaixo de um
