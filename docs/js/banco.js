@@ -35,11 +35,13 @@ async function iniciarWorkers() {
     pool.workers = ws;
     pool.emCurso = ws.map(() => 0);
     // Desenho dos temas: feições preparadas no worker e entregues em vetores (passo 6).
-    definirFornecedorDesenho((S, camada, ext, campos, { sinal, nivel } = {}) => {
+    const pelosWorkers = (S, camada, ext, campos, { sinal, nivel, prioridade = 'visivel' } = {}) => {
       const id = ++pool.seq;
-      return noWorker(umArquivoSo(S, camada) ? `${S}/${camada}` : `${S}/${camada}/${Math.round(ext[0] * 50)}:${Math.round(ext[1] * 50)}`, 'visivel',
-        (w) => w.feicoesParaDesenho(id, S, camada, ext, campos), { sinal, nivel, id });
-    });
+      return noWorker(umArquivoSo(S, camada) ? `${S}/${camada}` : `${S}/${camada}/${Math.round(ext[0] * 50)}:${Math.round(ext[1] * 50)}`, prioridade,
+        (w) => (prioridade === 'vizinhanca' ? w.antecipar(id, 'desenho', S, camada, ext, campos) : w.feicoesParaDesenho(id, S, camada, ext, campos)), { sinal, nivel, id });
+    };
+    pelosWorkers.antes = true; // sabe ler antes a vizinhança (1.97.0)
+    definirFornecedorDesenho(pelosWorkers);
   } catch (e) {
     console.warn('Workers do banco indisponíveis; usando a linha principal:', e);
     pool.workers = [];
@@ -95,9 +97,11 @@ function noWorker(rota, prioridade, executar, { sinal, nivel, id } = {}) {
 
 /** Consulta no worker (ou direto, sem workers). */
 export function consultarLocal(S, camada, p, prioridade = 'visivel', { sinal, nivel } = {}) {
+  const antes = prioridade === 'vizinhanca';
+  if (antes && !pool.workers.length) return Promise.resolve({}); // sem linhas de trabalho, nada é lido antes
   if (!pool.workers.length) return consultar(S, camada, sinal ? { ...p, _sinal: sinal } : p);
   const id = ++pool.seq;
-  return noWorker(chaveRota(S, camada, p), prioridade, (w) => w.consultar(id, S, camada, p), { sinal, nivel, id });
+  return noWorker(chaveRota(S, camada, p), prioridade, (w) => (antes ? w.antecipar(id, 'consultar', S, camada, p) : w.consultar(id, S, camada, p)), { sinal, nivel, id });
 }
 export function identificarLocal(S, p, prioridade = 'clique') {
   if (!pool.workers.length) return identificar(S, p);

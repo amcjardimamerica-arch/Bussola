@@ -1213,3 +1213,25 @@ def test_filtro_pesado_le_so_o_que_aparece(navegador, servidor):
     curvas = [u for u in lidos if "/Mapa_MeioAmbiente/7/todos" in u]
     assert 0 < len(longe) < 30, len(longe)  # na 1.93.0 eram os 39 da cidade
     assert len(curvas) == 1, curvas
+
+
+def test_vizinhanca_lida_com_o_mapa_parado(navegador, servidor):
+    """1.97.0: com o mapa parado, os dados em volta da tela são lidos antes, sem desenhar; ao mover, para de pedir."""
+    ctx = _contexto(navegador)
+    p = ctx.new_page()
+    p.set_default_timeout(180_000)
+    p.goto(f"{servidor}/sistema.html#ed=0&r=0")
+    p.wait_for_function("window.bussola && bussola.pronto")
+    p.evaluate("bussola.globo.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(-49.2817, -16.7047, 900) })")
+    p.evaluate("""async () => { const v = bussola.globo.vizinhanca, ler = v._emVolta.bind(v); window.__lidos = [];
+      v._emVolta = () => ler().map((b) => ({ ...b, provedor: { antecipar: async (...a) => { await b.provedor.antecipar(...a); __lidos.push(b.nivel + '/' + b.x + '/' + b.y); } } }));
+      await bussola.camadas.montarTodos?.();
+      [...document.querySelectorAll('#lista-camadas label')].find((l) => l.textContent.trim() === 'Unidade Territorial').querySelector('input').click(); }""")
+    p.wait_for_function("__lidos.length >= 8", polling=500)
+    r = p.evaluate("""() => { const v = bussola.globo.vizinhanca, naTela = new Set();
+      for (const b of bussola.globo.cena.globe._surface._tilesToRender) for (const { readyImagery: m } of b.data.imagery) if (m?.imageryLayer.imageryProvider.antecipar) naTela.add(m.level + '/' + m.x + '/' + m.y);
+      const vez = v.vez; bussola.globo.camera.moveStart.raiseEvent();
+      return { repetidos: __lidos.filter((k) => naTela.has(k)).length, parou: v.vez !== vez && v.movendo }; }""")
+    ctx.close()
+    assert r["repetidos"] == 0, r
+    assert r["parou"], r
