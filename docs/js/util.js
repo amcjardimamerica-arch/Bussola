@@ -202,3 +202,9 @@ export const memoria = {
     try { localStorage.setItem(chave, JSON.stringify(valor)); } catch { /* modo privado etc. */ }
   },
 };
+
+/**
+ * Ícone desenhado (canvas) como endereço fixo (1.91.1). O Cesium guarda uma cópia de cada canvas para CADA marcador: com
+ * milhares deles a memória de vídeo passava do limite e os ícones saíam como quadrados pretos. Com o endereço, todos usam a mesma.
+ */
+export const imagemUnica = (c) => (c?.toDataURL ? (c._endereco ||= c.toDataURL()) : c);

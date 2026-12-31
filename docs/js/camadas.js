@@ -581,7 +581,7 @@ export class Camadas {
   _aplicar(chave) {
     const e = this.porTema.get(chave), t = e.tema;
     if ((chave === 'Mapa_Edificios' || chave === 'Mapa_MeioAmbiente') && this.geo360) {
-      const sel = (k, tema, id) => { const g = this.grupos.find((x) => x.chave === k); const f = g?.fontes.find((y) => y.tema.chave === tema); return !!(g && f && this._efetivas(g, f).includes(id)); };
+      const sel = (k, tema, id) => { const g = this.grupos.find((x) => x.chave === k); return !!g?.fontes.some((y) => y.tema.chave === tema && this._efetivas(g, y).includes(id)); }; // o tema pode estar em mais de um subtítulo (1.91.1)
       this.geo360.definirExterno({ planta: sel('edificacoes', 'Mapa_Edificios', 7), risco: sel('meio', 'Mapa_MeioAmbiente', 14) });
     }
     if (chave === 'Mapa_Energia' && this.energia3d) {
