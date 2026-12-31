@@ -109,7 +109,7 @@ export function sincronizarCadastros() {
     } catch (e) { estadoDrive = `Guardado neste aparelho; o Google Drive não respondeu (${e.message}).`; }
     finally { sincronizando = null; avisar(); }
     return !estadoDrive;
-  })());
+  })().then((ok) => (ok && Object.values(cadastrosDaConta()).some((r) => r.pendente) ? sincronizarCadastros() : ok))); // salvo durante a leitura: envia já
 }
 
 function finalidadeDe(r, atual) {

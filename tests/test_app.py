@@ -439,7 +439,7 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
       lv.opcoes.edificacoes = true; await lv._edificacoes();
       const ed = bussola.edificios;
       unid.edificacoesBairros = { bairros: ed.bairros.size, cidade: ed.cidade, visiveis: ed._visiveis().length, total: ed.lista.length,
-        horizontais: ed._visiveis().filter((e) => e.uso === 'horizontal').length };
+        horizontais: ed._visiveis().filter((e) => e.uso === 'horizontal').length, chao: !!ed.primitivaChao };
       lv.opcoes.edificacoes = false; await lv._edificacoes();
       unid.edificacoesDepois = { bairros: ed.bairros.size, primitiva: !!ed.primitiva };
       bussola.identificar.fechar();
@@ -510,6 +510,7 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
     u = r["unid"]
     assert u["inscricoes"] > 6 and "Quadra" in u["titulo"] and "Lote" in u["titulo"], u
     eb = u["edificacoesBairros"]
+    assert eb["chao"], eb  # 1.90: condomínio horizontal continua pintado na seleção por bairro
     assert eb["bairros"] == 2 and not eb["cidade"] and 500 < eb["visiveis"] < eb["total"] and eb["horizontais"] > 100, eb
     assert u["edificacoesDepois"] == {"bairros": 0, "primitiva": False}, u
     assert r["ct"]["setas"] > 150 and r["ct"]["transf"] > 150 and r["ct"]["cinza"] > 150, r["ct"]
@@ -1086,3 +1087,26 @@ def test_ocupacao_do_lote_e_piscar(mapa):
     assert r["semCaixa"] and r["lido"] and "Fulano de Teste" in r["texto"] and "Alimentação › Pizzaria" in r["texto"] and "Inquilino" in r["texto"], r
     assert r["link"] == "https://wa.me/5562988887777" and len(r["chaves"]) == 1, r
     assert r["piscando"] and r["parou"] and r["cores"] == ["#000000", "#FFFFFF"], r
+
+
+def test_cadastro_salvo_durante_a_sincronizacao_e_enviado(mapa):
+    """1.90: lote salvo enquanto o Drive ainda responde à leitura também é enviado, sem esperar outro salvamento."""
+    pedidos = []
+
+    def rota(r):
+        d = json.loads(r.request.post_data)
+        pedidos.append(d["acao"])
+        r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"ok": True, "lotes": {}}))
+    mapa.context.route("**/script.google.com/**", rota)
+    r = mapa.evaluate("""async () => {
+      const o = await import('./js/ocupacao.js'), { CFG } = await import('./js/config.js'), s = window.bussolaSessao, antes = s.chaveCadastro;
+      CFG.cadastroAssociacao.url = 'https://script.google.com/macros/s/x/exec'; s.chaveCadastro = 'ab'.repeat(32);
+      const p = o.sincronizarCadastros();
+      o.cadastrosDaConta()['X|1|1'] = { ocupacao: 'vago', em: '2026-12-31', pendente: true };
+      await p; const pendente = !!o.cadastrosDaConta()['X|1|1'].pendente;
+      delete o.cadastrosDaConta()['X|1|1']; CFG.cadastroAssociacao.url = ''; s.chaveCadastro = antes;
+      for (const k of Object.keys(localStorage)) if (k.startsWith('bussola:ocupacao:')) localStorage.removeItem(k);
+      return { pendente };
+    }""")
+    mapa.context.unroute("**/script.google.com/**")
+    assert not r["pendente"] and pedidos[-3:] == ["ler", "gravar", "ler"], (r, pedidos)

@@ -183,8 +183,6 @@ export class Edificios {
     // "quebrava" onde o terreno do lote tem desnível: o chão atravessava o teto e as paredes. Pintado no chão, o lote
     // aparece inteiro e acompanha o relevo; o número do lote é o do próprio mapa.
     const ehChao = (e) => e.uso === 'horizontal';
-    // 1.90: condomínio horizontal não tem polígono — o lote dele é delimitado por particulares.js (até 5 km)
-    this._chao([]);
     const instancias = lista.flatMap((e, j) => (ehChao(e) ? [] : this._partes(e)).map((anel, k) => new Cesium.GeometryInstance({
       id: this._id(e.i, k),
       geometry: new Cesium.PolygonGeometry({
@@ -204,6 +202,9 @@ export class Edificios {
       asynchronous: true,
     });
     this._remover();
+    // 1.90: com o item Condomínios de Camadas ligado, o lote do horizontal é delimitado por particulares.js (até 5 km);
+    // na seleção por bairro (painel da associação e busca) continua pintado aqui
+    this._chao(this.cidade && this.marcado ? [] : lista.filter(ehChao));
     this.primitiva = this.globo.cena.primitives.add(nova);
     this._tetos(lista.map((e) => (ehChao(e) ? { ...e, l: null } : e)), altitudes, exagero);
     this.selecionado = -1;
