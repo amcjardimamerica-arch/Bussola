@@ -174,11 +174,10 @@ class Fila {
   _proximo() { if (this.espera.length && this.ativos < this.maximo) this.espera.pop()(); } // o mais recente primeiro
 }
 export const filaMunicipal = new Fila(4);
-const ANTES = { prioridade: 'vizinhanca' };
 
 async function consultar(camada, parametros, cancelada) {
   // pré-carga da vizinhança: fora desta fila, para não atrasar os blocos da tela
-  if (cancelada?.antes) { if (!cancelada()) await consultarOuServidor('Feature_Base', camada, parametros, ANTES); return []; }
+  if (cancelada?.antes) { await consultarOuServidor('Feature_Base', camada, parametros, { prioridade: 'vizinhanca', sinal: cancelada.sinal }); return []; }
   return filaMunicipal.rodar(async () => {
     // Passo 7: sinal e nível vêm do bloco pedido pelo Cesium (pendurados na função "cancelada").
     const d = await consultarOuServidor('Feature_Base', camada, parametros, { sinal: cancelada?.sinal, nivel: cancelada?.nivel });
@@ -410,8 +409,8 @@ export class ProvedorCadastroLotes extends ProvedorCanvas {
     return { ret, tela, g: tela.getContext('2d'), q: new Quadro(ret, T), linha: nivel < NIVEL_PERTO ? 2 ** (nivel - NIVEL_PERTO) : 1 };
   }
   /** Lê antes os lotes de um bloco vizinho à tela (vizinhanca.js). */
-  async antecipar(x, y, nivel) {
-    if (nivel >= NIVEL_PERTO) await this._lotes(this._grade.tileXYToNativeRectangle(x, y, nivel), nivel, 0, undefined, ANTES);
+  async antecipar(x, y, nivel, sinal) {
+    if (nivel >= NIVEL_PERTO) await this._lotes(this._grade.tileXYToNativeRectangle(x, y, nivel), nivel, 0, undefined, { prioridade: 'vizinhanca', sinal });
   }
   /** Lotes do cadastro no retângulo. Acima do nível 12 a área passa do limite do banco: consulta em partes, sem repetir lote. */
   async _lotes({ west, south, east, north }, nivel, folga, campos, opcoes) {
@@ -492,8 +491,8 @@ export class ProvedorVetorial extends ProvedorCanvas {
   }
 
   /** Lê antes os dados de um bloco vizinho à tela (vizinhanca.js). */
-  async antecipar(x, y, nivel, parou) {
-    await this._dados(this._grade.tileXYToNativeRectangle(x, y, nivel), nivel, Object.assign(() => parou(), { antes: true, nivel }));
+  async antecipar(x, y, nivel, sinal) {
+    await this._dados(this._grade.tileXYToNativeRectangle(x, y, nivel), nivel, Object.assign(() => sinal.aborted, { antes: true, sinal, nivel }));
   }
 
   async _dados(ret, nivel, cancelada) {

@@ -6,20 +6,24 @@ const JUNTOS = 2;   // leituras ao mesmo tempo
 
 export class Vizinhanca {
   constructor(viewer) {
-    Object.assign(this, { viewer, vez: 0, movendo: false });
+    Object.assign(this, { viewer, vez: 0, movendo: false, ac: null });
     const { camera, imageryLayers } = viewer;
-    camera.moveStart.addEventListener(() => { this.movendo = true; this.vez++; });
+    camera.moveStart.addEventListener(() => { this.movendo = true; this._parar(); });
     camera.moveEnd.addEventListener(() => { this.movendo = false; this.agendar(); });
     imageryLayers.layerAdded.addEventListener(() => this.agendar());
   }
 
+  /** Para de pedir: o que ainda está na fila sai dela; o que já está sendo lido termina (quase sempre serve à tela nova). */
+  _parar() { this.vez++; this.ac?.abort(); this.ac = null; }
+
   agendar() {
     if (navigator.connection?.saveData) return; // aparelho em economia de dados
-    const vez = ++this.vez;
+    this._parar();
+    const vez = this.vez;
     let tentativas = 0;
     const olhar = () => {
       if (vez !== this.vez || this.movendo) return;
-      if (this.viewer.scene.globe.tilesLoaded) this._ler(vez).catch(() => {});
+      if (this.viewer.scene.globe.tilesLoaded) this._ler().catch(() => {});
       else if (++tentativas < 100) setTimeout(olhar, ESPERA);
     };
     setTimeout(olhar, ESPERA);
@@ -48,11 +52,10 @@ export class Vizinhanca {
     return lista.sort((a, b) => a.d - b.d);
   }
 
-  async _ler(vez) {
-    const lista = this._emVolta();
-    const parou = () => vez !== this.vez;
+  async _ler() {
+    const lista = this._emVolta(), { signal } = (this.ac = new AbortController());
     await Promise.all(Array.from({ length: JUNTOS }, async () => {
-      while (lista.length && !parou()) { const { provedor, x, y, nivel } = lista.shift(); await provedor.antecipar(x, y, nivel, parou).catch(() => {}); }
+      while (lista.length && !signal.aborted) { const { provedor, x, y, nivel } = lista.shift(); await provedor.antecipar(x, y, nivel, signal).catch(() => {}); }
     }));
   }
 }

@@ -282,12 +282,12 @@ export class ProvedorTema {
   }
 
   /** Lê antes os dados de um bloco vizinho à tela (vizinhanca.js). */
-  async antecipar(x, y, nivel, parou) {
+  async antecipar(x, y, nivel, sinal) {
     if (nivel <= 11 || !fornecer.antes) return;
     const { caixa } = this._caixa(x, y, nivel);
     for (const m of await this._carregarMetas()) {
-      if (parou()) return;
-      if (this._entra(m, nivel)) await fornecer(m.info._s, m.info._id, caixa, camposDoDesenho(m.meta, m.info), { prioridade: 'vizinhanca' }).catch(() => {});
+      if (sinal.aborted) return;
+      if (this._entra(m, nivel)) await fornecer(m.info._s, m.info._id, caixa, camposDoDesenho(m.meta, m.info), { prioridade: 'vizinhanca', sinal }).catch(() => {});
     }
   }
 
