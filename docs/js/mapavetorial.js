@@ -389,6 +389,52 @@ export class ProvedorCanvas {
   }
 }
 
+const NIVEL_PERTO = 13;
+/**
+ * Desenhos de lotes (1.91.2). Com nível mínimo 14 o Cesium pedia a cidade inteira nesse nível antes de desenhar a tela.
+ * Agora ele pede também os blocos grandes que só servem de passagem (nível 12 ou menos): esses saem vazios, sem ler os
+ * lotes. Se, com tudo carregado, um deles estiver mesmo na tela (fundo do mapa inclinado, câmera longe), ele passa a
+ * ser desenhado e a camada é pedida de novo; o desenho anterior fica até o novo chegar.
+ */
+export class ProvedorCadastroLotes extends ProvedorCanvas {
+  constructor(op, cena) {
+    super({ ...op, nivelMinimo: 9 });
+    this._vazios = new Set(); this._usados = new Set(); this._pedido = false;
+    const parar = cena.postRender.addEventListener(() => {
+      if (!this._reload) { if (this._pedido) parar(); return; } // camada retirada do mapa
+      if (!this._vazios.size || !cena.globe.tilesLoaded) return;
+      let novo = false;
+      for (const bloco of cena.globe._surface._tilesToRender) for (const { readyImagery: m, loadingImagery: vindo } of bloco.data?.imagery || []) {
+        if (vindo) continue; // enquanto o bloco certo não chega, o Cesium mostra um maior no lugar
+        const k = m && `${m.level}/${m.x}/${m.y}`;
+        if (m?.imageryLayer.imageryProvider === this && this._vazios.delete(k)) { this._usados.add(k); novo = true; }
+      }
+      if (novo) { this._reload(); cena.requestRender(); }
+    });
+  }
+  /** Tela, quadro e escala da linha do bloco; `vazio` quando ele é só de passagem. */
+  _bloco(x, y, nivel) {
+    this._pedido = true;
+    const tela = this._tela(), chave = `${nivel}/${x}/${y}`;
+    if (nivel < NIVEL_PERTO && !this._usados.has(chave)) { this._vazios.add(chave); return { tela, vazio: true }; }
+    // até o nível 13 a tela dobra de tamanho, para a linha ter no chão a mesma espessura do nível 14
+    const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), T = nivel <= NIVEL_PERTO ? this._T * 2 : this._T;
+    tela.width = tela.height = T;
+    return { ret, tela, g: tela.getContext('2d'), q: new Quadro(ret, T), linha: nivel < NIVEL_PERTO ? 2 ** (nivel - NIVEL_PERTO) : 1 };
+  }
+  /** Lotes do cadastro no retângulo. Acima do nível 12 a área passa do limite do banco: consulta em partes, sem repetir lote. */
+  async _lotes({ west, south, east, north }, nivel, folga, campos, opcoes) {
+    const n = 2 ** Math.max(0, 12 - nivel), dx = (east - west) / n, dy = (north - south) / n, partes = [];
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const o = west + i * dx, s = south + j * dy;
+      partes.push(consultarOuServidor('Feature_Base', 0, { f: 'json', where: '1=1', outFields: 'OBJECTID', geometry: [o - folga, s - folga, o + dx + folga, s + dy + folga].join(','),
+        geometryType: 'esriGeometryEnvelope', inSR: '3857', outSR: '3857', spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true', ...campos }, opcoes));
+    }
+    const lidas = (await Promise.all(partes)).map((r) => r.features || []);
+    return n === 1 ? lidas[0] : [...new Map(lidas.flat().map((f) => [f.attributes.OBJECTID, f])).values()];
+  }
+}
+
 /** Relevo sombreado próprio (relevo/sombra, Copernicus DEM): bloco do mesmo nível, ou do ancestral recortado. */
 function blocoRelevo(x, y, nivel, request) {
   const z = Math.min(nivel, CFG.relevo.sombraNivelMaximo), d = nivel - z;

@@ -1118,5 +1118,20 @@ def test_mapa_parado_descansa_e_filtro_le_so_a_tela(navegador, servidor):
       [...document.querySelectorAll('#lista-camadas label')].find((l) => l.textContent.trim() === 'Condomínios').querySelector('input').click(); }""")
     p.wait_for_timeout(3000)
     p.wait_for_function("bussola.globo.cena.globe.tilesLoaded", polling=1000)
+    n = len(lidos)
+    # inclinado, o fundo do mapa usa blocos grandes: nenhum deles pode ficar vazio na tela
+    p.evaluate("""() => bussola.globo.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(-49.2817, -16.7274, 2800),
+      orientation: { heading: 0, pitch: Cesium.Math.toRadians(-25), roll: 0 } })""")
+    p.wait_for_timeout(1500)
+    vazios = None
+    for _ in range(110):
+        vazios = p.evaluate("""() => { const g = bussola.globo.cena.globe; if (!g.tilesLoaded) return null; let usados = 0, vazios = 0;
+          for (const t of g._surface._tilesToRender) for (const { readyImagery: m } of t.data.imagery) { const q = m?.imageryLayer.imageryProvider; if (!q?._vazios) continue;
+            const k = `${m.level}/${m.x}/${m.y}`; if (q._vazios.has(k)) vazios++; else if (q._usados.has(k)) usados++; }
+          return { usados, vazios }; }""")
+        if vazios and vazios["usados"] and not vazios["vazios"]:
+            break
+        p.wait_for_timeout(2000)
     ctx.close()
-    assert 0 < len(lidos) < 600, len(lidos)  # na 1.91.1 eram mais de 1.100
+    assert 0 < n < 600, n  # na 1.91.1 eram mais de 1.100
+    assert vazios and vazios["usados"] and not vazios["vazios"], vazios

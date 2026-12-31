@@ -6,7 +6,7 @@
 import { consultarOuServidor } from './banco.js';
 import { CFG } from './config.js';
 import { noChao } from './globo.js';
-import { ProvedorCanvas, Quadro } from './mapavetorial.js';
+import { ProvedorCanvas, ProvedorCadastroLotes, Quadro } from './mapavetorial.js';
 import { fmtNum, el, imagemUnica } from './util.js';
 
 // Grande Equipamento (1.68): em vez de um ícone, a ÁREA de ocupação de cada equipamento (preenchida) e, em volta, a
@@ -24,24 +24,22 @@ const R_T = 6378137, mxT = (lon) => (lon * Math.PI / 180) * R_T, myT = (lat) => 
 
 // 1.81: delimitação do lote de cada escola (azul) e estabelecimento de saúde (vermelho) particular: o lote do cadastro
 // que contém o ponto, desenhado nos blocos do mapa a partir de 2 km
-class ProvedorLotesDosPontos extends ProvedorCanvas {
-  constructor(grupos, retangulo) { super({ retangulo, nivelMinimo: 9 }); this.grupos = grupos; }
+class ProvedorLotesDosPontos extends ProvedorCadastroLotes {
+  constructor(grupos, globo) { super({ retangulo: globo.ret }, globo.cena); this.grupos = grupos; }
   async requestImage(x, y, nivel) {
-    if (nivel < 13) return this._tela(); // ver ProvedorImoveis (1.91.2)
-    const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), T = nivel < 14 ? this._T * 2 : this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
-    if (T !== this._T) tela.width = tela.height = T;
+    const { ret, tela, g, q, linha, vazio } = this._bloco(x, y, nivel);
+    if (vazio) return tela;
     const dentroRet = (p) => p[0] >= ret.west && p[0] <= ret.east && p[1] >= ret.south && p[1] <= ret.north;
     const pts = this.grupos.flatMap(({ cor, lista }) => lista.filter((e) => dentroRet(e.m)).map((e) => ({ cor, m: e.m })));
     if (!pts.length) return tela;
-    const lotes = await consultarOuServidor('Feature_Base', 0, { f: 'json', where: '1=1', outFields: 'OBJECTID', geometry: [ret.west, ret.south, ret.east, ret.north].join(','),
-      geometryType: 'esriGeometryEnvelope', inSR: '3857', outSR: '3857', spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true' }).then((r) => r.features || []).catch(() => []);
+    const lotes = await this._lotes(ret, nivel, 0).catch(() => []);
     const dentro = (aneis, px, py) => { let d = false; for (const a of aneis) for (let i = 0, j = a.length - 1; i < a.length; j = i++) if ((a[i][1] > py) !== (a[j][1] > py) && px < ((a[j][0] - a[i][0]) * (py - a[i][1])) / (a[j][1] - a[i][1]) + a[i][0]) d = !d; return d; };
     g.lineJoin = 'round';
     for (const p of pts) {
       const lote = lotes.find((f) => f.geometry?.rings && dentro(f.geometry.rings, p.m[0], p.m[1]));
       if (!lote) continue;
       g.beginPath(); q.caminho(g, lote.geometry.rings);
-      g.strokeStyle = '#000000'; g.lineWidth = nivel >= 17 ? 4 : 3; g.stroke(); g.strokeStyle = p.cor; g.lineWidth = nivel >= 17 ? 2.4 : 1.6; g.stroke();
+      g.strokeStyle = '#000000'; g.lineWidth = (nivel >= 17 ? 4 : 3) * linha; g.stroke(); g.strokeStyle = p.cor; g.lineWidth = (nivel >= 17 ? 2.4 : 1.6) * linha; g.stroke();
     }
     return tela;
   }
@@ -143,7 +141,7 @@ export class Equipamentos {
     this._prontos = grandes;
     if (this.camadaLotesPts) { this.globo.viewer.imageryLayers.remove(this.camadaLotesPts, true); this.camadaLotesPts = null; }
     const comLote = [['escolaPart', '#2962FF'], ['saudePart', '#FF1744']].filter(([k]) => this.op[k]).map(([k, cor]) => ({ cor, lista: (listas.find(([t]) => t === k)?.[1] || []).map((e) => ({ m: [mxT(e.c[0]), myT(e.c[1])] })) }));
-    if (comLote.length) { this.camadaLotesPts = this.globo.viewer.imageryLayers.addImageryProvider(new ProvedorLotesDosPontos(comLote, this.globo.ret)); }
+    if (comLote.length) { this.camadaLotesPts = this.globo.viewer.imageryLayers.addImageryProvider(new ProvedorLotesDosPontos(comLote, this.globo)); }
     if (grandes) { this.camadaGrandes = this.globo.viewer.imageryLayers.addImageryProvider(new ProvedorGrandes(grandes, this.globo.ret)); this.globo.organizarPilha?.(); }
     this.fonte.entities.suspendEvents();
     this.fonte.entities.removeAll();
