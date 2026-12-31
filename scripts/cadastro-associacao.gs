@@ -1,5 +1,5 @@
 /**
- * Cadastro dos lotes da Associação no Google Drive — Google Apps Script (Bússola 1.92).
+ * Cadastro dos lotes da Associação no Google Drive — Google Apps Script (Bússola 1.95).
  *
  * Cada login grava e lê só os próprios lotes. Os dados ficam numa planilha do seu Google Drive, criada sozinha na
  * primeira gravação com o nome "Bússola — cadastro dos lotes":

@@ -2,7 +2,7 @@
 //
 // Aberto, sem a senha do cofre, para a conta que o preencheu; cada login tem o seu cadastro, separado dos outros.
 // Guardado na hora no aparelho e, com a gravação do sistema liberada, no banco privado (associacao/<login>/lotes.json).
-// Com o Google Drive ligado (CFG.cadastroAssociacao.url, 1.92), vai também para a planilha da Associação, sem pedir senha.
+// Com o Google Drive ligado (CFG.cadastroAssociacao.url, 1.95), vai também para a planilha da Associação, sem pedir senha.
 // Nunca vai para o repositório público: são nomes e contatos de moradores.
 import { CFG } from './config.js';
 import { el, aviso, baixarArquivo } from './util.js';
@@ -78,7 +78,7 @@ export class CadastroAssociacao {
     addEventListener('online', () => { if (this.erroDrive) this.sincronizarDrive(); }); // a internet voltou: envia o que ficou só no aparelho
     this.sincronizarDrive();
   }
-  // ---- Google Drive (1.92): cada login lê e grava só o seu cadastro, por scripts/cadastro-associacao.gs
+  // ---- Google Drive (1.95): cada login lê e grava só o seu cadastro, por scripts/cadastro-associacao.gs
   get driveLigado() { return !!CFG.cadastroAssociacao?.url && !!window.bussolaSessao?.chaveCadastro; }
   get situacaoDrive() {
     if (!CFG.cadastroAssociacao?.url) return 'Google Drive ainda não ligado: o cadastro fica neste aparelho.';
