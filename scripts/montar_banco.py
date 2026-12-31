@@ -408,6 +408,9 @@ def main():
         shutil.copy(inv, BANCO / "inventario.csv")
     man_arq.write_text(json.dumps(man, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("manifesto:", sum(len(s["camadas"]) for s in man["servicos"].values()), "camadas")
+    # banco leve (1.96.0): cópia só para desenhar, refeita sempre junto com o completo
+    import banco_leve
+    banco_leve.main()
 
 
 if __name__ == "__main__":
