@@ -162,7 +162,7 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   if (extra?.colunas && lev?.cadastro) {
     const v = (nome) => extra.valores[extra.colunas.indexOf(nome)];
     const area = (n) => (Number(n) > 0 ? `${fmtNum(Math.round(Number(n)))} m²` : '');
-    ident.corpo.append(quadroDoLote({ cadastro: lev.cadastro, chave: extra.chave, extra,
+    ident.corpo.append(quadroDoLote({ cadastro: lev.cadastro, chave: extra.chave, extra, ci,
       resumo: [['Terreno', area(v('Área do terreno (m²)'))], ['Edificada', area(v('Área edificada total (m²)'))], ['Pavimentos', v('Pavimentos (conferido)') || v('Pavimentos')],
         ['Unidades', v('Unidades no cadastro')], ['Edifício', v('Edifício / condomínio')], ['Inscrição', ci]],
       aoSalvar: () => lev.aplicarCadastro() }));

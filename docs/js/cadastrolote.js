@@ -2,7 +2,9 @@
 //
 // Aberto, sem a senha do cofre, para a conta que o preencheu; cada login tem o seu cadastro, separado dos outros.
 // Guardado na hora no aparelho e, com a gravação do sistema liberada, no banco privado (associacao/<login>/lotes.json).
+// Com o Google Drive ligado (CFG.cadastroAssociacao.url, 1.95), vai também para a planilha da Associação, sem pedir senha.
 // Nunca vai para o repositório público: são nomes e contatos de moradores.
+import { CFG } from './config.js';
 import { el, aviso, baixarArquivo } from './util.js';
 import { gravacaoAberta, aoMudarGravacao, lerDado, gravarDado } from './gravacao.js';
 
@@ -70,6 +72,51 @@ export class CadastroAssociacao {
     this.aoMudar = () => {};
     aoMudarGravacao((aberta) => { if (aberta) this.sincronizar().catch(() => {}); });
     if (gravacaoAberta()) this.sincronizar().catch(() => {});
+    this.chaveDrive = `bussola:cadastro-drive:${this.login}`; // lote -> versão que já está no Drive
+    try { this.noDrive = JSON.parse(localStorage.getItem(this.chaveDrive) || '{}'); } catch { this.noDrive = {}; }
+    this.erroDrive = '';
+    addEventListener('online', () => { if (this.erroDrive) this.sincronizarDrive(); }); // a internet voltou: envia o que ficou só no aparelho
+    this.sincronizarDrive();
+  }
+  // ---- Google Drive (1.95): cada login lê e grava só o seu cadastro, por scripts/cadastro-associacao.gs
+  get driveLigado() { return !!CFG.cadastroAssociacao?.url && !!window.bussolaSessao?.chaveCadastro; }
+  get situacaoDrive() {
+    if (!CFG.cadastroAssociacao?.url) return 'Google Drive ainda não ligado: o cadastro fica neste aparelho.';
+    if (!window.bussolaSessao?.chaveCadastro) return 'Para guardar no Google Drive, saia e entre de novo.';
+    return this.erroDrive || 'Guardado no Google Drive.';
+  }
+  async _pedirDrive(acao, resto = {}) {
+    // text/plain evita a consulta prévia de CORS, que o Apps Script não atende
+    const r = await fetch(CFG.cadastroAssociacao.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ acao, login: this.login, chave: window.bussolaSessao.chaveCadastro, ...resto }) });
+    const d = await r.json(); if (d.erro) throw Object.assign(new Error(d.erro), { recusado: true }); return d;
+  }
+  _faltaNoDrive() { return Object.keys(this.lotes).filter((k) => this.noDrive[k] !== this.lotes[k].em); }
+  /** Envia o que falta e traz o que este login gravou em outros aparelhos; o que for salvo no meio do caminho também vai. */
+  sincronizarDrive() {
+    if (!this.driveLigado) return Promise.resolve(false);
+    return (this._indoDrive ||= (async () => {
+      try {
+        const { lotes = {} } = await this._pedirDrive('ler');
+        for (const [k, r] of Object.entries(lotes)) this.noDrive[k] = r.em;
+        this.lotes = CadastroAssociacao.juntar(this.lotes, lotes); this._local();
+        const recusados = {}; let motivo = ''; // um lote recusado não segura os outros; sem resposta, para e tenta depois
+        const pendentes = () => this._faltaNoDrive().filter((k) => recusados[k] !== this.lotes[k].em);
+        for (let falta = pendentes(); falta.length; falta = pendentes()) {
+          for (const lote of falta) {
+            const dados = this.lotes[lote];
+            try { await this._pedirDrive('gravar', { lote, dados }); this.noDrive[lote] = dados.em; delete recusados[lote]; } catch (e) { if (!e.recusado) throw e; recusados[lote] = dados.em; motivo = e.message; }
+          }
+        }
+        const quais = Object.keys(recusados).map((k) => k.split('|').slice(1).join('/'));
+        this.erroDrive = quais.length ? `Guardado neste aparelho; o Google Drive recusou ${quais.length === 1 ? 'o lote' : 'os lotes'} ${quais.slice(0, 5).join(', ')} (${motivo}).` : '';
+      } catch (e) { this.erroDrive = `Guardado neste aparelho; o Google Drive não respondeu (${e.message}).`; }
+      finally { this._indoDrive = null; try { localStorage.setItem(this.chaveDrive, JSON.stringify(this.noDrive)); } catch { /* sem espaço: reenvia depois */ } }
+      // sem resposta (ou login ainda não liberado), tenta de novo sozinho: 1, 2, 4… até de 15 em 15 minutos
+      clearTimeout(this._denovo); this._espera = this.erroDrive ? Math.min((this._espera || 30000) * 2, 900000) : 0;
+      if (this.erroDrive) this._denovo = setTimeout(() => this.sincronizarDrive(), this._espera);
+      this.aoMudar();
+      return !this.erroDrive;
+    })());
   }
   de(k) { const r = this.lotes[k]; return r && !r.apagado ? r : null; }
   todos() { return Object.entries(this.lotes).filter(([, r]) => !r.apagado); }
@@ -80,6 +127,8 @@ export class CadastroAssociacao {
     this.lotes[k] = { ...registro, em: new Date().toISOString(), por: this.login };
     const ok = this._local();
     this.aoMudar();
+    const drive = this.driveLigado ? await this.sincronizarDrive() : null;
+    if (!gravacaoAberta() && drive !== null && ok) { aviso(this.situacaoDrive, drive ? 'info' : 'alerta'); return; }
     if (!gravacaoAberta()) { aviso(ok ? 'Cadastro salvo na sua conta, neste aparelho.' : 'O navegador não deixou guardar o cadastro neste aparelho.', ok ? 'info' : 'alerta'); return; }
     try { await this.sincronizar(); aviso('Cadastro salvo no sistema.'); } catch (e) { aviso(`Salvo neste aparelho; o sistema não respondeu (${e.message}).`, 'alerta'); }
   }
@@ -104,6 +153,7 @@ export class CadastroAssociacao {
     if (!d?.lotes || typeof d.lotes !== 'object') throw new Error('o arquivo não é um cadastro de lotes da Bússola');
     this.lotes = CadastroAssociacao.juntar(this.lotes, d.lotes); this._local(); this.aoMudar();
     if (gravacaoAberta()) await this.sincronizar();
+    await this.sincronizarDrive();
     return Object.keys(d.lotes).length;
   }
 }
@@ -131,7 +181,7 @@ const rotulo = (lista, k) => lista.find(([x]) => x === k)?.[1] || '';
 const chip = (t, classe = '') => (t ? el('span', { class: `cl-chip ${classe}` }, t) : null);
 
 /** Quadro do lote: mostra o cadastro (nome e contato, sem caixas de texto) e, em "Editar", o formulário. */
-export function quadroDoLote({ cadastro, chave, extra, resumo = [], aoSalvar = () => {} }) {
+export function quadroDoLote({ cadastro, chave, extra, resumo = [], ci = '', aoSalvar = () => {} }) {
   const caixa = el('section', { class: 'cl-quadro', 'aria-label': 'Cadastro do lote' });
   const ver = () => {
     const salvo = cadastro.de(chave), r = salvo || sugestao(extra);
@@ -156,7 +206,7 @@ export function quadroDoLote({ cadastro, chave, extra, resumo = [], aoSalvar = (
     if (r.obs) caixa.append(el('p', { class: 'nota' }, r.obs));
     const dados = resumo.filter(([, v]) => v);
     if (dados.length) caixa.append(el('dl', { class: 'cl-resumo' }, dados.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, String(v))))));
-    if (salvo?.em) caixa.append(el('small', { class: 'cl-rodape' }, `Atualizado em ${new Date(salvo.em).toLocaleDateString('pt-BR')}`));
+    if (salvo?.em) caixa.append(el('small', { class: 'cl-rodape' }, `Atualizado em ${new Date(salvo.em).toLocaleDateString('pt-BR')}. ${cadastro.situacaoDrive}`));
   };
   const editar = () => {
     const base = structuredClone(cadastro.de(chave) || sugestao(extra));
@@ -195,9 +245,9 @@ export function quadroDoLote({ cadastro, chave, extra, resumo = [], aoSalvar = (
     };
     caixa.append(opcoes('Ocupação', USOS, 'uso'), opcoes('Organização', ORGS, 'org'), lista, texto(r, 'obs', 'Observações do lote'),
       el('div', { class: 'linha-botoes cl-acoes' }, el('button', { class: 'botao', type: 'button', onclick: async () => {
-        const limpo = { uso: r.uso, org: r.org, obs: r.obs.trim(), ocupantes: r.ocupantes.map(({ _zap, ...o }) => ({ ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])), tel: so(o.tel) }))
+        const limpo = { uso: r.uso, org: r.org, obs: r.obs.trim(), ci: String(ci || ''), endereco: extra?.endereco || '', ocupantes: r.ocupantes.map(({ _zap, ...o }) => ({ ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])), tel: so(o.tel) }))
           .filter((o) => o.nome || o.loja || o.tel || o.un) };
-        const p = cadastro.salvar(chave, limpo); ver(); caixa.scrollIntoView({ block: 'nearest' }); aoSalvar(limpo); await p;
+        const p = cadastro.salvar(chave, limpo); ver(); caixa.scrollIntoView({ block: 'nearest' }); aoSalvar(limpo); await p; if (!caixa.classList.contains('editando')) ver();
       } }, 'Salvar'), el('button', { class: 'botao-texto', type: 'button', onclick: ver }, 'Cancelar')));
     montar();
   };
