@@ -2,6 +2,7 @@
 // Usa Cesium e canvas da página; os dados vêm do núcleo (banco-nucleo.js).
 import { Cancelado, NaoSuportado, camposDe, compilarWhere, feicoesParaDesenho, infoCamada, metadados, mx, my } from './banco-nucleo.js';
 import { cronometrar } from './desempenho.js';
+import { Passagem } from './passagem.js';
 
 const Cesium = window.Cesium;
 
@@ -173,7 +174,8 @@ const ESCALA_N0 = 591657527.591555 * Math.cos(16.68 * Math.PI / 180); // escala 
 
 export class ProvedorTema {
   /** Desenha as camadas escolhidas de um tema a partir do banco local, como a imagem "export" do portal. */
-  constructor({ servico, camadas, retangulo, tamanho = 512, credito, soContorno = false }) {
+  constructor({ servico, camadas, retangulo, cena, tamanho = 512, credito, soContorno = false }) {
+    if (cena) this._passagem = new Passagem(this, cena, 11);
     this.soContorno = soContorno; // só a linha branca de cada área (contorno intermitente dos Vazios Urbanos)
     this.S = servico;
     this.ids = camadas;
@@ -240,6 +242,7 @@ export class ProvedorTema {
   }
 
   requestImage(x, y, nivel, request) {
+    if (this._passagem?.vazio(x, y, nivel, this._grade.tileXYToNativeRectangle(x, y, nivel))) return Promise.resolve(this._tela());
     // Passo 7: se o Cesium cancelar o bloco (saiu da tela), o pedido é abortado até o worker.
     const ac = new AbortController();
     const vigia = setInterval(() => { if (request && request.state === Cesium.RequestState.CANCELLED) ac.abort(); }, 100);

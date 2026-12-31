@@ -7,7 +7,7 @@
 import { CFG } from './config.js';
 import {
   estado, NaoSuportado, lerArquivo, metadados, consultar, identificar, temServico, bancoAtivo, estatisticas,
-  derivarChave, definirChave, b64, buscarPessoas, vinculosDaPessoa, esquecerPessoas, Cancelado,
+  derivarChave, definirChave, b64, buscarPessoas, vinculosDaPessoa, esquecerPessoas, Cancelado, infoCamada,
 } from './banco-nucleo.js';
 import { contadores } from './desempenho.js';
 import { ProvedorTema, definirFornecedorDesenho } from './banco-desenho.js';
@@ -37,7 +37,7 @@ async function iniciarWorkers() {
     // Desenho dos temas: feições preparadas no worker e entregues em vetores (passo 6).
     definirFornecedorDesenho((S, camada, ext, campos, { sinal, nivel } = {}) => {
       const id = ++pool.seq;
-      return noWorker(`${S}/${camada}/${Math.round(ext[0] * 50)}:${Math.round(ext[1] * 50)}`, 'visivel',
+      return noWorker(umArquivoSo(S, camada) ? `${S}/${camada}` : `${S}/${camada}/${Math.round(ext[0] * 50)}:${Math.round(ext[1] * 50)}`, 'visivel',
         (w) => w.feicoesParaDesenho(id, S, camada, ext, campos), { sinal, nivel, id });
     });
   } catch (e) {
@@ -46,7 +46,11 @@ async function iniciarWorkers() {
   }
 }
 
+/** Camada guardada num arquivo só: sempre no mesmo worker, para não baixar e ler o arquivo uma vez em cada um (1.94.0). */
+const umArquivoSo = (S, camada) => { const i = infoCamada(S, camada); return !!i && i.z == null; };
+
 function chaveRota(S, camada, p) {
+  if (umArquivoSo(S, camada)) return `${S}/${camada}`;
   if (p?.where && p.where !== '1=1') return `${S}/${camada}/${p.where}`;
   const g = String(p?.geometry || '').split(/[,{}":xyminax]+/).filter(Boolean).map(Number).filter(Number.isFinite);
   return `${S}/${camada}/${g.length ? `${Math.round(g[0] / 2000)}:${Math.round(g[1] / 2000)}` : ''}`;
