@@ -13,7 +13,7 @@
 | 7 Cancelamento e prioridade | Feito |
 | 8 Cache em memória por bytes | A fazer |
 | 9 Cache no aparelho | A fazer (já existe um service worker desde a 1.8; ajustar às regras do roteiro) |
-| 10 Pré-carga da vizinhança | A fazer (a fila já tem a prioridade "vizinhança") |
+| 10 Pré-carga da vizinhança | Feito na 1.97.0 (`vizinhanca.js`): um bloco em volta da tela, com o mapa parado |
 | 11 Levantamento em partes | A fazer |
 | 12 Conferência da fase 1 | A fazer |
 | 13 a 20 Formato 2 do banco | Depende da extração bruta completa (3 partes) e da senha do cofre, informada só na hora |

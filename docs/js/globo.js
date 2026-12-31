@@ -4,6 +4,7 @@ import { CFG } from './config.js';
 import { ProvedorMascara, rotularVizinhos } from './territorio.js';
 import { ProvedorVetorial } from './mapavetorial.js';
 import { imagemLocal } from './banco.js';
+import { Vizinhanca } from './vizinhanca.js';
 
 const Cesium = window.Cesium;
 const rad = (graus) => (graus * Math.PI) / 180; // sem tocar no Cesium na carga do módulo
@@ -115,6 +116,7 @@ export class Globo {
     this.viewer = viewer;
     const cena = viewer.scene;
     this._vigiarMontagem();
+    this.vizinhanca = new Vizinhanca(viewer);
     cena.globe.baseColor = Cesium.Color.fromCssColorString(CFG.cores.fora);
     cena.globe.depthTestAgainstTerrain = true;
     cena.globe.enableLighting = false;

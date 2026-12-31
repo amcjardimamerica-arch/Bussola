@@ -265,27 +265,46 @@ export class ProvedorTema {
     return cronometrar('desenhar', () => this._desenharSemMedida(x, y, nivel, opcoes));
   }
 
+  /** Caixa do bloco em graus, com a folga lida em volta. */
+  _caixa(x, y, nivel) {
+    const ret = this._grade.tileXYToRectangle(x, y, nivel);
+    const ext = [ret.west, ret.south, ret.east, ret.north].map((r) => r * 180 / Math.PI), folga = (ext[2] - ext[0]) * 0.06;
+    return { ext, caixa: [ext[0] - folga, ext[1] - folga, ext[2] + folga, ext[3] + folga] };
+  }
+
+  /** A camada é desenhada neste nível? */
+  _entra({ info, meta }, nivel) {
+    if (!this._visivel(meta, nivel, info) || !info.geo) return false;
+    // Camada densa (esgoto, água, rede elétrica, árvores, lotes do uso do solo — dezenas a centenas de milhares de
+    // feições): só de perto, a partir de um nível abaixo do bloco do banco (~3 km de altura). Com "z - 4" (cidade
+    // inteira) o Saneamento travava a tela por minutos (1.29.0).
+    return !(info.z != null && info.zv == null && nivel < info.z - 1);
+  }
+
+  /** Lê antes os dados de um bloco vizinho à tela (vizinhanca.js). */
+  async antecipar(x, y, nivel, sinal) {
+    if (nivel <= 11 || !fornecer.antes) return;
+    const { caixa } = this._caixa(x, y, nivel);
+    for (const m of await this._carregarMetas()) {
+      if (sinal.aborted) return;
+      if (this._entra(m, nivel)) await fornecer(m.info._s, m.info._id, caixa, camposDoDesenho(m.meta, m.info), { prioridade: 'vizinhanca', sinal }).catch(() => {});
+    }
+  }
+
   async _desenharSemMedida(x, y, nivel, opcoes = {}) {
     const metas = await this._carregarMetas();
-    const ret = this._grade.tileXYToRectangle(x, y, nivel);
-    const ext = [ret.west, ret.south, ret.east, ret.north].map((r) => r * 180 / Math.PI);
+    const { ext, caixa } = this._caixa(x, y, nivel);
     const T = this._T;
     const x0 = mx(ext[0]), x1 = mx(ext[2]), y0 = my(ext[1]), y1 = my(ext[3]);
     const kx = T / (x1 - x0), ky = T / (y1 - y0);
     const pxX = (lon) => (mx(lon) - x0) * kx, pxY = (lat) => (y1 - my(lat)) * ky;
-    const folga = (ext[2] - ext[0]) * 0.06;
-    const caixa = [ext[0] - folga, ext[1] - folga, ext[2] + folga, ext[3] + folga];
     const tela = this._tela();
     const g = tela.getContext('2d');
     g.lineJoin = 'round'; g.lineCap = 'round';
     const rotulos = [];
     const marcasProprias = []; // ícones próprios desenhados por cima das áreas (ex.: subestação)
     for (const { info, meta } of metas) {
-      if (!this._visivel(meta, nivel, info) || !info.geo) continue;
-      // Camada densa (esgoto, água, rede elétrica, árvores, lotes do uso do solo — dezenas a centenas de milhares de
-      // feições): só de perto, a partir de um nível abaixo do bloco do banco (~3 km de altura). Com "z - 4" (cidade
-      // inteira) o Saneamento travava a tela por minutos (1.29.0).
-      if (info.z != null && info.zv == null && nivel < info.z - 1) continue;
+      if (!this._entra({ info, meta }, nivel)) continue;
       // Meio Ambiente (1.42): árvores, plantios e tocos só de perto (nível 16+, ~1,5 km), com ícone próprio do tamanho
       // da copa, para não cobrirem o mapa nem aparecerem fora do lugar ao afastar.
       const historica = info._s === 'Mapa_PatrimonioHistorico' && Number(info._id) === 3; // árvores históricas: ícone de árvore

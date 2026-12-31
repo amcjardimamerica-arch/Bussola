@@ -29,6 +29,11 @@ const api = {
     // Vetores transferidos (sem cópia); o worker não guarda estes vetores em cache.
     return r.ok ? Comlink.transfer(r, [r.ok.xy.buffer, r.ok.inicio.buffer, r.ok.partes.buffer, r.ok.caixas.buffer]) : r;
   },
+  /** Pré-carga da vizinhança (1.97.0): lê e abre os arquivos como no pedido de verdade, sem devolver os dados. */
+  async antecipar(id, tipo, ...args) {
+    const r = await executar(id, (sinal) => (tipo === 'consultar' ? nucleo.consultar(args[0], args[1], { ...args[2], _sinal: sinal }) : nucleo.feicoesParaDesenho(...args, sinal)));
+    return r.ok ? { ok: true } : r;
+  },
   async legenda(S) { return executar(null, () => nucleo.legenda(S)); },
   cancelar(id) { controles.get(id)?.abort(); },
   limparCache() { nucleo?.limparCache(); },

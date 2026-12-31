@@ -21,7 +21,7 @@ export { Cancelado, NaoSuportado, consultar, identificar, temServico, bancoAtivo
 // ------------------------------------------------------------------ workers de dados (passo 4)
 // Consultas e identificações vão para workers (fora da linha da tela). O mesmo bloco vai sempre ao mesmo worker,
 // para aproveitar o cache dele; fila com prioridade (clique 0, visível 1, vizinhança 2), até 3 tarefas por worker.
-const pool = { workers: [], fila: [[], [], []], emCurso: [], seq: 0, nivel: null };
+const pool = { workers: [], fila: [[], [], []], emCurso: [], antes: [], seq: 0, nivel: null };
 const PRIORIDADE = { clique: 0, visivel: 1, vizinhanca: 2 };
 const hash = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
@@ -34,12 +34,15 @@ async function iniciarWorkers() {
     await Promise.all(ws.map((w) => w.iniciar({ raiz: estado.raiz, manifesto: estado.manifesto })));
     pool.workers = ws;
     pool.emCurso = ws.map(() => 0);
+    pool.antes = ws.map(() => 0);
     // Desenho dos temas: feições preparadas no worker e entregues em vetores (passo 6).
-    definirFornecedorDesenho((S, camada, ext, campos, { sinal, nivel } = {}) => {
+    const pelosWorkers = (S, camada, ext, campos, { sinal, nivel, prioridade = 'visivel' } = {}) => {
       const id = ++pool.seq;
-      return noWorker(umArquivoSo(S, camada) ? `${S}/${camada}` : `${S}/${camada}/${Math.round(ext[0] * 50)}:${Math.round(ext[1] * 50)}`, 'visivel',
-        (w) => w.feicoesParaDesenho(id, S, camada, ext, campos), { sinal, nivel, id });
-    });
+      return noWorker(umArquivoSo(S, camada) ? `${S}/${camada}` : `${S}/${camada}/${Math.round(ext[0] * 50)}:${Math.round(ext[1] * 50)}`, prioridade,
+        (w) => (prioridade === 'vizinhanca' ? w.antecipar(id, 'desenho', S, camada, ext, campos) : w.feicoesParaDesenho(id, S, camada, ext, campos)), { sinal, nivel, id });
+    };
+    pelosWorkers.antes = true; // sabe ler antes a vizinhança (1.97.0)
+    definirFornecedorDesenho(pelosWorkers);
   } catch (e) {
     console.warn('Workers do banco indisponíveis; usando a linha principal:', e);
     pool.workers = [];
@@ -65,13 +68,15 @@ function despachar() {
       // de um nível 2+ distante do "atual"; mas o Cesium pede ao mesmo tempo os blocos-pais (níveis baixos) e os da
       // tela: um cancelava o outro sem fim e camadas sem limite de nível (COMURG, Divisas) nunca terminavam (1.29.0).
       if (t.sinal?.aborted) { fila.splice(i, 1); contadores.cancelados++; t.falha(new Cancelado()); continue; }
-      if (pool.emCurso[t.w] >= 3) { i++; continue; }
+      // pré-carga da vizinhança (1.97.0): só com a tela atendida neste worker, e uma por vez
+      if (pool.emCurso[t.w] >= 3 || (pr === 2 && (pool.emCurso[t.w] || pool.antes[t.w]))) { i++; continue; }
       fila.splice(i, 1);
-      pool.emCurso[t.w]++;
+      const conta = pr === 2 ? pool.antes : pool.emCurso; // a vizinhança não ocupa as três vagas da tela
+      conta[t.w]++;
       const w = pool.workers[t.w];
       const aoAbortar = () => w.cancelar(t.id).catch(() => {});
-      t.sinal?.addEventListener('abort', aoAbortar, { once: true });
-      t.executar(w).then(t.ok, t.falha).finally(() => { t.sinal?.removeEventListener('abort', aoAbortar); pool.emCurso[t.w]--; despachar(); });
+      if (pr < 2) t.sinal?.addEventListener('abort', aoAbortar, { once: true }); // a leitura da vizinhança já começada termina
+      t.executar(w).then(t.ok, t.falha).finally(() => { t.sinal?.removeEventListener('abort', aoAbortar); conta[t.w]--; despachar(); });
     }
   }
 }
@@ -95,9 +100,11 @@ function noWorker(rota, prioridade, executar, { sinal, nivel, id } = {}) {
 
 /** Consulta no worker (ou direto, sem workers). */
 export function consultarLocal(S, camada, p, prioridade = 'visivel', { sinal, nivel } = {}) {
+  const antes = prioridade === 'vizinhanca';
+  if (antes && !pool.workers.length) return Promise.resolve({}); // sem linhas de trabalho, nada é lido antes
   if (!pool.workers.length) return consultar(S, camada, sinal ? { ...p, _sinal: sinal } : p);
   const id = ++pool.seq;
-  return noWorker(chaveRota(S, camada, p), prioridade, (w) => w.consultar(id, S, camada, p), { sinal, nivel, id });
+  return noWorker(chaveRota(S, camada, p), prioridade, (w) => (antes ? w.antecipar(id, 'consultar', S, camada, p) : w.consultar(id, S, camada, p)), { sinal, nivel, id });
 }
 export function identificarLocal(S, p, prioridade = 'clique') {
   if (!pool.workers.length) return identificar(S, p);

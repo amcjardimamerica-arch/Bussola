@@ -176,6 +176,8 @@ class Fila {
 export const filaMunicipal = new Fila(4);
 
 async function consultar(camada, parametros, cancelada) {
+  // pré-carga da vizinhança: fora desta fila, para não atrasar os blocos da tela
+  if (cancelada?.antes) { await consultarOuServidor('Feature_Base', camada, parametros, { prioridade: 'vizinhanca', sinal: cancelada.sinal }); return []; }
   return filaMunicipal.rodar(async () => {
     // Passo 7: sinal e nível vêm do bloco pedido pelo Cesium (pendurados na função "cancelada").
     const d = await consultarOuServidor('Feature_Base', camada, parametros, { sinal: cancelada?.sinal, nivel: cancelada?.nivel });
@@ -406,6 +408,10 @@ export class ProvedorCadastroLotes extends ProvedorCanvas {
     tela.width = tela.height = T;
     return { ret, tela, g: tela.getContext('2d'), q: new Quadro(ret, T), linha: nivel < NIVEL_PERTO ? 2 ** (nivel - NIVEL_PERTO) : 1 };
   }
+  /** Lê antes os lotes de um bloco vizinho à tela (vizinhanca.js). */
+  async antecipar(x, y, nivel, sinal) {
+    if (nivel >= NIVEL_PERTO) await this._lotes(this._grade.tileXYToNativeRectangle(x, y, nivel), nivel, 0, undefined, { prioridade: 'vizinhanca', sinal });
+  }
   /** Lotes do cadastro no retângulo. Acima do nível 12 a área passa do limite do banco: consulta em partes, sem repetir lote. */
   async _lotes({ west, south, east, north }, nivel, folga, campos, opcoes) {
     const n = 2 ** Math.max(0, 12 - nivel), dx = (east - west) / n, dy = (north - south) / n, partes = [];
@@ -482,6 +488,11 @@ export class ProvedorVetorial extends ProvedorCanvas {
       .then(([r, dados]) => { if (ac.signal.aborted) throw new Error('cancelado'); return this._desenhar(ret, nivel, r, dados); })
       .catch((e) => { if (/cancelad/i.test(String(e?.message || '')) && request) request.state = Cesium.RequestState.CANCELLED; throw e; })
       .finally(() => clearInterval(vigia));
+  }
+
+  /** Lê antes os dados de um bloco vizinho à tela (vizinhanca.js). */
+  async antecipar(x, y, nivel, sinal) {
+    await this._dados(this._grade.tileXYToNativeRectangle(x, y, nivel), nivel, Object.assign(() => sinal.aborted, { antes: true, sinal, nivel }));
   }
 
   async _dados(ret, nivel, cancelada) {
