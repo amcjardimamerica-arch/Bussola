@@ -601,7 +601,7 @@ export class Camadas {
     const piscam = [...ids].filter((id) => (PISCA[chave] || []).includes(id)).sort((a, b) => a - b);
     for (const id of piscam) ids.delete(id);
     if (piscam.length && temServico(t.chave)) {
-      e.camadaPisca = this.globo.adicionarTema(new ProvedorTema({ servico: t.chave, camadas: piscam, retangulo: this.globo.ret, credito: `${t.titulo}: Prefeitura de Goiânia (Mapa Fácil) · banco local` }), e.opacidade);
+      e.camadaPisca = this.globo.adicionarTema(new ProvedorTema({ cena: this.globo.cena, servico: t.chave, camadas: piscam, retangulo: this.globo.ret, credito: `${t.titulo}: Prefeitura de Goiânia (Mapa Fácil) · banco local` }), e.opacidade);
       e.tPisca = setInterval(() => { if (document.hidden) return; if (e.camadaPisca) { e.camadaPisca.alpha = e.camadaPisca.alpha ? 0 : (e.opacidade || 1); this.globo.cena.requestRender(); } }, 1000);
     }
     if (ids.size) {
@@ -609,7 +609,7 @@ export class Camadas {
       const credito = `${t.titulo}: Prefeitura de Goiânia (Mapa Fácil)`;
       // Banco local: o tema é desenhado dos dados guardados no site; sem eles, a imagem vem do servidor municipal.
       const provedor = temServico(t.chave)
-        ? new ProvedorTema({ servico: t.chave, camadas: lista, retangulo: this.globo.ret, credito: `${credito} · banco local` })
+        ? new ProvedorTema({ cena: this.globo.cena, servico: t.chave, camadas: lista, retangulo: this.globo.ret, credito: `${credito} · banco local` })
         : imagemLocal(t.chave) || provedorExport(t.url, { camadas: lista, retangulo: this.globo.ret, credito });
       provedor.errorEvent.addEventListener((erro) => {
         if (!erro.cancelado && erro.timesRetried < 2) erro.retry = true; // falha passageira: tenta de novo
