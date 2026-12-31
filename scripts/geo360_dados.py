@@ -59,7 +59,7 @@ json.dump({'fonte':'Geo360 Goiânia (Prefeitura de Goiânia) — equipamentos de
 print('equipamentos', len(eq))
 
 # 2) CONDOMINIOS (poligonos)
-TPC={1:'Horizontal',2:'Horizontal fechado',3:'Vertical',4:'Vertical informal',5:'Sem categoria'}
+TPC={1:'Vertical',2:'Horizontal fechado',3:'Horizontal',4:'Vertical informal',5:'Sem categoria'} # 1.90: 1 e 3 estavam trocados (conferido pelas unidades do cadastro)
 linhas=[]
 for x in json.load(open('raw/condominio.json')):
     rs=rings(x.get('geom'))

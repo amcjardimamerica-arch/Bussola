@@ -20,8 +20,11 @@ export const NIVEIS = { bairros: 11, quadras: 15, numeroQuadra: 16, lotes: 17, n
 // cidade inteira de uma vez quando a câmera está inclinada.
 export const ALTURA = { camera: Infinity };
 // 1.53: quadras e linhas dos lotes até 5 km; números dos lotes até 2 km
-export const LIMITE_ALTURA = { quadras: 4000, lotes: 5000, numeroQuadra: 4000, numeroLote: 2000 }; // quadras abaixo de 4 km (1.56)
-const NIVEL_MINIMO_DE = { quadras: 13, lotes: 14, numeroQuadra: 14, numeroLote: 15 };
+// 1.90 (pedido de 31/12/2026): com 3 km ou menos, lotes, número predial e todas as ruas; com 5 km ou menos, quadras,
+// segmentos e só as avenidas principais; divisas e nomes dos bairros em qualquer altura. `lotesAssociacao`: os lotes por
+// finalidade do painel da Associação continuam a partir de 5 km.
+export const LIMITE_ALTURA = { quadras: 5000, lotes: 3000, lotesAssociacao: 5000, numeroQuadra: 5000, numeroLote: 3000, npo: 3000, ruas: 3000, avenidas: 5000, segmentos: 5000 };
+const NIVEL_MINIMO_DE = { quadras: 13, lotes: 14, lotesAssociacao: 14, numeroQuadra: 13, numeroLote: 14, npo: 14 };
 export const mostraNaAltura = (item, nivel) => ALTURA.camera <= LIMITE_ALTURA[item] && nivel >= NIVEL_MINIMO_DE[item];
 /** Faixa de altura: muda quando a câmera cruza 5, 4 ou 3 km (então os mapas desenhados são refeitos). */
 /**
@@ -41,7 +44,8 @@ export function centroDoAnel(anel) {
   return [x0 + cx / (3 * A), y0 + cy / (3 * A)];
 }
 /** Tamanho da letra do marcador de quadra (px de tela), pela altura da câmera — o mesmo em quadras.js. */
-export const pxMarcadorQuadra = (h) => (h <= 700 ? 12 : h <= 1500 ? 11 : 10);
+// 1.90: acima de 2,5 km o marcador diminui, para os números de 3 a 5 km de altura não cobrirem o mapa.
+export const pxMarcadorQuadra = (h) => (h <= 700 ? 12 : h <= 1500 ? 11 : h <= 2500 ? 10 : h <= 3500 ? 8 : h <= 4200 ? 6.5 : 5.5);
 
 export const FILTRO_BAIRROS = { aneis: null, ext: null, semNumeroDeLote: false };
 /** Caixas (em Web Mercator) dos marcadores de número de quadra: o número do lote que cairia embaixo é deslocado. */
@@ -68,7 +72,6 @@ export const AREAS = { classes: null, parques: null };
 const R_A = 6378137, mxA = (lon) => (lon * Math.PI / 180) * R_A, myA = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R_A;
 export const carregarAreas = () => (AREAS._p ||= Promise.all([
   fetch('data/cadastro/areas_publicas_classes.json').then((r) => r.json()).then((d) => { AREAS.classes = d.areas; }).catch(() => { AREAS.classes = {}; }),
-  fetch('data/cadastro/demais_areas_publicas.json').then((r) => r.json()).then((d) => { AREAS.demais = new Set(d.objectid); }).catch(() => { AREAS.demais = new Set(); }),
   fetch('data/cadastro/npo_invalidos.json').then((r) => r.json()).then((d) => { AREAS.npoFora = new Set(d.objectid); AREAS.npoDetalhe = d.detalhe; }).catch(() => { AREAS.npoFora = new Set(); }),
   fetch('data/cadastro/parques_faltantes.geojson').then((r) => r.json()).then((d) => {
     AREAS.parques = d.features.map((f) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).flat().map((anel) => anel.map(([x, y]) => [mxA(x), myA(y)])));
@@ -151,8 +154,8 @@ export function blocoNoFiltro(ret) {
   return !e || (ret.west < e[2] && ret.east > e[0] && ret.south < e[3] && ret.north > e[1]);
 }
 
-// faixas onde o desenho muda (refaz os blocos ao cruzar): 5 km, 4 km, 2,5 km e 2 km (números dos lotes e predial, 1.55.1)
-export const faixaAltura = (h) => (h > 10000 ? -1 : h > 5000 ? 0 : h > 4000 ? 1 : h > 2500 ? 2 : h > 2000 ? 3 : 4);
+// faixas onde o desenho muda (refaz os blocos ao cruzar): 5 km, 3 km (1.90) e 2 km (tamanho dos números)
+export const faixaAltura = (h) => (h > 5000 ? 0 : h > 3000 ? 1 : h > 2000 ? 2 : 3);
 
 // ---------------------------------------------------------------- fila de pedidos
 /** Limita as consultas simultâneas ao servidor municipal (não o sobrecarrega). */
@@ -285,9 +288,9 @@ function vaoNoLote(anel, x, y) {
 }
 export function numerosNoLote(g, anelPx, x, y, lote, predial, max = 14) {
   const v = vaoNoLote(anelPx, x, y);
-  if (v.w < 6 || v.h < 6) return;
+  if (v.w < 6 || v.h < 6) return false;
   const linhas = [lote && { t: lote, fundo: '#000000', letra: '#FFFFFF' }, predial && { t: predial, fundo: '#FFFFFF', letra: '#000000' }].filter(Boolean);
-  if (!linhas.length) return;
+  if (!linhas.length) return true;
   // 1.78: o MAIOR tamanho que cabe no lote sem passar da divisa (até um teto por altura); com o número do lote e o
   // predial juntos, os dois são reduzidos para caberem um em cima do outro no mesmo lote, no mesmo tamanho.
   const altLinha = (v.h * 0.86) / linhas.length;
@@ -295,12 +298,13 @@ export function numerosNoLote(g, anelPx, x, y, lote, predial, max = 14) {
   g.font = '800 10px system-ui, sans-serif';
   const w10 = Math.max(...linhas.map((l) => g.measureText(l.t).width)) || 1;
   const px = Math.min(max, altLinha * 0.92, (v.w * 0.88 * 10) / w10);
-  if (px < 5) { g.restore(); return; } // nem o mínimo cabe: aparece ao aproximar
+  if (px < 5) { g.restore(); return false; } // nem o mínimo cabe dentro do lote
   g.font = `800 ${px.toFixed(1)}px system-ui, sans-serif`; g.lineWidth = Math.max(1.6, Math.min(3, px / 6.5)); // contorno fino: não engole o número
   const passo = Math.min(altLinha, px * 1.12);
   linhas.forEach((l, i) => { const yy = v.cy + (i - (linhas.length - 1) / 2) * passo;
     g.strokeStyle = l.fundo; g.strokeText(l.t, v.cx, yy); g.fillStyle = l.letra; g.fillText(l.t, v.cx, yy); });
   g.restore();
+  return true;
 }
 
 export function numeroNoLote(g, texto, cx, cy, larguraPx, alturaPx, { cor, halo, max = 14, min = 7 }) {
@@ -409,8 +413,9 @@ export class ProvedorVetorial extends ProvedorCanvas {
     // Glebas e fazendas são parcelas rurais, não bairros de rótulo.
     this.bairros = [...bairros].filter((b) => b.c && !['Gleba', 'Faz'].includes(b.t) && !/^(gleba|faz)/i.test(b.b || b.n))
       .sort((a, b) => (b.pop || 0) - (a.pop || 0))
-      .map((b) => ({ n: b.n || b.b, x: b.c[0] * (Math.PI / 180) * 6378137, y: Math.log(Math.tan(Math.PI / 4 + (b.c[1] * Math.PI) / 360)) * 6378137 }));
+      .map((b) => ({ id: String(b.id || ''), n: b.n || b.b, x: b.c[0] * (Math.PI / 180) * 6378137, y: Math.log(Math.tan(Math.PI / 4 + (b.c[1] * Math.PI) / 360)) * 6378137 }));
     this._rotulosBairro = new Map();
+    this._nomePorId = new Map(this.bairros.map((b) => [b.id, b.n]));
   }
 
   /**
@@ -464,36 +469,35 @@ export class ProvedorVetorial extends ProvedorCanvas {
     const ver = { quadras: baseVe('quadras') && noFiltro && mostraNaAltura('quadras', nivel), lotes: baseVe('lotes') && noFiltro && mostraNaAltura('lotes', nivel),
       numeroQuadra: mostraNaAltura('numeroQuadra', nivel), numeroLote: baseVe('lotes') && mostraNaAltura('numeroLote', nivel),
       // áreas verdes e imóveis públicos: projeto Cadastro Imobiliário (1.41), independente da Base Cadastral
-      // nomes das ruas da Base Cadastral até 5 km de altura (1.53)
-      ruas: BASE.ligado ? (BASE.ruas ? (ALTURA.camera <= 5000 ? true : ALTURA.camera <= 10000 ? 'principais' : false) : false) : true, nomesBairros: baseVe('nomesBairros'), areas: BASE.cadastroLigado && (BASE.areasVerdes || BASE.areasOutras || BASE.impMun || BASE.impEst || BASE.impFed) && nivel >= 12,
+      // 1.90: de 5 a 3 km, só as avenidas principais; com 3 km ou menos, todas as ruas. Áreas públicas: areaspublicas.js
+      ruas: BASE.ligado ? (BASE.ruas ? (ALTURA.camera <= LIMITE_ALTURA.ruas ? true : ALTURA.camera <= LIMITE_ALTURA.avenidas ? 'principais' : false) : false) : true, nomesBairros: baseVe('nomesBairros'),
       // Cadastro de Atividade Econômica: a partir de 5 km de altura (como quadras e lotes).
       atividades: !!BASE.atividades && ALTURA.camera <= 5000 && nivel >= 13, // em Comércio, sem depender da Base Cadastral (1.82)
-      npo: baseVe('npo') && ALTURA.camera <= 2000 && nivel >= 16 }; // Numeração Predial Oficial até 2 km (1.53)
+      npo: baseVe('npo') && mostraNaAltura('npo', nivel) }; // Número Predial Oficial até 3 km (1.90)
     // com Segmentos de Logradouro (até 5 km) ou todos os nomes das ruas, todas as vias entram já no nível 13
     const todas = BASE.ligado && (BASE.segmentos || ver.ruas === true) && nivel >= 13;
     const filtroVias = todas || nivel >= (sobre ? 15 : 14) ? '1=1' : nivel >= 12 ? 'in_hie >= 21' : 'in_hie >= 40';
-    const [limites, quadras, vias, lotes, areas, atividades, npo] = await Promise.all([
-      baseVe('divisas') && nivel >= NIVEIS.bairros ? consultar(2, { ...comum, outFields: 'OBJECTID', where: '1=1', maxAllowableOffset: String(Math.max(1, q.mpp)) }, cancelada).catch(() => []) : [],
+    const [limites, quadras, vias, lotes, atividades, npo] = await Promise.all([
+      baseVe('divisas') || (baseVe('nomesBairros') && nivel >= 16) ? consultar(2, { ...comum, outFields: 'OBJECTID,id', where: '1=1', maxAllowableOffset: String(Math.max(1, q.mpp)) }, cancelada).catch(() => []) : [],
       ver.quadras ? consultar(1, { ...comum, outFields: ver.numeroQuadra ? 'nm_qdr' : 'OBJECTID', where: '1=1' }, cancelada).catch(() => []) : [],
       consultar(7, { ...comum, outFields: 'nm,in_hie', where: filtroVias }, cancelada).catch(() => []),
       // Divisas dos lotes dentro das quadras, carregadas por bloco do mapa conforme a aproximação.
       (ver.lotes || ver.npo || ver.atividades) ? consultar(0, { ...comum, outFields: (ver.numeroLote || ver.npo) ? 'nm_lot' : 'OBJECTID', where: '1=1',
         maxAllowableOffset: String(Math.max(0.15, q.mpp * 0.5)) }, cancelada).catch(() => []) : [],
-      ver.areas ? consultar(4, { ...comum, outFields: 'objectid,nm_destin,nm_grupo_d', where: '1=1' }, cancelada).catch(() => []) : [],
       ver.atividades ? consultar(9, { ...comum, outFields: 'OBJECTID', where: '1=1' }, cancelada).catch(() => []) : [],
       // 1.74: sem os números prediais fora da sequência da rua (lote com mais de um número)
       ver.npo ? consultar(5, { ...comum, outFields: 'objectid,nm_npo', where: '1=1' }, cancelada).then((l) => l.filter((f) => !AREAS.npoFora?.has(f.attributes.objectid))).catch(() => []) : [],
     ]);
     // Painel Associação com bairros marcados: quadras e lotes só deles. Áreas verdes, praças e imóveis públicos
     // (opções da Base Cadastral) valem para Goiânia inteira, com ou sem o painel aberto.
-    return { limites, quadras: quadras.filter(passaFiltro), vias, lotes: lotes.filter(passaFiltro), areas, atividades, npo, ver };
+    return { limites, quadras: quadras.filter(passaFiltro), vias, lotes: lotes.filter(passaFiltro), atividades, npo, ver };
   }
 
   _desenhar(ret, nivel, relevo, dados) {
     return cronometrarSinc('desenhar-mapa', () => this._desenharSemMedida(ret, nivel, relevo, dados));
   }
 
-  _desenharSemMedida(ret, nivel, relevo, { limites = [], quadras, vias, lotes = [], areas = [], atividades = [], npo = [], ver = {} }) {
+  _desenharSemMedida(ret, nivel, relevo, { limites = [], quadras, vias, lotes = [], atividades = [], npo = [], ver = {} }) {
     const T = this._T, e = this.estilo, q = new Quadro(ret, T);
     const tela = this._tela(), g = tela.getContext('2d');
     const mapa = this.modo === 'mapa';
@@ -517,39 +521,6 @@ export class ProvedorVetorial extends ProvedorCanvas {
       g.restore();
     }
 
-    // Áreas públicas (Base Cadastral): verde #00FF00 com contorno branco.
-    // Áreas verdes (praças, parques, reservas) em #00FF00 e imóveis públicos (escolas, saúde, institucional…) em
-    // azul, os dois com contorno branco; cada grupo tem a sua opção na Base Cadastral.
-    // 1.50: praças e áreas abertas #00FF00; imóveis públicos construídos (saúde, educação e demais) #FFFF00; o limite de
-    // cada área é o mesmo marcador dos lotes (sem o contorno branco grosso), delimitando só aquele lote.
-    // 1.72: cada área pública numa classe só (sem conflito dentro do Cadastro Imobiliário):
-    //  Áreas Públicas → "Praças, parques e áreas verdes" (v, mais os parques que faltam na camada) e "Demais áreas públicas" (o);
-    //  Imóveis Públicos → Municipal, Estadual e Federal (e: imóvel fechado com serviço público, pela esfera).
-    // Área sem classificação no arquivo: pela regra antiga (destinação de área verde → verde; senão, demais).
-    const classe = (a) => { const c = AREAS.classes?.[String(a.objectid)]; return c ? c : [ehAreaVerde(a) ? 'v' : 'o', '', '', '']; };
-    const grupos = [
-      ['#00FF00', BASE.areasVerdes, (c) => c[0] === 'v', true],
-      // 1.87: Demais áreas públicas — verde escuro; só lotes e áreas institucionais públicos vazios (sem sistema viário,
-      // canteiros e rotatórias, sem praça ou área verde e sem construção)
-      ['#1B5E20', BASE.areasOutras, (c, a) => c[0] === 'o' && !!AREAS.demais?.has(a.objectid), false],
-      // 1.81: Imóveis Públicos = todas as áreas públicas, só pela esfera (municipal, estadual ou federal); as praças estão
-      // também no seu segundo cadastro, em Áreas Públicas
-      // 1.88: cores vivas e bem separadas — municipal amarelo #FFFF00, estadual laranja, federal vermelho
-      ['#FFFF00', BASE.impMun, (c) => !['E', 'F'].includes(c[1]), false],
-      ['#FF6D00', BASE.impEst, (c) => c[1] === 'E', false],
-      ['#E00000', BASE.impFed, (c) => c[1] === 'F', false],
-    ];
-    for (const [cor, ligado, filtro, comParques] of grupos) {
-      if (!ligado) continue;
-      const lista = areas.filter((f) => f.geometry?.rings && filtro(classe(f.attributes), f.attributes));
-      if (!lista.length && !(comParques && AREAS.parques?.length)) continue;
-      g.save(); g.beginPath();
-      for (const f of lista) q.caminho(g, f.geometry.rings);
-      if (comParques) for (const aneis of AREAS.parques || []) q.caminho(g, aneis);
-      g.globalAlpha = 0.55; g.fillStyle = cor; g.fill('evenodd');
-      g.globalAlpha = 1; g.lineJoin = 'round'; g.strokeStyle = e.loteBorda; g.lineWidth = nivel >= 19 ? 1.1 : 0.8; g.stroke();
-      g.restore();
-    }
     // Vias, das menores para as maiores: contorno de todas e depois o miolo.
     const porClasse = Object.fromEntries(ORDEM.map((c) => [c, []]));
     // 1.67: sobre o satélite, com a Base Cadastral ligada, o traçado das ruas só aparece com "Nomes das ruas" marcado
@@ -579,7 +550,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
 
     // Segmentos de Logradouro (Base Cadastral, 1.51): desenhados aqui, nos blocos do mapa (leve), com cor alternada entre
     // trechos vizinhos e um ponto em cada ponta. O clique abre a ficha (segmentos.js).
-    if (BASE.ligado && BASE.segmentos && nivel >= 13 && ALTURA.camera <= 5000) {
+    if (BASE.ligado && BASE.segmentos && nivel >= 13 && ALTURA.camera <= LIMITE_ALTURA.segmentos) {
       // 1.53: cor pela direção do segmento, do começo ao fim — branco nos horizontais, preto nos verticais e cinza nos
       // diagonais —, com um contorno fino para o branco aparecer também no fundo claro.
       const w = nivel >= 18 ? 4 : nivel >= 16 ? 3 : 2;
@@ -619,7 +590,7 @@ export class ProvedorVetorial extends ProvedorCanvas {
 
     // Divisa de cada bairro: três linhas da mesma largura, preta, amarela e preta (#000000, #FFFF00, #000000),
     // por cima das ruas e abaixo dos nomes. A preta larga por baixo deixa uma faixa preta de cada lado da amarela.
-    if (limites.length) {
+    if (limites.length && baseVe('divisas')) {
       const w = nivel >= 15 ? 2 : 1.4;
       g.save();
       g.beginPath();
@@ -651,7 +622,17 @@ export class ProvedorVetorial extends ProvedorCanvas {
       g.restore();
     }
     // Nomes de bairro (vista de bairros)
-    if (ver.nomesBairros && nivel >= 12 && nivel <= 15) {
+    // 1.90: em qualquer altura. De longe, os que cabem sem se sobrepor; de perto (nível 16 em diante), o nome do bairro se
+    // repete a cada ~600 m, num ponto que nunca cai na borda do bloco (1/3 do bloco do nível 16), para sempre haver um à vista
+    if (ver.nomesBairros && nivel >= 16) {
+      const L = (2 * MUNDO) / 2 ** 16, px = ret.west + MUNDO, py = MUNDO - ret.north;
+      const wx = (Math.floor(px / L + 1e-6) + 1 / 3) * L - MUNDO, wy = MUNDO - (Math.floor(py / L + 1e-6) + 1 / 3) * L;
+      if (wx >= ret.west && wx < ret.east && wy > ret.south && wy <= ret.north) {
+        const b = limites.find((f) => f.geometry?.rings && dentroAneis(f.geometry.rings, wx, wy));
+        const nome = b && this._nomePorId.get(String(b.attributes.id));
+        if (nome) r.texto(nome, q.x(wx), q.y(wy), { fonte: '700 15px system-ui, "Segoe UI", Roboto, sans-serif', cor: e.bairro, halo: e.halo, forcar: true });
+      }
+    } else if (ver.nomesBairros) {
       const { fonte, lista } = this._bairrosDoNivel(nivel);
       for (const b of lista) {
         if (b.c.x1 < ret.west || b.c.x0 > ret.east || b.c.y1 < ret.south || b.c.y0 > ret.north) continue;
@@ -751,12 +732,16 @@ export class ProvedorVetorial extends ProvedorCanvas {
     };
     const larguraDoAnel = (anel) => { let a = Infinity, b = -Infinity; for (const p of anel) { const v = q.x(p[0]); if (v < a) a = v; if (v > b) b = v; } return b - a; };
     const comNumeroLote = ver.numeroLote && lotes.length && !FILTRO_BAIRROS.semNumeroDeLote;
+    // 1.90: de 3 a ~1,5 km o número não cabe dentro do lote; os que couberem no mapa sem se sobrepor saem no centro do lote
+    // (o predial tem preferência; com os dois itens ligados, só ele), e os demais aparecem ao aproximar
+    const soltos = [];
+    const escrever = (anel, x, y, lote, predial, max) => { if (!numerosNoLote(g, anel, x, y, lote, predial, max) && (predial || !ver.npo)) soltos.push([predial || lote, x, y, !!predial]); };
     if (!comNumeroLote && predialDoLote.size) {
       // sem os números dos lotes: o número predial fica no centro do lote
       for (const [k, ts] of predialDoLote) {
         if (k._solto) { etiquetaPredial(doisNumeros(ts), q.x(k._solto[0]), q.y(k._solto[1])); continue; }
         const anel = k.geometry.rings[0], [cx, cy] = centroDoAnel(anel);
-        numerosNoLote(g, anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts), nivel >= 20 ? 26 : nivel >= 19 ? 22 : nivel >= 18 ? 18 : nivel >= 17 ? 14 : 11);
+        escrever(anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts), nivel >= 20 ? 26 : nivel >= 19 ? 22 : nivel >= 18 ? 18 : nivel >= 17 ? 14 : 11);
       }
     }
     if (comNumeroLote) {
@@ -769,15 +754,16 @@ export class ProvedorVetorial extends ProvedorCanvas {
         const anelPx = anel.map(([a, b]) => [q.x(a), q.y(b)]);
         const predial = predialDoLote.get(f);
         // lote em cima e predial embaixo, centralizados e do tamanho que cabe no lote
-        numerosNoLote(g, anelPx, q.x(sx / anel.length), q.y(sy / anel.length), nm, predial ? doisNumeros(predial) : null, max);
+        escrever(anelPx, q.x(sx / anel.length), q.y(sy / anel.length), nm, predial ? doisNumeros(predial) : null, max);
         if (predial) predialDoLote.delete(f);
       }
       for (const [k, ts] of predialDoLote) {
         if (k._solto) { etiquetaPredial(doisNumeros(ts), q.x(k._solto[0]), q.y(k._solto[1])); continue; }
         const anel = k.geometry.rings[0], [cx, cy] = centroDoAnel(anel);
-        numerosNoLote(g, anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts), nivel >= 20 ? 26 : nivel >= 19 ? 22 : nivel >= 18 ? 18 : nivel >= 17 ? 14 : 11);
+        escrever(anel.map(([a, b]) => [q.x(a), q.y(b)]), q.x(cx), q.y(cy), null, doisNumeros(ts), nivel >= 20 ? 26 : nivel >= 19 ? 22 : nivel >= 18 ? 18 : nivel >= 17 ? 14 : 11);
       }
     }
+    for (const [t, x, y, predial] of soltos) r.texto(t, x, y, { fonte: `700 ${(8.5 * escalaBloco).toFixed(1)}px system-ui, sans-serif`, cor: predial ? '#000000' : '#FFFFFF', halo: predial ? '#FFFFFF' : '#000000' });
     return tela;
   }
 }
@@ -795,7 +781,7 @@ export class ProvedorLotes extends ProvedorCanvas {
     const ret = this._grade.tileXYToNativeRectangle(x, y, nivel);
     const T = this._T, q = new Quadro(ret, T);
     const tela = this._tela(), g = tela.getContext('2d');
-    if (!mostraNaAltura('lotes', nivel)) return tela; // lotes a partir de 5 km de altura
+    if (!mostraNaAltura('lotesAssociacao', nivel)) return tela; // lotes a partir de 5 km de altura
     const dentro = this.lotes.filter((l) => l.ext[0] < ret.east && l.ext[2] > ret.west && l.ext[1] < ret.north && l.ext[3] > ret.south);
     if (!dentro.length) return tela;
     for (const l of dentro) {

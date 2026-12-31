@@ -32,7 +32,7 @@ export class Edificios {
   }
 
   corDe(e) {
-    const u = this.usoDe(e);
+    const u = e.usoCor || this.usoDe(e);
     const f = CFG.usosEdificios.find((x) => x.uso === u) || CFG.usosEdificios.at(-1);
     return Cesium.Color.fromCssColorString(f.cor);
   }
@@ -57,7 +57,9 @@ export class Edificios {
       this.conferidos = lv.predios.length;
     } catch (e) { this.conferidos = 0; }
     lista.sort((a, b) => b.p - a.p);
-    this.lista = lista.map((e, i) => ({ ...e, i, k: semAcento(e.n) }));
+    // 1.90: prédio de uso misto ou não identificado ganha a cor do uso da maioria das unidades do cadastro (o dado original fica na ficha)
+    const usos = await pedirJSON(`${CFG.dados}cadastro/predios_uso.json`, { tempo: 60000 }).then((d) => d.usos).catch(() => ({}));
+    this.lista = lista.map((e, i) => ({ ...e, i, k: semAcento(e.n), usoCor: { R: 'residencial', C: 'comercial' }[usos[`${e.ci || ''}|${e.c[0]}|${e.c[1]}`]] }));
     this._montarPainel();
   }
 
@@ -181,7 +183,8 @@ export class Edificios {
     // "quebrava" onde o terreno do lote tem desnível: o chão atravessava o teto e as paredes. Pintado no chão, o lote
     // aparece inteiro e acompanha o relevo; o número do lote é o do próprio mapa.
     const ehChao = (e) => e.uso === 'horizontal';
-    this._chao(lista.filter(ehChao));
+    // 1.90: condomínio horizontal não tem polígono — o lote dele é delimitado por particulares.js (até 5 km)
+    this._chao([]);
     const instancias = lista.flatMap((e, j) => (ehChao(e) ? [] : this._partes(e)).map((anel, k) => new Cesium.GeometryInstance({
       id: this._id(e.i, k),
       geometry: new Cesium.PolygonGeometry({
@@ -227,6 +230,7 @@ export class Edificios {
 
   filtrar(minimo) {
     this.minimo = minimo;
+    this.aoFiltrar?.();
     if (!this.primitiva || !this.primitiva.ready) return;
     for (const e of this.lista) {
       for (const a of this._atributos(e.i)) a.show = Cesium.ShowGeometryInstanceAttribute.toValue(e.p >= minimo, a.show);
@@ -272,18 +276,18 @@ export class Edificios {
   montarEm(caixa) {
     this.raiz = caixa;
     // 1.79: o marcador de Prédios guarda só o seu estado; os prédios aparecem com ele, o subtítulo e o título ligados
-    this.chave = el('input', { type: 'checkbox', id: 'edi-liga', checked: this.cidade, onchange: (ev) => { this.marcado = ev.target.checked; this.ligar(this.marcado && (this.portao ? this.portao() : true)); } });
+    this.chave = el('input', { type: 'checkbox', id: 'edi-liga', checked: this.cidade, onchange: (ev) => { this.marcado = ev.target.checked; this.aoMarcar ? this.aoMarcar() : this.ligar(this.marcado); } });
     this.caixaBairros = el('div', { class: 'edi-bairros' });
     this.detalhes = el('div', { id: 'edi-detalhes' });
     caixa.append(
-      el('label', { class: 'item-marcacao mostrar' }, this.chave, el('span', {}, 'Prédios')), // marcador, como os demais itens (1.66)
+      el('label', { class: 'item-marcacao mostrar' }, this.chave, el('span', {}, 'Condomínios')), // marcador, como os demais itens (1.66)
       this.caixaBairros, this.detalhes);
     this._sincronizar();
     if (this.lista.length) this._montarPainel();
   }
 
   _sincronizar() {
-    if (this.chave) this.chave.checked = this.cidade;
+    if (this.chave) this.chave.checked = !!(this.marcado || this.cidade);
     if (!this.caixaBairros) return;
     this.caixaBairros.textContent = '';
     if (this.bairros.size) {

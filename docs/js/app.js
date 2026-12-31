@@ -29,6 +29,8 @@ import { Equipamentos } from './equipamentos.js';
 import { Segmentos } from './segmentos.js';
 import { UnidadesTerritoriais } from './unidades.js';
 import { Religiosos } from './religiosos.js';
+import { AreasPublicas } from './areaspublicas.js';
+import { Particulares } from './particulares.js';
 import { RegioesVisita } from './regioes.js';
 import { carregarAreas, carregarSegmentos, REALCE } from './mapavetorial.js';
 import { Sinaliza } from './sinaliza.js';
@@ -42,6 +44,7 @@ const Cesium = window.Cesium;
 // Botões de edição das divisas (Conselho Tutelar e Zonas Eleitorais), enquanto as divisas não forem travadas.
 let botoesEdicao = () => null;
 let aplicarEquipamentos = () => {};
+let aplicarAreas = () => {}; // Áreas Públicas e Imóveis Públicos (1.90)
 /** Interruptores de Eleições: cada subtópico mostra o estado do seu mapa; o título fica ligado se algum estiver. */
 let aplicarEleicoes = () => {};
 let utMarcado = false;
@@ -150,6 +153,19 @@ async function iniciar() {
   estadoAbertura('Montando o globo…');
   const globo = new Globo(territorio, catalogo);
   // Conteúdos próprios de alguns projetos do painel Camadas (os módulos são criados logo abaixo).
+  /**
+   * Bloco de painel próprio: subtítulo com interruptor e os itens dele. Cada botão guarda só o seu estado e o item vale
+   * com o subtítulo ligado (1.79). Um item só: o interruptor do subtítulo é o próprio item. `aplicar` recebe { chave: vale }.
+   */
+  const blocoItens = (titulo, itens, aplicar) => {
+    const est = {}, no = el('div', { class: 'bloco-itens' }), unico = itens.length === 1;
+    const mudou = () => aplicar(Object.fromEntries(itens.map(([k]) => [k, geral.checked && (unico || !!est[k])])));
+    const geral = el('input', { type: 'checkbox', onchange: mudou });
+    no.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, titulo)), el('span', { class: 'interruptor' }, geral, el('span', {}))));
+    if (!unico) for (const [k, rot] of itens) no.append(el('label', { class: 'item-marcacao' }, el('input', { type: 'checkbox', onchange: (e) => { est[k] = e.target.checked; mudou(); } }), el('span', {}, rot)));
+    return no;
+  };
+  const areasOp = {}, equipOp = {}; // o que vale em Áreas Públicas e nas áreas de Comércio e Serviços
   const especiais = {
     // Base Cadastral: opções do desenho cadastral da cidade inteira.
     base: (caixa) => {
@@ -225,67 +241,53 @@ async function iniciar() {
     cadastro: (caixa) => {
       // Ordem (1.48): Opacidade, Áreas públicas, Edificações e Uso do Solo (3D + Planta + Uso do Solo), Condomínios, demais.
       // Subtítulo com interruptor; itens com marcação, mostrados ao clicar no nome do subtítulo.
-      const mudou = () => { gravarBase(); app.refazerMapas?.(); aplicarEquipamentos(); };
-      // 1.79: o título do bloco é portão — cada item guarda só o seu estado e aparece com ele e o título ligados
-      const bloco = (alvo, titulo, itens) => {
-        const est = {};
-        const aplicar = () => { for (const [k] of itens) BASE[k] = !!est[k] && geral.checked; mudou(); };
-        const caixas = itens.map(([k]) => el('input', { type: 'checkbox', checked: false, onchange: (e) => { est[k] = e.target.checked; aplicar(); } }));
-        const geral = el('input', { type: 'checkbox', checked: false, onchange: () => { if (itens.length === 1) est[itens[0][0]] = geral.checked; aplicar(); } });
-        alvo.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, titulo)), el('span', { class: 'interruptor' }, geral, el('span', {}))));
-        if (itens.length > 1) itens.forEach(([, rot], n) => alvo.append(el('label', { class: 'item-marcacao' }, caixas[n], el('span', {}, rot))));
-      };
-      // 1.57: itens próprios dentro de cada subtítulo — praças/parques/áreas verdes em Áreas Públicas; áreas
-      // institucionais em Imóveis Públicos; Prédios (3D) e Condomínios em Áreas Particulares; Grande Equipamento à parte.
-      const extra = (itens) => { const d = el('div', { class: 'sub-extra' });
-        for (const [k, rot] of itens) d.append(el('label', { class: 'item-marcacao mostrar' }, el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; mudou(); } }), el('span', {}, rot)));
-        return d; };
-      // 1.72: Áreas Públicas e Imóveis Públicos pela classificação de cada área pública (uma classe por área)
-      const blocoNo = (titulo, itens) => { const d = el('div', {}); bloco(d, titulo, itens); return d; };
-      const areas = blocoNo('Áreas Públicas', [['areasVerdes', 'Praças, parques e áreas verdes'], ['areasOutras', 'Demais áreas públicas']]);
-      const imoveis = blocoNo('Imóveis Públicos', [['impMun', 'Municipal'], ['impEst', 'Estadual'], ['impFed', 'Federal']]);
-      // Imóveis Particulares: Prédios (com a barra de altura), Condomínios, Escolas e Saúde particulares e os demais
-      const partic = el('div', { class: 'sub-extra' });
-      const ed = el('div', { class: 'predios-item' });
-      edificios.montarEm(ed);
-      const item = (k, rot) => el('label', { class: 'item-marcacao mostrar' }, el('input', { type: 'checkbox', checked: !!BASE[k], onchange: (e) => { BASE[k] = e.target.checked; mudou(); } }), el('span', {}, rot));
-      partic.append(ed, item('condContornos', 'Condomínios'), item('eq_escolaPart', 'Escolas particulares'), item('eq_saudePart', 'Saúde particular'));
+      const blocoAreas = blocoItens('Áreas Públicas e Imóveis Públicos', [['v', 'Praças, parques e áreas verdes'], ['M', 'Municipal'], ['E', 'Estadual'], ['F', 'Federal']],
+        (op) => { Object.assign(areasOp, op); aplicarAreas(); });
+      // Imóveis Particulares: Condomínios (prédios em 3D com a barra de pavimentos e os lotes), acima dos demais itens
+      const partic = el('div', { class: 'sub-extra' }), ed = el('div', { class: 'predios-item' });
+      edificios.montarEm(ed); partic.append(ed);
       setTimeout(() => {
         const corpo = caixa.closest('.tema-corpo') || caixa.parentElement;
         const sub = (n) => [...(corpo?.querySelectorAll('.compartimento') || [])].find((x) => x.dataset.sub === n);
         const circ = sub('Circunscrição do Registro de Imóveis');
-        if (circ) circ.after(areas, imoveis); else caixa.append(areas, imoveis);
+        if (circ) circ.after(blocoAreas); else caixa.append(blocoAreas);
         const ip = sub('Imóveis Particulares');
         if (ip) { ip.insertBefore(partic, ip.children[1] || null); ip.classList.remove('unico'); ip.querySelectorAll(':scope > ul.arvore').forEach((u) => { u.hidden = false; }); } else caixa.append(partic);
       }, 0);
     },
     comercio: (caixa) => {
       const chave = el('input', { type: 'checkbox', checked: !!BASE.eq_grande, onchange: (e) => {
-        BASE.eq_grande = e.target.checked; aplicarEquipamentos(); } }); // aparece com o título Comércio ligado (1.79)
+        BASE.eq_grande = e.target.checked; aplicarEquipamentos(); } }); // aparece com o título ligado (1.79)
       caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Grande Equipamento')), el('span', { class: 'interruptor' }, chave, el('span', {}))));
-      // Cadastro de Atividade Econômica (1.82: veio da Base Cadastral, sem mudar o que mostra); o título Comércio é portão
+      // Cadastro de Atividade Econômica (1.82: veio da Base Cadastral, sem mudar o que mostra); o título é portão
       const ativ = el('input', { type: 'checkbox', checked: ativMarcado, onchange: (e) => { ativMarcado = e.target.checked; aplicarAtividades(); } });
       caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Cadastro de Atividade Econômica')), el('span', { class: 'interruptor' }, ativ, el('span', {}))));
+      // Áreas (1.90): as de painel próprio entram na ordem pedida, entre as que vêm das fontes do projeto
+      const eq = (op) => { Object.assign(equipOp, op); aplicarEquipamentos(); };
+      const propria = {
+        'Segurança': blocoItens('Segurança', [['gcm', 'Guarda Civil Municipal']], eq),
+        Esporte: blocoItens('Esporte', [['espInst', 'Instalações esportivas'], ['espArea', 'Áreas com destinação esportiva'], ['espCampo', 'Campos e quadras (vistos em imagem)'], ['espLazer', 'Lazer e playground'], ['espAcad', 'Academias ao ar livre']], eq),
+        Cultura: blocoItens('Cultura', [['cultura', 'Cultura']], eq),
+        'Assistência Social': blocoItens('Assistência Social', [['assist', 'CRAS e CREAS']], eq),
+      };
+      const particular = (k, rot) => el('div', { class: 'sub-extra' }, el('label', { class: 'item-marcacao mostrar' },
+        el('input', { type: 'checkbox', onchange: (e) => eq({ [k]: e.target.checked }) }), el('span', {}, rot)));
+      setTimeout(() => {
+        const corpo = caixa.closest('.tema-corpo') || caixa.parentElement;
+        const sub = (n) => propria[n] || [...(corpo?.querySelectorAll('.compartimento') || [])].find((x) => x.dataset.sub === n);
+        for (const n of ['Segurança', 'Saúde', 'Educação', 'Esporte', 'Cultura', 'Assistência Social', 'Comércio de Produtos', 'Comércio de Serviços', 'Outros Serviços Públicos', 'Religioso']) { const no = sub(n); if (no) corpo.append(no); }
+        sub('Saúde')?.append(particular('saudePart', 'Saúde particular'));
+        sub('Educação')?.append(particular('escolaPart', 'Escolas particulares'));
+      }, 0);
     },
     comercioLigar: (ligado) => { comercioLigado = ligado; aplicarEquipamentos(); aplicarAtividades(); },
-    cadastroLigar: (ligado) => { BASE.cadastroLigado = ligado; gravarBase(); app.refazerMapas?.(); aplicarEquipamentos(); },
+    cadastroLigar: (ligado) => { BASE.cadastroLigado = ligado; aplicarAreas(); aplicarEquipamentos(); },
     // Drenagem Pluvial: base própria da A.M.C. (bocas de lobo, galerias, pontos de inspeção e análises).
     drenagem: (caixa) => drenagem.montarEm(caixa),
     drenagemLigar: (ligado) => { drenagem.ligar(ligado).catch(() => {}); },
     // Geo360 (atualização 2024-2025): condomínios, Planta de Valores, risco geológico e equipamentos municipais.
     geo360: (caixa) => geo360.montarEm(caixa),
-    // Acessibilidade e Serviços: Segurança, Cultura e Assistência (recadastramento) e, no fim, Esporte (1.72)
-    servicos: (caixa) => {
-      const g3 = el('div', {}); caixa.append(g3); geo360.montarEm(g3);
-      const itens = [['espInst', 'Instalações esportivas'], ['espArea', 'Áreas com destinação esportiva'], ['espCampo', 'Campos e quadras (vistos em imagem)'], ['espLazer', 'Lazer e playground'], ['espAcad', 'Academias ao ar livre']];
-      const est = {}; const aplicar = () => { for (const [k] of itens) BASE[`esp_${k}`] = !!est[k] && geral.checked; aplicarEquipamentos(); };
-      const cxs = itens.map(([k]) => el('input', { type: 'checkbox', checked: false, onchange: (e) => { est[k] = e.target.checked; aplicar(); } }));
-      const geral = el('input', { type: 'checkbox', checked: false, onchange: aplicar });
-      caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Esporte')), el('span', { class: 'interruptor' }, geral, el('span', {}))),
-        ...itens.map(([, rot], n) => el('label', { class: 'item-marcacao' }, cxs[n], el('span', {}, rot))));
-    },
-    servicosLigar: (ligado) => { geo360.ligar(ligado).catch(() => {}); aplicarEquipamentos(); },
-    // Regulação e Arrecadação: Unidades Territoriais do Simplifica Goiânia (1.72)
+    // Regulação e Zonas: Unidades Territoriais do Simplifica Goiânia (1.72)
     regulacao: (caixa) => {
       const inp = el('input', { type: 'checkbox', onchange: (e) => { utMarcado = e.target.checked; unidadesT.definir(utMarcado && !!camadas.grupo('legislacao')?.ligado); } });
       caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Unidades Territoriais (Simplifica Goiânia)')), el('span', { class: 'interruptor' }, inp, el('span', {}))));
@@ -375,7 +377,8 @@ async function iniciar() {
     try { await globo.definirBase(chave); marcarBase(); atualizarLink();
       // delimitações: brancas no satélite, pretas no mapa; redesenha as camadas ligadas com a cor nova
       const cor = chave === 'mapa' ? '#000000' : '#FFFFFF';
-      if (CONTORNO.cor !== cor) { CONTORNO.cor = cor; for (const [k] of camadas.porTema) if (camadas._desenhadas(k).size) camadas._aplicar(k); }
+      if (CONTORNO.cor !== cor) { CONTORNO.cor = cor; for (const [k] of camadas.porTema) if (camadas._desenhadas(k).size) camadas._aplicar(k);
+        app.areasPublicas?.redesenhar(); app.particulares?.redesenhar(); }
     }
     catch (e) { aviso(`Não foi possível carregar essa imagem: ${e.message}`, 'alerta'); }
   };
@@ -437,7 +440,7 @@ async function iniciar() {
   realce.addEventListener('change', () => { globo.definirRealce(realce.checked); marcarBase(); atualizarLink(); });
   globo.definirRealce(realce.checked);
 
-  // Quadras e lotes pela altura da câmera (5 km), número da quadra (4 km) e do lote (3 km): ao cruzar uma dessas
+  // Quadras (5 km) e lotes (3 km) pela altura da câmera, com os seus números (1.90): ao cruzar uma dessas
   // alturas, os mapas desenhados (fundo Mapa, Ruas e quadras e lotes) são refeitos para a nova faixa.
   // A altura é lida a cada quadro desenhado (barato) — o evento "camera.changed" não dispara em toda mudança de vista.
   ALTURA.camera = globo.camera.positionCartographic.height;
@@ -461,7 +464,7 @@ async function iniciar() {
     if (globo.chaveBase === 'mapa') globo.definirBase('mapa').catch(() => {});
     // A Base Cadastral é desenhada na camada "Ruas e quadras": ligada a Base, a camada entra junto (1.35).
     REALCE.ligado = realce.checked;
-    const precisa = realce.checked || BASE.ligado || (BASE.cadastroLigado && (BASE.areasVerdes || BASE.areasOutras || BASE.impMun || BASE.impEst || BASE.impFed)) || BASE.atividades; // 1.81; atividades em Comércio (1.82)
+    const precisa = realce.checked || BASE.ligado || BASE.atividades; // 1.81; atividades em Comércio (1.82)
     if (globo.camadaRealce) globo.definirRealce(false);
     if (precisa) globo.definirRealce(true);
     marcarBase();
@@ -472,8 +475,9 @@ async function iniciar() {
   let faixaProp = -1;
   globo.cena.postRender.addEventListener(() => {
     ALTURA.camera = globo.camera.positionCartographic.height;
-    // Cadastro Imobiliário (Proprietário): só linhas até 10 km, com cores abaixo de 6 km — refaz ao cruzar essas alturas
+    // Glebas (5 km) e Saneamento (10 km): refaz ao cruzar essas alturas; lotes de Imóveis Particulares: 5 e 3 km (1.90)
     const fp = ALTURA.camera > 10000 ? 2 : ALTURA.camera > 5000 ? 1 : 0;
+    app.particulares?.conferirAltura();
     ALTURA_DESENHO.camera = ALTURA.camera;
     if (fp !== faixaProp) { faixaProp = fp; if (camadas._desenhadas('Mapa_UsoDoSoloNew').size) camadas._aplicar('Mapa_UsoDoSoloNew');
       if (camadas._desenhadas('Mapa_Sanemanento').size) camadas._aplicar('Mapa_Sanemanento'); } // saneamento: abaixo de 10 km
@@ -512,7 +516,7 @@ async function iniciar() {
 
   edificios.aoMudar = () => atualizarLink();
   camadas.aoMudar = () => atualizarLink();
-  camadas.aoPortao = (g) => { if (['edificacoes', 'comercio', 'servicos'].includes(g.chave)) aplicarEquipamentos(); };
+  camadas.aoPortao = (g) => { if (['edificacoes', 'comercio'].includes(g.chave)) aplicarEquipamentos(); };
   // 1.65: o mapa abre sempre limpo — o endereço só guarda a posição, o fundo e o relevo
   // if (hash.t) camadas.restaurarDe(hash.t);
   lotes.aoMudar = () => atualizarLink();
@@ -570,14 +574,26 @@ async function iniciar() {
   const religiosos = new Religiosos({ globo, identificar }); camadas.religiosos = religiosos; // templos (1.81)
   const regioesV = new RegioesVisita({ globo, identificar, levantamento }); levantamento.regioes = regioesV; app.regioes = regioesV; // regiões de visita (1.89)
   carregarAreas().then(() => app.refazerMapas?.()); // classificação das áreas públicas e parques que faltam (1.72)
+  const areasPublicas = new AreasPublicas({ globo }); app.areasPublicas = areasPublicas;
+  aplicarAreas = () => { const on = !!BASE.cadastroLigado; areasPublicas.definir(Object.fromEntries(['v', 'M', 'E', 'F'].map((k) => [k, on && !!areasOp[k]]))).catch(() => {}); };
+  const particulares = new Particulares({ globo }); app.particulares = particulares;
+  const particOp = { casas: false, vazios: false, condominios: false };
+  camadas.aoParticulares = (op) => { Object.assign(particOp, op); particulares.definir(particOp); };
+  edificios.aoMarcar = () => aplicarEquipamentos();
+  // barra de pavimentos: com um mínimo escolhido, só os lotes dos prédios que passam no filtro (centro de cada prédio)
+  particulares.filtroPredios = () => (edificios.minimo > 0 ? edificios.lista.filter((e) => e.p >= edificios.minimo && e.uso !== 'horizontal').map((e) => e.c) : null);
+  edificios.aoFiltrar = debounce(() => { if (particulares.visivel.condominios) particulares.redesenhar(); }, 250);
   BASE.cadastroLigado = false; // o projeto Cadastro Imobiliário começa desligado (mapa limpo)
   aplicarEquipamentos = () => { const on = !!BASE.cadastroLigado, ip = on && !!camadas.grupo('edificacoes')?.subLig?.has('Imóveis Particulares');
-    edificios.portao = () => ip; if (edificios.marcado !== undefined) edificios.ligar(!!edificios.marcado && ip);
-    geo360.definirExterno({ condominios: ip && !!BASE.condContornos }).catch?.(() => {}); // contornos dos condomínios (recadastramento)
-    const sv = !!camadas.grupo('servicos')?.ligado;
+    // Condomínios (1.90): prédios em 3D em qualquer altura e o lote de cada um (horizontal ou vertical) até 5 km
+    const cond = !!edificios.marcado && ip;
+    if (edificios.marcado !== undefined && cond !== edificios.cidade) edificios.ligar(cond);
+    particOp.condominios = cond; particulares.definir(particOp);
+    const sv = comercioLigado, q = (k) => sv && !!equipOp[k], temSub = (n) => sv && !!camadas.grupo('comercio')?.subLig?.has(n);
+    geo360.definirEquipamentos({ gcm: q('gcm'), cultura: q('cultura'), assist: q('assist') }).catch(() => {});
     return equipamentos.definir({ grande: comercioLigado && !!BASE.eq_grande, educacao: false, saude: false, social: false,
-      escolaPart: ip && !!BASE.eq_escolaPart, saudePart: ip && !!BASE.eq_saudePart,
-      espInst: sv && !!BASE.esp_espInst, espArea: sv && !!BASE.esp_espArea, espCampo: sv && !!BASE.esp_espCampo, espLazer: sv && !!BASE.esp_espLazer, espAcad: sv && !!BASE.esp_espAcad }).catch(() => {}); };
+      escolaPart: temSub('Educação') && q('escolaPart'), saudePart: temSub('Saúde') && q('saudePart'),
+      espInst: q('espInst'), espArea: q('espArea'), espCampo: q('espCampo'), espLazer: q('espLazer'), espAcad: q('espAcad') }).catch(() => {}); };
   aplicarEquipamentos();
   const arvores = new Arvores({ globo, aoMudar: () => { if (camadas._desenhadas('Mapa_MeioAmbiente').size) camadas._aplicar('Mapa_MeioAmbiente'); } });
   identificar.arvores = arvores;

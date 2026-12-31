@@ -89,19 +89,13 @@ class ProvedorGeo360 extends ProvedorCanvas {
         if (it.k !== 'pv') continue;
         g.beginPath(); q.caminho(g, it.aneis);
         g.fillStyle = corValor(it.vAtual, d.pvMax); g.globalAlpha = 0.5; g.fill('evenodd'); g.globalAlpha = 1;
-        g.lineWidth = 0.6; g.strokeStyle = COR.pvContorno; g.stroke();
       }
+      // 1.90: linha branca fina só onde a cor muda (áreas vizinhas da mesma cor reunidas); cada área continua clicável
+      g.beginPath();
+      for (const it of itens) if (it.k === 'pvd') q.caminho(g, it.aneis);
+      g.lineWidth = nivel >= 14 ? 1.4 : nivel >= 12 ? 1.1 : 0.8; g.strokeStyle = '#FFFFFF'; g.stroke();
     }
-    // Condomínios: contorno grosso pela categoria, com leve preenchimento.
-    if (op.condominios && nivel >= 13) {
-      for (const it of itens) {
-        if (it.k !== 'cond' || !d.condVisivel(it)) continue;
-        g.beginPath(); q.caminho(g, it.aneis);
-        g.fillStyle = it.cor; g.globalAlpha = 0.35; g.fill('evenodd'); g.globalAlpha = 1;
-        // limite com o mesmo marcador dos lotes (1.50)
-        g.lineJoin = 'round'; g.lineWidth = nivel >= 19 ? 1.1 : 0.8; g.strokeStyle = 'rgba(255,255,255,.85)'; g.stroke();
-      }
-    }
+    // 1.90: os condomínios são desenhados lote a lote (particulares.js); aqui o limite oficial serve só para o clique e a ficha
     // Risco geológico: hachura e contorno pela gravidade.
     if (op.risco && nivel >= 12) {
       for (const it of itens) {
@@ -156,8 +150,8 @@ export class Geo360 {
   carregar() {
     if (this._carregando) return this._carregando;
     const ler = (n) => pedirJSON(`${CFG.dados}geo360/${n}.json`, { tempo: 120000 });
-    this._carregando = Promise.all(['condominios', 'planta_valores', 'risco_geologico', 'equipamentos'].map(ler))
-      .then(([cond, pv, risco, eq]) => {
+    this._carregando = Promise.all([...['condominios', 'planta_valores', 'risco_geologico', 'equipamentos'].map(ler), ler('planta_divisas').catch(() => ({ aneis: [] }))])
+      .then(([cond, pv, risco, eq, div]) => {
         const ix = new Indice();
         this.condominios = (cond.condominios || []).map((c) => {
           const geom = aneisMetros(c.g);
@@ -175,6 +169,7 @@ export class Geo360 {
           const it = { k: 'pv', ...geom, vAtual, v: p }; ix.add(it, ...it.ext); return it;
         });
         this.pvMax = max;
+        for (const a of div.aneis || []) { const it = { k: 'pvd', ...aneisMetros([a]) }; ix.add(it, ...it.ext); }
         this.risco = (risco.risco || []).map((r) => {
           const geom = aneisMetros(r.g);
           const cor = /alto/i.test(r.grau) ? COR.riscoAlto : /m[eé]dio/i.test(r.grau) ? COR.riscoMedio : COR.riscoBaixo;
@@ -224,6 +219,16 @@ export class Geo360 {
   _tirar() {
     if (this.camada) { this.globo.viewer.imageryLayers.remove(this.camada, true); this.camada = null; this.globo.camadaGeo360 = null; }
     this.globo.redesenhar();
+  }
+
+  /** Segurança, Cultura e Assistência Social (Comércio e Serviços): o que está ligado. */
+  definirEquipamentos(op) {
+    const antes = ['gcm', 'cultura', 'assist'].map((k) => !!this.opcoes[k]).join();
+    for (const k of ['gcm', 'cultura', 'assist']) this.opcoes[k] = !!op[k];
+    const algum = op.gcm || op.cultura || op.assist;
+    if (!!algum !== this.ligado) return this.ligar(!!algum);
+    if (algum && antes !== ['gcm', 'cultura', 'assist'].map((k) => !!this.opcoes[k]).join()) this.redesenhar();
+    return Promise.resolve();
   }
 
   redesenhar() {
@@ -281,7 +286,7 @@ export class Geo360 {
     if (eq) { this._fichaEquip(eq); return true; }
     // Polígono que contém o ponto: risco, condomínio, planta.
     for (const k of ['risco', 'cond', 'pv']) {
-      if (k === 'cond' && !op.condominios) continue;
+      if (k === 'cond' && (!op.condominios || this.globo.camera.positionCartographic.height > 5000)) continue;
       if (k === 'pv' && !op.planta) continue;
       if (k === 'risco' && !op.risco) continue;
       for (const it of perto) {
