@@ -75,6 +75,7 @@ export class CadastroAssociacao {
     this.chaveDrive = `bussola:cadastro-drive:${this.login}`; // lote -> versão que já está no Drive
     try { this.noDrive = JSON.parse(localStorage.getItem(this.chaveDrive) || '{}'); } catch { this.noDrive = {}; }
     this.erroDrive = '';
+    addEventListener('online', () => { if (this.erroDrive) this.sincronizarDrive(); }); // a internet voltou: envia o que ficou só no aparelho
     this.sincronizarDrive();
   }
   // ---- Google Drive (1.92): cada login lê e grava só o seu cadastro, por scripts/cadastro-associacao.gs
@@ -104,6 +105,9 @@ export class CadastroAssociacao {
         this.erroDrive = '';
       } catch (e) { this.erroDrive = `Guardado neste aparelho; o Google Drive não respondeu (${e.message}).`; }
       finally { this._indoDrive = null; try { localStorage.setItem(this.chaveDrive, JSON.stringify(this.noDrive)); } catch { /* sem espaço: reenvia depois */ } }
+      // sem resposta (ou login ainda não liberado), tenta de novo sozinho: 1, 2, 4… até de 15 em 15 minutos
+      clearTimeout(this._denovo); this._espera = this.erroDrive ? Math.min((this._espera || 30000) * 2, 900000) : 0;
+      if (this.erroDrive) this._denovo = setTimeout(() => this.sincronizarDrive(), this._espera);
       this.aoMudar();
       return !this.erroDrive;
     })());

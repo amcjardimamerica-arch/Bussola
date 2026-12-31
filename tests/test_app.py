@@ -1103,7 +1103,8 @@ def test_cadastro_do_lote_no_google_drive(mapa):
         const c = new CadastroAssociacao('teste'); // já começa lendo
         await c.salvar('X|1|2', { uso: 'comercial', org: 'individual', ocupantes: [{ tipo: 'comercial', loja: 'Loja A' }] });
         const durante = { ...drive['X|1|2'] }; falha = true; await c.salvar('X|1|3', { uso: 'vago' }); const erro = c.situacaoDrive, local = !!c.de('X|1|3');
-        falha = false; await c.sincronizarDrive(); const reenviou = !!drive['X|1|3'], n = pedidos.length; await c.sincronizarDrive(); const semRepetir = pedidos.length - n;
+        const temporizador = !!c._denovo && c._espera === 60000;
+        falha = false; dispatchEvent(new Event('online')); await c._indoDrive; const reenviou = !!drive['X|1|3'] && temporizador && !c._espera, n = pedidos.length; await c.sincronizarDrive(); const semRepetir = pedidos.length - n;
         const nota = quadroDoLote({ cadastro: c, chave: 'X|1|2', extra: {} }).querySelector('.cl-rodape').textContent;
         limpa(); const outro = new CadastroAssociacao('teste'); await outro.sincronizarDrive();
         return { semDrive, durante: durante.uso, erro, local, reenviou, semRepetir, nota, outro: Object.keys(outro.lotes).sort() };
