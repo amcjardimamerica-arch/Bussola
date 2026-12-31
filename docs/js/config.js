@@ -6,6 +6,8 @@ export const VERSAO = '1.96.0';
 const REST = 'https://portalmapa.goiania.go.gov.br/servicogyn/rest/services';
 
 export const CFG = {
+  // Cadastro dos lotes no Google Drive (1.95): endereço /exec do App da Web de scripts/cadastro-associacao.gs; vazio = só no aparelho
+  cadastroAssociacao: { url: 'https://script.google.com/macros/s/AKfycbxoVOSdvq8ZgGVZy9VkQYMFnlLSIXj_qE-K2bccUVNtxalESnBEZEC0msXWFHDPDXAs/exec' },
   dados: 'data/',
   portal: 'https://portalmapa.goiania.go.gov.br/mapafacil/',
   rest: REST,
