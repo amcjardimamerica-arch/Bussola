@@ -6,9 +6,8 @@
 //    Condomínios (vertical e horizontal, até 5 km), Casas e Comércios (o que sobra, até 3 km) e Vazios Urbanos (até 5 km).
 // Dados: data/cadastro/areas_publicas.json.gz e imoveis_lotes.json.gz (scripts/imoveis_lotes.py).
 import { CFG } from './config.js';
-import { ProvedorCanvas, Quadro, ALTURA } from './mapavetorial.js';
+import { ProvedorCanvas, ProvedorCadastroLotes, Quadro, ALTURA } from './mapavetorial.js';
 import { CONTORNO } from './banco-desenho.js';
-import { consultarOuServidor } from './banco.js';
 
 const R = 6378137, mx = (lon) => (lon * Math.PI / 180) * R, my = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R;
 export const COR_IMOVEL = { verde: '#00FF00', M: '#FFFF00', E: '#FF6D00', F: '#E00000', V: '#AB47BC', H: '#00BFA5', C: '#4FC3F7', Z: '#000000' };
@@ -59,20 +58,19 @@ class ProvedorAreas extends ProvedorCanvas {
 }
 
 /** Lotes por classe (V, H, Z e o que sobra, C). `soContorno`: só a linha dos vazios, na camada intermitente. */
-class ProvedorImoveis extends ProvedorCanvas {
-  constructor(dados, classes, retangulo, soContorno = false) {
-    super({ retangulo, nivelMinimo: 14, credito: 'Lotes: Prefeitura de Goiânia' });
+class ProvedorImoveis extends ProvedorCadastroLotes {
+  constructor(dados, classes, globo, soContorno = false) {
+    super({ retangulo: globo.ret, credito: 'Lotes: Prefeitura de Goiânia' }, globo.cena);
     Object.assign(this, { dados, classes: new Set(classes), soContorno });
   }
   async requestImage(x, y, nivel, request) {
-    const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), q = new Quadro(ret, this._T), tela = this._tela(), g = tela.getContext('2d');
+    const { ret, tela, g, q, linha, vazio } = this._bloco(x, y, nivel);
+    if (vazio) return tela;
     const ac = new AbortController(), vigia = setInterval(() => { if (request?.state === window.Cesium.RequestState.CANCELLED) ac.abort(); }, 100);
     let feicoes;
     try {
-      const f = (ret.east - ret.west) * 0.02;
-      feicoes = (await consultarOuServidor('Feature_Base', 0, { f: 'json', where: '1=1', outFields: 'OBJECTID', geometry: [ret.west - f, ret.south - f, ret.east + f, ret.north + f].join(','),
-        geometryType: 'esriGeometryEnvelope', inSR: '3857', outSR: '3857', spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true', geometryPrecision: '1',
-        maxAllowableOffset: String(Math.max(0.15, q.mpp * 0.5)) }, { sinal: ac.signal, nivel })).features || [];
+      feicoes = await this._lotes(ret, nivel, (ret.east - ret.west) * 0.02, { geometryPrecision: '1',
+        maxAllowableOffset: String(Math.max(0.15, q.mpp * 0.5 * linha)) }, { sinal: ac.signal, nivel });
     } catch (e) { if (request && /cancelad|abort/i.test(`${e?.name} ${e?.message}`)) request.state = window.Cesium.RequestState.CANCELLED; throw e; }
     finally { clearInterval(vigia); }
     const por = { V: [], H: [], Z: [], C: [] };
@@ -84,7 +82,7 @@ class ProvedorImoveis extends ProvedorCanvas {
       if (!this.soContorno) { g.fillStyle = COR_IMOVEL[k]; g.globalAlpha = k === 'Z' ? 0.75 : k === 'C' ? 0.35 : 0.5; for (const r of por[k]) { g.beginPath(); q.caminho(g, r); g.fill('evenodd'); } g.globalAlpha = 1; }
       // a mesma linha de Base Cadastral → Lotes: branca no satélite, preta no mapa
       g.beginPath(); for (const r of por[k]) q.caminho(g, r);
-      g.strokeStyle = this.soContorno ? '#FFFFFF' : CONTORNO.cor; g.lineWidth = this.soContorno ? 1.8 : nivel >= 19 ? 1.1 : 0.8; g.stroke();
+      g.strokeStyle = this.soContorno ? '#FFFFFF' : CONTORNO.cor; g.lineWidth = (this.soContorno ? 1.8 : nivel >= 19 ? 1.1 : 0.8) * linha; g.stroke();
     }
     return tela;
   }
@@ -123,7 +121,7 @@ export class Imoveis {
       }),
       this._refazer('lotes', classes.length ? `${classes.join('')}|${cor}` : '', async () => {
         const d = await lerImoveis();
-        return { fixas: [new ProvedorImoveis(d, classes, this.globo.ret)], alternam: classes.includes('Z') ? [new ProvedorImoveis(d, ['Z'], this.globo.ret, true), null] : [] };
+        return { fixas: [new ProvedorImoveis(d, classes, this.globo)], alternam: classes.includes('Z') ? [new ProvedorImoveis(d, ['Z'], this.globo, true), null] : [] };
       }),
     ]);
   }

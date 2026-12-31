@@ -178,20 +178,25 @@ export class Globo {
       for (let i = 0; i < n; i++) {
         const p = col.get(i);
         if (!p || p.show === false) continue;
-        if (p.ready === false) return true;
+        if (p.ready === false && p.length !== 0) return true; // coleção vazia nunca fica pronta (1.91.2)
         if (typeof p.length === 'number' && typeof p.get === 'function' && pendente(p, nivel + 1)) return true;
       }
       return false;
     };
     this.camera.moveStart.addEventListener(() => { this._blocosAte = performance.now() + 20000; });
     this.camera.moveEnd.addEventListener(() => { this._blocosAte = performance.now() + 20000; this.cena.requestRender(); });
+    // 1.91.2: o limite conta da última vez em que o carregamento andou, não só do último movimento
+    this.cena.globe.tileLoadProgressEvent.addEventListener(() => { this._blocosAte = performance.now() + 20000; });
     this.cena.postRender.addEventListener(() => {
       const agora = performance.now();
       // 1.75: também enquanto o globo ainda carrega os blocos do mapa — sem isso, a câmera parada deixava as bordas da tela
       // com o bloco provisório (ampliado, de menor detalhe): linhas grossas, números fora do lugar e dados errados
       // (com limite de 20 s depois do último movimento, para não ficar desenhando sem parar se algum bloco nunca chegar)
-      const montando = (!this.cena.globe.tilesLoaded && agora < (this._blocosAte || 0)) || !this.viewer.dataSourceDisplay.ready || pendente(this.cena.primitives) || pendente(this.cena.groundPrimitives);
+      const faltaBloco = !this.cena.globe.tilesLoaded;
+      const montando = (faltaBloco && agora < (this._blocosAte || 0)) || !this.viewer.dataSourceDisplay.ready || pendente(this.cena.primitives) || pendente(this.cena.groundPrimitives);
       if (montando || agora < (this._redesenharAte || 0)) setTimeout(() => this.cena.requestRender(), montando ? 60 : 120);
+      // 1.91.2: passado o limite, um quadro a cada 2 s — sem nenhum, os blocos que faltam só chegariam ao mexer no mapa
+      else if (faltaBloco && !this._esperaBloco) this._esperaBloco = setTimeout(() => { this._esperaBloco = null; this.cena.requestRender(); }, 2000);
     });
   }
 
