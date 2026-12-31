@@ -183,8 +183,12 @@ export class Globo {
       }
       return false;
     };
-    this.camera.moveStart.addEventListener(() => { this._blocosAte = performance.now() + 20000; });
-    this.camera.moveEnd.addEventListener(() => { this._blocosAte = performance.now() + 20000; this.cena.requestRender(); });
+    // 1.93.0: tempo por quadro para montar os blocos do mapa. O Cesium reserva 5 ms, o que dava um bloco por quadro; com a
+    // câmera parada são 30 ms e o desenho fica pronto em menos da metade dos quadros. Em movimento, continua nos 5 ms.
+    const fatia = (ms) => { const s = this.cena.globe._surface; if (s) s._loadQueueTimeSlice = ms; };
+    fatia(30);
+    this.camera.moveStart.addEventListener(() => { fatia(5); this._blocosAte = performance.now() + 20000; });
+    this.camera.moveEnd.addEventListener(() => { fatia(30); this._blocosAte = performance.now() + 20000; this.cena.requestRender(); });
     // 1.91.2: o limite conta da última vez em que o carregamento andou, não só do último movimento
     this.cena.globe.tileLoadProgressEvent.addEventListener(() => { this._blocosAte = performance.now() + 20000; });
     this.cena.postRender.addEventListener(() => {
@@ -194,7 +198,7 @@ export class Globo {
       // (com limite de 20 s depois do último movimento, para não ficar desenhando sem parar se algum bloco nunca chegar)
       const faltaBloco = !this.cena.globe.tilesLoaded;
       const montando = (faltaBloco && agora < (this._blocosAte || 0)) || !this.viewer.dataSourceDisplay.ready || pendente(this.cena.primitives) || pendente(this.cena.groundPrimitives);
-      if (montando || agora < (this._redesenharAte || 0)) setTimeout(() => this.cena.requestRender(), montando ? 60 : 120);
+      if (montando || agora < (this._redesenharAte || 0)) setTimeout(() => this.cena.requestRender(), montando ? 16 : 120);
       // 1.91.2: passado o limite, um quadro a cada 2 s — sem nenhum, os blocos que faltam só chegariam ao mexer no mapa
       else if (faltaBloco && !this._esperaBloco) this._esperaBloco = setTimeout(() => { this._esperaBloco = null; this.cena.requestRender(); }, 2000);
     });
@@ -278,6 +282,18 @@ export class Globo {
     const D = Cesium.SplitDirection;
     if (this.camadaBase) this.camadaBase.splitDirection = this.camadaBaseB ? D.LEFT : D.NONE;
     if (this.camadaBaseB) this.camadaBaseB.splitDirection = D.RIGHT;
+  }
+
+  /**
+   * Pede de novo os blocos de uma camada com o que mudou, sem tirar o desenho atual da tela até o novo chegar (1.93.0).
+   * Devolve false se não der — com blocos ainda chegando, o Cesium pularia alguns —; aí a camada é refeita por inteiro.
+   */
+  recarregarCamada(camada) {
+    const p = camada?.imageryProvider, quadro = this.cena.frameState.frameNumber;
+    if (!p?._reload || !this.cena.globe.tilesLoaded || quadro - (p._recarregou ?? -9) < 3) return false;
+    p._recarregou = quadro; p._reload();
+    this.redesenhar();
+    return true;
   }
 
   definirDivisor(fracao) { this.cena.splitPosition = fracao; this.redesenhar(); }

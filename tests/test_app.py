@@ -1135,3 +1135,26 @@ def test_mapa_parado_descansa_e_filtro_le_so_a_tela(navegador, servidor):
     ctx.close()
     assert 0 < n < 600, n  # na 1.91.1 eram mais de 1.100
     assert vazios and vazios["usados"] and not vazios["vazios"], vazios
+
+
+def test_guarda_codigo_e_dados_por_versao(navegador, servidor):
+    """1.93.0: código e dados guardados no aparelho valem só para a versão publicada; versão nova apaga tudo ao abrir."""
+    ctx = _contexto(navegador, logado=False)
+    p = ctx.new_page()
+    p.goto(f"{servidor}/index.html")
+    p.evaluate("() => navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => true)")
+    p.wait_for_function("navigator.serviceWorker.controller")
+    p.goto(f"{servidor}/index.html")
+    estado = """async () => { const c = await caches.open('bussola-codigo');
+      await (await fetch('data/lugares.json')).text(); await (await fetch('data/associacoes.json')).text();
+      await new Promise((ok) => setTimeout(ok, 500));
+      return { versao: await (await c.match('versao-guardada'))?.text(), chaves: (await c.keys()).map((r) => new URL(r.url).pathname) }; }"""
+    a = p.evaluate(estado)
+    atual = p.evaluate("async () => (await (await fetch('js/config.js?nc=1')).text()).match(/VERSAO = '([^']+)'/)[1]")
+    assert a["versao"] == atual and "/data/lugares.json" in a["chaves"] and "/data/associacoes.json" not in a["chaves"], a
+    p.evaluate("""async () => { const c = await caches.open('bussola-codigo'); await c.put('versao-guardada', new Response('0.0.1'));
+      await c.put('data/so-da-versao-antiga.json', new Response('1')); }""")
+    p.goto(f"{servidor}/index.html")
+    b = p.evaluate(estado)
+    ctx.close()
+    assert b["versao"] == atual and "/data/so-da-versao-antiga.json" not in b["chaves"], b

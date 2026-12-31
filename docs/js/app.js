@@ -408,12 +408,14 @@ async function iniciar() {
   // Refaz os mapas desenhados (fundo Mapa, Ruas e quadras, números das quadras e lotes por bairro).
   const refazerVetoriais = app.refazerMapas = () => {
     novasQuadras();
-    if (globo.chaveBase === 'mapa') globo.definirBase('mapa').catch(() => {});
+    if (globo.chaveBase === 'mapa' && !globo.recarregarCamada(globo.camadaBase)) globo.definirBase('mapa').catch(() => {});
     // A Base Cadastral é desenhada na camada "Ruas e quadras": ligada a Base, a camada entra junto (1.35).
     REALCE.ligado = realce.checked;
     const precisa = realce.checked || BASE.ligado || BASE.atividades; // áreas públicas e imóveis: imoveis.js (1.90)
-    if (globo.camadaRealce) globo.definirRealce(false);
-    if (precisa) globo.definirRealce(true);
+    if (!precisa || !globo.recarregarCamada(globo.camadaRealce)) {
+      if (globo.camadaRealce) globo.definirRealce(false);
+      if (precisa) globo.definirRealce(true);
+    }
     marcarBase();
     lotes._atualizarCamada?.();
   };

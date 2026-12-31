@@ -503,7 +503,7 @@ export class Levantamento {
       ? `${sinal}|${this.globo.chaveBase === 'mapa' ? 'm' : 's'}|${this.opcoes.lotes ? [...this.ocultas].sort().join(',') : '-'}|${[...this.piscam].sort().join(',')}|${this._versaoLotes || 0}|${escolas.map((e) => `${e.i.lote?.i ?? e.i.nome}:${e.cor}`).join(',')}` : '';
     if (assinaturaLotes !== this._assinaturaLotes) {
       this._assinaturaLotes = assinaturaLotes;
-      if (this.camadaLotes) { camadas.remove(this.camadaLotes, true); this.camadaLotes = null; }
+      const anterior = this.camadaLotes; this.camadaLotes = null; // 1.93.0: fica na tela até o desenho novo chegar
       clearInterval(this._tPisca); if (this.camadaPisca) { camadas.remove(this.camadaPisca, true); this.camadaPisca = null; }
       const corEscola = new Map(escolas.filter((e) => e.i.lote).map((e) => [e.i.lote.i, e.cor]));
       const base = assinaturaLotes && this.opcoes.lotes ? this._lotesVisiveis() : [];
@@ -521,16 +521,22 @@ export class Levantamento {
         }
       }
       if (lotes.length) {
-        let o = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
-        for (const l of lotes) { o = Math.min(o, l.ext[0]); s = Math.min(s, l.ext[1]); e = Math.max(e, l.ext[2]); n = Math.max(n, l.ext[3]); }
+        // área fixa, com todos os lotes do levantamento: trocar finalidade ou bairro não muda o tamanho da camada
+        const [o, s, e, n] = [...d.lotes, ...lotes].reduce((r, { ext: x }) => (x ? [Math.min(r[0], x[0]), Math.min(r[1], x[1]), Math.max(r[2], x[2]), Math.max(r[3], x[3])] : r), [Infinity, Infinity, -Infinity, -Infinity]);
         const g = (x, y) => [Cesium.Math.toDegrees(x / R), Cesium.Math.toDegrees(2 * Math.atan(Math.exp(y / R)) - Math.PI / 2)];
         const [ow, ss] = g(o, s), [le, nn] = g(e, n);
         const ret = Cesium.Rectangle.fromDegrees(ow, ss, le, nn);
         // Número do lote: só este (o do levantamento); o desenho cadastral de baixo não escreve número dentro dos
         // bairros da Associação, para não sair dois números (ou "2,3" ao lado de "2" e "3") no mesmo lote.
-        this.camadaLotes = new Cesium.ImageryLayer(new ProvedorLotes({ lotes, retangulo: ret, padraoBase: true,
-          rotulos: () => true, estiloRotulo: () => (this.globo.chaveBase === 'mapa' ? 'mapa' : 'sobre'),
-          credito: 'Levantamento da Associação', nivelMinimo: 11 }), { rectangle: ret });
+        const antes = anterior?.imageryProvider;
+        const mesma = antes && Cesium.Rectangle.equalsEpsilon(antes.rectangle, ret, 1e-12);
+        if (mesma) antes.lotes = lotes;
+        if (mesma && this.globo.recarregarCamada(anterior)) this.camadaLotes = anterior;
+        else {
+          this.camadaLotes = new Cesium.ImageryLayer(new ProvedorLotes({ lotes, retangulo: ret, padraoBase: true,
+            rotulos: () => true, estiloRotulo: () => (this.globo.chaveBase === 'mapa' ? 'mapa' : 'sobre'),
+            credito: 'Levantamento da Associação', nivelMinimo: 11 }), { rectangle: ret });
+        }
         // cor intermitente: o preenchimento dos lotes escolhidos fica numa camada à parte; as divisas e os números não piscam
         const piscam = lotes.filter((l) => l.pisca);
         if (piscam.length) {
@@ -538,9 +544,10 @@ export class Levantamento {
           camadas.add(this.camadaPisca);
           this._tPisca = setInterval(() => { if (document.hidden || !this.camadaPisca) return; this.camadaPisca.alpha = this.camadaPisca.alpha ? 0 : 1; this.globo.cena.requestRender(); }, 700);
         }
-        camadas.add(this.camadaLotes);
+        if (this.camadaLotes === anterior) camadas.raiseToTop(anterior); else camadas.add(this.camadaLotes); // acima da camada que pisca
         this.globo.organizarPilha();
       }
+      if (anterior && anterior !== this.camadaLotes) camadas.remove(anterior, true);
       const sem = !!(this.mostrar && this.opcoes.lotes);
       if (sem !== !!FILTRO_BAIRROS.semNumeroDeLote) { FILTRO_BAIRROS.semNumeroDeLote = sem; this.aoMudarNumeros?.(); }
     }
