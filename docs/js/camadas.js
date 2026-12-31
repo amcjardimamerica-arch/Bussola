@@ -379,7 +379,12 @@ export class Camadas {
     const inp = ev?.target;
     if (!inp || inp.type !== 'checkbox' || !inp.checked) return;
     const pai = this._acimaDe(inp, g);
-    if (pai) { if (!pai.checked) { pai.checked = true; pai.dispatchEvent(new Event('change', { bubbles: true })); } return; }
+    if (pai) {
+      // o de cima já ligado não encerra a subida: o título pode estar desligado acima dele
+      if (pai.checked) this._aoMudarCorpo(g, { target: pai });
+      else { pai.checked = true; pai.dispatchEvent(new Event('change', { bubbles: true })); }
+      return;
+    }
     if (!g.ligado) this.ligar(g.chave, true);
   }
 

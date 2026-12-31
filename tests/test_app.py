@@ -1045,12 +1045,15 @@ def test_botoes_de_camadas_so_para_cima(mapa):
       C.ligar('edificacoes', true); const soTitulo = [ligados(), marcados('edificacoes')]; C.ligar('edificacoes', false);
       caixa('edificacoes', 'Vazios Urbanos').click(); const umItem = [ligados(), marcados('edificacoes')];
       caixa('edificacoes', 'Condomínios').click(); const dois = [caixa('edificacoes', 'Vazios Urbanos').checked, caixa('edificacoes', 'Condomínios').checked, ligados()];
+      caixa('edificacoes', 'Condomínios').click(); C.ligar('edificacoes', false); const desligou = ligados();   // subtítulo segue ligado, título não
+      caixa('edificacoes', 'Condomínios').click(); const religa = [desligou, ligados()];
       for (const i of C.grupo('edificacoes').corpo.querySelectorAll('input[type=checkbox]')) if (i.checked) i.click(); C.ligar('edificacoes', false);
-      return { soTitulo, umItem, dois };
+      return { soTitulo, umItem, dois, religa };
     }""")
     assert r["soTitulo"] == [["edificacoes"], 0], r
     assert r["umItem"] == [["edificacoes"], 2], r   # o marcador e o subtítulo dele
     assert r["dois"] == [True, True, ["edificacoes"]], r
+    assert r["religa"] == [[], ["edificacoes"]], r   # o subtítulo já ligado não interrompe a subida
 
 
 def test_areas_publicas_alternam_de_cor(mapa):
