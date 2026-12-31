@@ -6,7 +6,7 @@
 // As linhas da cidade são montadas para a área vista (até ~9 km de altura); as vias propostas, de uma vez.
 import { consultarOuServidor } from './banco.js';
 import { CFG } from './config.js';
-import { el } from './util.js';
+import { el, imagemUnica } from './util.js';
 import { noChao } from './globo.js';
 import { ProvedorCanvas, Quadro } from './mapavetorial.js';
 
@@ -277,13 +277,13 @@ export class Vias {
       for (const f of await this._terminais) {
         if (f.geometry?.x == null) continue;
         const ent = this.fonte.entities.add({ position: noChao(f.geometry.x, f.geometry.y),
-          billboard: { image: terminalIcone(), width: 30, height: 30, disableDepthTestDistance: Number.POSITIVE_INFINITY } });
+          billboard: { image: imagemUnica(terminalIcone()), width: 30, height: 30, disableDepthTestDistance: Number.POSITIVE_INFINITY } });
         ent.terminal = { a: f.attributes, lon: f.geometry.x, lat: f.geometry.y };
       }
     }
     for (const p of paradas) {
       const ent = this.fonte.entities.add({ position: noChao(p.lon, p.lat),
-        billboard: { image: paradaIcone(), width: 20, height: 20, disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        billboard: { image: imagemUnica(paradaIcone()), width: 20, height: 20, disableDepthTestDistance: Number.POSITIVE_INFINITY,
           distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, ALTURA_MAX) } });
       ent.parada = p;
     }

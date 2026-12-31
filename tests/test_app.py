@@ -1083,3 +1083,16 @@ def test_transito_no_painel_camadas(mapa):
     assert r["titulo"] == "Vias e Mobilidade" and not r["transito"] and not r["notas"] and not r["noticias"], r
     assert r["subt"] == ["Sinalização Semafórica", "Fiscalização Eletrônica", "Sinalização Horizontal e Dispositivos"], r
     assert r["semaforos"] and r["desligado"], r
+
+def test_filtros_corrigidos_na_1_91_1(mapa):
+    """1.91.1: Risco Geológico liga o desenho; Subzona Fiscal tem a área de cada registro; milhares de ícones usam a mesma imagem."""
+    r = mapa.evaluate("""async () => {
+      const C = bussola.camadas; await C.montarTodos?.(); const G = C.grupo('meio'), cx = G.corpo.querySelector('input[data-tema="Mapa_MeioAmbiente"][data-id="14"]');
+      cx.click(); await new Promise((ok) => setTimeout(ok, 400)); const liga = C.geo360.externo.risco; cx.click(); C.ligar('meio', false);
+      await new Promise((ok) => setTimeout(ok, 400)); const desliga = C.geo360.externo.risco;
+      const { consultarOuServidor } = await import('./js/banco.js');
+      const f = (await consultarOuServidor('Mapa_Fiscalizacao', 0, { f: 'json', where: '1=1', outFields: '*', returnGeometry: 'true', outSR: '4326' })).features;
+      const { imagemUnica } = await import('./js/util.js'), c = document.createElement('canvas'), a = imagemUnica(c);
+      return { liga, desliga, n: f.length, comArea: f.filter((x) => x.geometry?.rings?.length).length, igual: a === imagemUnica(c) && a.startsWith('data:image/png') };
+    }""")
+    assert r == {"liga": True, "desliga": False, "n": 1209, "comArea": 1209, "igual": True}, r

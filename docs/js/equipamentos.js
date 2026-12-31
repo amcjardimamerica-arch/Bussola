@@ -7,7 +7,7 @@ import { consultarOuServidor } from './banco.js';
 import { CFG } from './config.js';
 import { noChao } from './globo.js';
 import { ProvedorCanvas, Quadro } from './mapavetorial.js';
-import { fmtNum, el } from './util.js';
+import { fmtNum, el, imagemUnica } from './util.js';
 
 // Grande Equipamento (1.68): em vez de um ícone, a ÁREA de ocupação de cada equipamento (preenchida) e, em volta, a
 // sua área de influência (faixa translúcida); a cor muda com o tamanho da área ocupada.
@@ -147,7 +147,7 @@ export class Equipamentos {
     this.fonte.entities.removeAll();
     for (const [k, lista] of listas) for (const it of lista) {
       const ent = this.fonte.entities.add({ position: noChao(it.c[0], it.c[1]),
-        billboard: { image: icone(k), width: k === 'grande' ? 26 : ['escolaPart', 'saudePart'].includes(k) ? 11 : 22, height: k === 'grande' ? 26 : ['escolaPart', 'saudePart'].includes(k) ? 11 : 22, disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        billboard: { image: imagemUnica(icone(k)), width: k === 'grande' ? 26 : ['escolaPart', 'saudePart'].includes(k) ? 11 : 22, height: k === 'grande' ? 26 : ['escolaPart', 'saudePart'].includes(k) ? 11 : 22, disableDepthTestDistance: Number.POSITIVE_INFINITY,
           distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, k === 'grande' ? 40000 : 12000) } });
       ent.equipamento = { tipo: k, a: it.a, c: it.c };
     }

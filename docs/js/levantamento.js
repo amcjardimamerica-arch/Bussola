@@ -4,7 +4,7 @@
 // data/levantamento-detalhes.json (fichas e busca, em segundo plano) — scripts/dividir_levantamento.py.
 import { noChao } from './globo.js';
 import { CFG } from './config.js';
-import { el, aviso, fmtNum, pedirJSON, semAcento, memoria } from './util.js';
+import { el, aviso, fmtNum, pedirJSON, semAcento, memoria, imagemUnica } from './util.js';
 import { ProvedorLotes, ProvedorDesenho, FILTRO_BAIRROS } from './mapavetorial.js';
 import { Postes, bocaPx } from './postes.js';
 import { fichaLote, lerClassificacao } from './fichalote.js';
@@ -605,7 +605,7 @@ export class Levantamento {
       const codigo = b.v[kc];
       const ent = this.fixos.entities.add({ show: false, position: noChao(b.v[klo], b.v[kla]),
         // Mesma premissa das luminárias (postes.js): mínimo até 1 km de câmera, crescendo até 5 km; some acima de 6 km.
-        billboard: { image: this._iconeBoca(b.v[kn], manutencao.tem(codigo), /alerta/.test(b.icone || '')),
+        billboard: { image: imagemUnica(this._iconeBoca(b.v[kn], manutencao.tem(codigo), /alerta/.test(b.icone || ''))),
           width: this._escalaBoca(), height: this._escalaBoca(),
           disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 6000) } });
       ent.lvFixo = { grupo: 'boca', bairro: b.v[kb], codigo, n: b.v[kn], alerta: /alerta/.test(b.icone || '') };
@@ -677,7 +677,7 @@ export class Levantamento {
     if (!this.fixos) return;
     for (const ent of this.fixos.entities.values) {
       const f = ent.lvFixo;
-      if (f?.grupo === 'boca') ent.billboard.image = this._iconeBoca(f.n, manutencao.tem(f.codigo), f.alerta);
+      if (f?.grupo === 'boca') ent.billboard.image = imagemUnica(this._iconeBoca(f.n, manutencao.tem(f.codigo), f.alerta));
     }
     this.globo.redesenhar();
   }
