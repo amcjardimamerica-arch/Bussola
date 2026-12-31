@@ -3,10 +3,14 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
+import subprocess
+from pathlib import Path
 
+import pytest
 from shapely.geometry import Point, Polygon, shape
 
-from conftest import DADOS, ler
+from conftest import DADOS, DOCS, ler
 
 KM2_POR_GRAU2 = (111.32 ** 2) * math.cos(math.radians(16.69))
 VIZINHOS_COM_DIVISA = {"Abadia de Goiás", "Aparecida de Goiânia", "Goianira", "Goianápolis", "Nerópolis",
@@ -390,3 +394,21 @@ def test_banco_gravavel_chave_cifrada_e_nenhum_segredo_no_site():
                 assert not segredo.search(arq.read_text(encoding="utf-8", errors="ignore")), arq
     js = (raiz / "docs/js/gravacao.js").read_text(encoding="utf-8")
     assert "AES-GCM" in js and "PBKDF2" in js and "localStorage.setItem(chaveLocal()" in js
+
+
+def test_banco_leve_igual_ao_completo():
+    """1.96.0: os arquivos leves (só para desenhar) têm os mesmos blocos, registros, geometrias e valores dos completos."""
+    BANCO = DOCS / "banco"
+    camadas = [(s, i, c) for s, v in json.loads((BANCO / "manifesto.json").read_text(encoding="utf-8"))["servicos"].items() for i, c in v["camadas"].items() if c.get("leve") is not None]
+    assert len(camadas) >= 15
+    for s, i, c in camadas:
+        partes = [str(c["z"]), *([f"v{c['zv']}"] if c.get("zv") is not None else [])] if c.get("z") is not None else ["."]
+        for parte in partes:
+            nomes = [{a.name for a in (BANCO / raiz / s / i / parte).glob("*.json.gz")} for raiz in ("dados", "leve")]
+            assert nomes[0] == nomes[1], (s, i, parte, "rodar scripts/banco_leve.py")
+    if not shutil.which("node"):
+        pytest.skip("sem node para comparar o conteúdo")
+    r = subprocess.run(["node", str(Path(__file__).with_name("equivalencia_leve.mjs")), str(DOCS)], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[-800:]
+    d = json.loads(r.stdout)
+    assert d["comparadas"] > 100000 and not d["erros"], d["erros"][:5]

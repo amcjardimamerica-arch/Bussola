@@ -175,6 +175,21 @@ export function infoCamada(S, id) {
   return { ...c, _s: S, _id: String(id) };
 }
 
+/** A mesma camada pelos arquivos leves (docs/banco/leve, scripts/banco_leve.py), se eles tiverem todos os campos pedidos (1.96.0). */
+function comLeve(info, campos) {
+  if (!info?.leve) return info;
+  const tem = new Set(info.leve.map((c) => c.toLowerCase()));
+  return campos.every((c) => tem.has(String(c).toLowerCase())) ? { ...info, campos: info.leve, pessoais: undefined, _pasta: 'leve' } : info;
+}
+/** Campos citados numa consulta de área do mapa, ou null se ela precisar do registro completo. */
+function camposCitados(p) {
+  if (!p.geometry || p.objectIds || p.orderByFields) return null;
+  const c = String(p.outFields || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (!c.length || c.includes('*')) return null;
+  const filtro = (String(p.where || '').replace(/'[^']*'/g, ' ').match(/[A-Za-z_][\w.]*/g) || []).filter((x) => !/^(and|or|not|in|like|is|null|between|upper|lower|date|timestamp)$/i.test(x));
+  return [...c, ...filtro];
+}
+
 export async function metadados(S, id) {
   return lerArquivo(`servicos/${S}/${id}.json`);
 }
@@ -236,12 +251,12 @@ function naCaixaDoArquivo(arquivo, chaveBloco, info, ext) {
 /** Como feicoesNaExtensao, mas devolve só as feições cuja caixa toca a extensão (sem varrer o arquivo inteiro). */
 export async function feicoesNaCaixa(info, ext, sinal) {
   const S = info._s, id = info._id;
-  if (info.z == null) return naCaixaDoArquivo(await lerDados(`dados/${S}/${id}/todos.json.gz`, info, sinal), null, info, ext);
+  if (info.z == null) return naCaixaDoArquivo(await lerDados(`${info._pasta || 'dados'}/${S}/${id}/todos.json.gz`, info, sinal), null, info, ext);
   let blocos, visao = false;
   if (blocosNaExtensao(info, ext, false, true) > 16 && info.zv != null) { blocos = blocosNaExtensao(info, ext, true); visao = true; }
   else { blocos = blocosNaExtensao(info, ext); if (blocos.length > 150) throw new NaoSuportado('muitos blocos'); }
   const pasta = visao ? `v${info.zv}` : info.z;
-  const caminho = (b) => (b === 'grandes' ? `dados/${S}/${id}/grandes.json.gz` : `dados/${S}/${id}/${pasta}/${b}.json.gz`);
+  const caminho = (b) => (b === 'grandes' ? `${info._pasta || 'dados'}/${S}/${id}/grandes.json.gz` : `${info._pasta || 'dados'}/${S}/${id}/${pasta}/${b}.json.gz`);
   const lista = info.grandes ? [...blocos, 'grandes'] : blocos;
   const partes = await Promise.all(lista.map((b) => lerDados(caminho(b), info, sinal).then((a) => naCaixaDoArquivo(a, visao && b !== 'grandes' ? null : b, info, ext))));
   return partes.flat();
@@ -294,7 +309,7 @@ export function blocosNaExtensao(info, ext, visao = false, contar = false) {
 
 export async function feicoesDosBlocos(info, blocos, visao = false) {
   const S = info._s, id = info._id, pasta = visao ? `v${info.zv}` : info.z;
-  const caminho = (b) => (b === 'grandes' ? `dados/${S}/${id}/grandes.json.gz` : `dados/${S}/${id}/${pasta}/${b}.json.gz`);
+  const caminho = (b) => (b === 'grandes' ? `${info._pasta || 'dados'}/${S}/${id}/grandes.json.gz` : `${info._pasta || 'dados'}/${S}/${id}/${pasta}/${b}.json.gz`);
   const lista = info.grandes && !blocos.includes('grandes') ? [...blocos, 'grandes'] : blocos;
   const arqs = await Promise.all(lista.map((b) => lerDados(caminho(b), info).then((a) => feicoes(a, visao && b !== 'grandes' ? null : b, info))));
   return arqs.flat();
@@ -312,7 +327,7 @@ export async function feicoesNaExtensao(info, ext) {
 
 export async function todasFeicoes(info) {
   const S = info._s, id = info._id;
-  if (info.z == null) return feicoes(await lerDados(`dados/${S}/${id}/todos.json.gz`, info), null, info);
+  if (info.z == null) return feicoes(await lerDados(`${info._pasta || 'dados'}/${S}/${id}/todos.json.gz`, info), null, info);
   if ((info.blocos || []).length > 60) throw new NaoSuportado('camada grande: consulta sem área nem índice');
   return feicoesDosBlocos(info, info.blocos);
 }
@@ -541,8 +556,10 @@ export async function consultar(S, id, p) {
 }
 
 export async function consultarSemMedida(S, id, p) {
-  const info = infoCamada(S, id);
+  let info = infoCamada(S, id);
   if (!info) throw new NaoSuportado(`${S}/${id} fora do banco`);
+  const citados = info.leve && camposCitados(p);
+  if (citados) info = comLeve(info, citados);
   if (p.outStatistics || p.groupByFieldsForStatistics || p.returnDistinctValues === 'true') throw new NaoSuportado('estatísticas');
   const meta = await metadados(info._s, info._id);
   const { lista, q, ids } = await candidatos(info, p);
@@ -733,7 +750,7 @@ export const legenda = (S) => lerArquivo(`servicos/${S}/legend.json`);
  *      caixas (4 por feição), valores: [[...] por feição, na ordem de campos] }
  */
 export async function feicoesParaDesenho(S, camada, ext, campos = [], sinal) {
-  const info = infoCamada(S, camada);
+  const info = comLeve(infoCamada(S, camada), campos);
   if (!info?.geo) return null;
   const fs = await feicoesNaCaixa(info, ext, sinal);
   const todos = camposDe(info).map((c) => c.toLowerCase());
