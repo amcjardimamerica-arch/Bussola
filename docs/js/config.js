@@ -1,11 +1,13 @@
 // Configuração da Bússola. Tudo que depende de endereço externo fica aqui.
-export const VERSAO = '1.91.2';
+export const VERSAO = '1.92.0';
 
 // Endereços do Mapa Fácil: servem só de NOME das consultas, que o banco local responde (banco.js). A política de
 // segurança das páginas (CSP) não deixa o navegador se conectar a eles.
 const REST = 'https://portalmapa.goiania.go.gov.br/servicogyn/rest/services';
 
 export const CFG = {
+  // Cadastro dos lotes no Google Drive (1.92): endereço /exec do App da Web de scripts/cadastro-associacao.gs; vazio = só no aparelho
+  cadastroAssociacao: { url: 'https://script.google.com/macros/s/AKfycbxoVOSdvq8ZgGVZy9VkQYMFnlLSIXj_qE-K2bccUVNtxalESnBEZEC0msXWFHDPDXAs/exec' },
   dados: 'data/',
   portal: 'https://portalmapa.goiania.go.gov.br/mapafacil/',
   rest: REST,

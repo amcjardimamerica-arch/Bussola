@@ -58,6 +58,7 @@ def _contexto(navegador, logado=True, **extra):
     # bypass_csp: o Playwright avalia expressões com eval, que a política de segurança da página (CSP) bloqueia.
     ctx = navegador.new_context(viewport={"width": 1280, "height": 800}, bypass_csp=True, **extra)
     ctx.route("**/acesso/usuarios.json", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(USUARIOS_TESTE)))
+    ctx.route("https://script.google.com/**", lambda r: r.abort())  # os testes nunca escrevem na planilha da Associação
     # O acesso de teste pertence à associação do Jardim América (o arquivo real lista só os logins reais).
     ass = json.loads((DOCS / "data" / "associacoes.json").read_text(encoding="utf-8"))
     ass["associacoes"][0]["logins"] = ass["associacoes"][0]["logins"] + ["teste"]
@@ -1007,6 +1008,7 @@ def test_mapa_abre_com_a_trava_de_seguranca(navegador, servidor):
     import time as _t
     ctx = navegador.new_context(viewport={"width": 1280, "height": 800})
     ctx.route("**/acesso/usuarios.json", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(USUARIOS_TESTE)))
+    ctx.route("https://script.google.com/**", lambda r: r.abort())  # os testes nunca escrevem na planilha da Associação
     ctx.add_init_script(f"localStorage.setItem('bussola:sessao', JSON.stringify({json.dumps(SESSAO_TESTE)}))")
     ctx.add_init_script("window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI + ' ' + (e.sourceFile || '').split('/').pop() + ':' + e.lineNumber + ':' + e.columnNumber));")
     p = ctx.new_page()
@@ -1083,6 +1085,34 @@ def test_transito_no_painel_camadas(mapa):
     assert r["titulo"] == "Vias e Mobilidade" and not r["transito"] and not r["notas"] and not r["noticias"], r
     assert r["subt"] == ["Sinalização Semafórica", "Fiscalização Eletrônica", "Sinalização Horizontal e Dispositivos"], r
     assert r["semaforos"] and r["desligado"], r
+
+
+def test_cadastro_do_lote_no_google_drive(mapa):
+    """1.92: com o Drive ligado, o cadastro salvo vai para lá sem senha, inclusive o salvo durante a leitura, e volta noutro aparelho."""
+    r = mapa.evaluate("""async () => {
+      const { CadastroAssociacao, quadroDoLote } = await import('./js/cadastrolote.js'), { CFG } = await import('./js/config.js');
+      const limpa = () => { for (const k of Object.keys(localStorage)) if (/^bussola:cadastro-(lotes|drive):teste$/.test(k)) localStorage.removeItem(k); }; limpa();
+      const antes = [CFG.cadastroAssociacao, window.fetch, window.bussolaSessao], drive = {}, pedidos = []; let falha = false;
+      CFG.cadastroAssociacao = { url: '' }; const semDrive = new CadastroAssociacao('teste').situacaoDrive;
+      CFG.cadastroAssociacao = { url: 'https://drive.teste/exec' }; window.bussolaSessao = { ...antes[2], chaveCadastro: 'a'.repeat(64) };
+      window.fetch = async (u, o) => { if (u !== 'https://drive.teste/exec') return antes[1](u, o);
+        const p = JSON.parse(o.body); pedidos.push(p.acao); await new Promise((ok) => setTimeout(ok, 20));
+        if (falha) return new Response('{"erro":"fora do ar"}'); if (p.acao === 'gravar') drive[p.lote] = p.dados;
+        return new Response(JSON.stringify({ ok: true, lotes: p.acao === 'ler' ? { ...drive } : undefined })); };
+      try {
+        const c = new CadastroAssociacao('teste'); // já começa lendo
+        await c.salvar('X|1|2', { uso: 'comercial', org: 'individual', ocupantes: [{ tipo: 'comercial', loja: 'Loja A' }] });
+        const durante = { ...drive['X|1|2'] }; falha = true; await c.salvar('X|1|3', { uso: 'vago' }); const erro = c.situacaoDrive, local = !!c.de('X|1|3');
+        falha = false; await c.sincronizarDrive(); const reenviou = !!drive['X|1|3'], n = pedidos.length; await c.sincronizarDrive(); const semRepetir = pedidos.length - n;
+        const nota = quadroDoLote({ cadastro: c, chave: 'X|1|2', extra: {} }).querySelector('.cl-rodape').textContent;
+        limpa(); const outro = new CadastroAssociacao('teste'); await outro.sincronizarDrive();
+        return { semDrive, durante: durante.uso, erro, local, reenviou, semRepetir, nota, outro: Object.keys(outro.lotes).sort() };
+      } finally { [CFG.cadastroAssociacao, window.fetch, window.bussolaSessao] = antes; limpa(); }
+    }""")
+    assert "ainda não ligado" in r["semDrive"] and r["durante"] == "comercial", r
+    assert "fora do ar" in r["erro"] and r["local"] and r["reenviou"] and r["semRepetir"] == 1, r
+    assert "Guardado no Google Drive" in r["nota"] and r["outro"] == ["X|1|2", "X|1|3"], r
+
 
 def test_filtros_corrigidos_na_1_91_1(mapa):
     """1.91.1: Risco Geológico liga o desenho; Subzona Fiscal tem a área de cada registro; milhares de ícones usam a mesma imagem."""
