@@ -475,7 +475,8 @@ export class ProvedorVetorial extends ProvedorCanvas {
     const [limites, quadras, vias, lotes, atividades, npo] = await Promise.all([
       baseVe('divisas') ? consultar(2, { ...comum, outFields: 'OBJECTID', where: '1=1', maxAllowableOffset: String(Math.max(1, q.mpp)) }, cancelada).catch(() => []) : [],
       ver.quadras ? consultar(1, { ...comum, outFields: ver.numeroQuadra ? 'nm_qdr' : 'OBJECTID', where: '1=1' }, cancelada).catch(() => []) : [],
-      consultar(7, { ...comum, outFields: 'nm,in_hie', where: filtroVias }, cancelada).catch(() => []),
+      // no satélite, as vias só são lidas quando algo delas vai ser desenhado (1.91.2)
+      (!sobre || REALCE.ligado || (BASE.ligado && (ver.ruas === true || (BASE.segmentos && !SEGMENTOS.lista)))) ? consultar(7, { ...comum, outFields: 'nm,in_hie', where: filtroVias }, cancelada).catch(() => []) : [],
       // Divisas dos lotes dentro das quadras, carregadas por bloco do mapa conforme a aproximação.
       (ver.lotes || ver.npo || ver.atividades) ? consultar(0, { ...comum, outFields: (ver.numeroLote || ver.npo) ? 'nm_lot' : 'OBJECTID', where: '1=1',
         maxAllowableOffset: String(Math.max(0.15, q.mpp * 0.5)) }, cancelada).catch(() => []) : [],

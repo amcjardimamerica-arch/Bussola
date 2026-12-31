@@ -25,9 +25,11 @@ const R_T = 6378137, mxT = (lon) => (lon * Math.PI / 180) * R_T, myT = (lat) => 
 // 1.81: delimitação do lote de cada escola (azul) e estabelecimento de saúde (vermelho) particular: o lote do cadastro
 // que contém o ponto, desenhado nos blocos do mapa a partir de 2 km
 class ProvedorLotesDosPontos extends ProvedorCanvas {
-  constructor(grupos, retangulo) { super({ retangulo, nivelMinimo: 14 }); this.grupos = grupos; }
+  constructor(grupos, retangulo) { super({ retangulo, nivelMinimo: 9 }); this.grupos = grupos; }
   async requestImage(x, y, nivel) {
-    const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), T = this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
+    if (nivel < 13) return this._tela(); // ver ProvedorImoveis (1.91.2)
+    const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), T = nivel < 14 ? this._T * 2 : this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
+    if (T !== this._T) tela.width = tela.height = T;
     const dentroRet = (p) => p[0] >= ret.west && p[0] <= ret.east && p[1] >= ret.south && p[1] <= ret.north;
     const pts = this.grupos.flatMap(({ cor, lista }) => lista.filter((e) => dentroRet(e.m)).map((e) => ({ cor, m: e.m })));
     if (!pts.length) return tela;

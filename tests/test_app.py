@@ -1096,3 +1096,27 @@ def test_filtros_corrigidos_na_1_91_1(mapa):
       return { liga, desliga, n: f.length, comArea: f.filter((x) => x.geometry?.rings?.length).length, igual: a === imagemUnica(c) && a.startsWith('data:image/png') };
     }""")
     assert r == {"liga": True, "desliga": False, "n": 1209, "comArea": 1209, "igual": True}, r
+
+
+def test_mapa_parado_descansa_e_filtro_le_so_a_tela(navegador, servidor):
+    """1.91.2: sem nada marcado o mapa para de desenhar; um filtro de lotes lê a área da tela, não a cidade inteira."""
+    ctx = _contexto(navegador)
+    p = ctx.new_page()
+    p.set_default_timeout(180_000)
+    lidos = []
+    p.on("request", lambda r: "/banco/" in r.url and lidos.append(r.url))
+    p.goto(f"{servidor}/sistema.html#ed=0&r=0")
+    p.wait_for_function("window.bussola && bussola.pronto")
+    p.evaluate("""() => { bussola.globo.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(-49.2817, -16.7047, 900) });
+      window.__q = 0; bussola.globo.cena.postRender.addEventListener(() => { window.__q++; }); }""")
+    # até 60 s para terminar de carregar; depois, 3 s seguidos sem nenhum quadro novo
+    quadros = p.evaluate("""async () => { let n = -1; for (let i = 0; i < 20 && n; i++) {
+      const a = window.__q; await new Promise((ok) => setTimeout(ok, 3000)); n = window.__q - a; } return n; }""")
+    assert quadros == 0, quadros
+    lidos.clear()
+    p.evaluate("""async () => { const C = bussola.camadas; await C.montarTodos?.();
+      [...document.querySelectorAll('#lista-camadas label')].find((l) => l.textContent.trim() === 'Condomínios').querySelector('input').click(); }""")
+    p.wait_for_timeout(3000)
+    p.wait_for_function("bussola.globo.cena.globe.tilesLoaded", polling=1000)
+    ctx.close()
+    assert 0 < len(lidos) < 600, len(lidos)  # na 1.91.1 eram mais de 1.100

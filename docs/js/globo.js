@@ -178,7 +178,7 @@ export class Globo {
       for (let i = 0; i < n; i++) {
         const p = col.get(i);
         if (!p || p.show === false) continue;
-        if (p.ready === false) return true;
+        if (p.ready === false && p.length !== 0) return true; // coleção vazia nunca fica pronta (1.91.2)
         if (typeof p.length === 'number' && typeof p.get === 'function' && pendente(p, nivel + 1)) return true;
       }
       return false;

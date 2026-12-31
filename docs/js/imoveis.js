@@ -61,11 +61,15 @@ class ProvedorAreas extends ProvedorCanvas {
 /** Lotes por classe (V, H, Z e o que sobra, C). `soContorno`: só a linha dos vazios, na camada intermitente. */
 class ProvedorImoveis extends ProvedorCanvas {
   constructor(dados, classes, retangulo, soContorno = false) {
-    super({ retangulo, nivelMinimo: 14, credito: 'Lotes: Prefeitura de Goiânia' });
+    super({ retangulo, nivelMinimo: 9, credito: 'Lotes: Prefeitura de Goiânia' });
     Object.assign(this, { dados, classes: new Set(classes), soContorno });
   }
   async requestImage(x, y, nivel, request) {
-    const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), q = new Quadro(ret, this._T), tela = this._tela(), g = tela.getContext('2d');
+    // 1.91.2: com nível mínimo 14 o Cesium pedia a cidade inteira nesse nível (420 blocos) antes de desenhar a tela.
+    // Abaixo do 13 o bloco sai vazio; no 13 a tela dobra de tamanho, para a linha ter a mesma espessura do 14.
+    if (nivel < 13) return this._tela();
+    const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), T = nivel < 14 ? this._T * 2 : this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
+    if (T !== this._T) tela.width = tela.height = T;
     const ac = new AbortController(), vigia = setInterval(() => { if (request?.state === window.Cesium.RequestState.CANCELLED) ac.abort(); }, 100);
     let feicoes;
     try {
