@@ -229,6 +229,8 @@ export class ProvedorTema {
   _visivel(meta, nivel, info) {
     // 1.60: Divisas de Macrozona e de Região Administrativa aparecem em qualquer altura
     if (info && info._s === 'Mapa_Limites' && [3, 4, 5, 6].includes(Number(info._id))) return true; // 3: circunscrição do Registro de Imóveis (1.66)
+    // 1.90: Patrimônio Histórico em qualquer altura
+    if (info && (info._s === 'Mapa_PatrimonioHistorico' || (this.S === 'Mapa_PontosNotaveis' && this.ids.includes(3) && Number(info._id) === 3))) return true;
     if (info && proprietario(info)) return ALTURA_DESENHO.camera <= 5000;
     if (info && info._s === 'Mapa_Sanemanento') return ALTURA_DESENHO.camera <= 10000; // 1.68: redes de esgoto e água abaixo de 10 km // 1.67: aparece com 5 km de altura ou menos
     const escala = ESCALA_N0 / 2 ** nivel;

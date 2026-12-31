@@ -8,7 +8,7 @@ const dentro = (aneis, x, y) => { let d = false; for (const a of aneis) for (let
 
 class ProvedorUT extends ProvedorCanvas {
   constructor(lista, retangulo) { super({ retangulo, nivelMinimo: 10 }); this.lista = lista; }
-  requestImage(x, y, nivel) {
+  async requestImage(x, y, nivel) {
     const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), T = this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
     const vis = this.lista.filter((e) => !(e.b[2] < ret.west || e.b[0] > ret.east || e.b[3] < ret.south || e.b[1] > ret.north));
     g.beginPath(); for (const e of vis) q.caminho(g, e.m);

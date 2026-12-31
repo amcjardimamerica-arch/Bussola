@@ -2,6 +2,7 @@
 // (número de pavimentos × altura por pavimento, sobre a base aproximada do lote) e prédios conferidos pelo IPTU
 // (predios.json: desenho do Mapa Fácil ou base estimada pela imagem de satélite).
 import { CFG } from './config.js';
+import { lerImoveis } from './imoveis.js';
 import { el, pedirJSON, semAcento, debounce, fmtNum, aviso } from './util.js';
 
 const Cesium = window.Cesium;
@@ -28,6 +29,7 @@ export class Edificios {
   /** Uso do prédio: o do levantamento (campo `uso`) ou, no cadastro do Mapa Fácil, residencial quando há apartamentos. */
   usoDe(e) {
     if (e.uso) return e.uso;
+    if (this.usos?.[e.id]) return this.usos[e.id]; // uso predominante das inscrições do lote (1.90)
     return e.a > 0 ? 'residencial' : 'indefinido';
   }
 
@@ -41,6 +43,7 @@ export class Edificios {
     if (this.lista.length) return;
     const d = await pedirJSON(`${CFG.dados}edificios.json`, { tempo: 60000 });
     this.mpp = d.metros_por_pavimento || 3;
+    this.usos = await lerImoveis().then((x) => x.uso).catch(() => null);
     let lista = d.edificios;
     // Prédios e condomínios conferidos pelo IPTU de cada lote (levantamento da Associação): substituem os do cadastro
     // "Edifício em altura" no mesmo lote e acrescentam os que o Mapa Fácil não traz.
@@ -96,8 +99,8 @@ export class Edificios {
   }
 
   /** Edifícios a desenhar: todos (cidade) ou os que ficam dentro dos bairros escolhidos. */
-  _visiveis() {
-    if (this.cidade) return this.lista;
+  _visiveis(soBairros = false) {
+    if (this.cidade && !soBairros) return this.lista;
     const dentro = (aneis, x, y) => {
       let d = false;
       for (const a of aneis) for (let i = 0, j = a.length - 1; i < a.length; j = i++) {
@@ -181,7 +184,8 @@ export class Edificios {
     // "quebrava" onde o terreno do lote tem desnível: o chão atravessava o teto e as paredes. Pintado no chão, o lote
     // aparece inteiro e acompanha o relevo; o número do lote é o do próprio mapa.
     const ehChao = (e) => e.uso === 'horizontal';
-    this._chao(lista.filter(ehChao));
+    // 1.90: em Condomínios, o horizontal é só o lote (imoveis.js); o chão pintado fica para os bairros ligados à parte
+    this._chao(this.bairros.size ? this._visiveis(true).filter(ehChao) : []);
     const instancias = lista.flatMap((e, j) => (ehChao(e) ? [] : this._partes(e)).map((anel, k) => new Cesium.GeometryInstance({
       id: this._id(e.i, k),
       geometry: new Cesium.PolygonGeometry({
@@ -271,19 +275,15 @@ export class Edificios {
   /** Monta os controles no projeto Edificações do painel Camadas. */
   montarEm(caixa) {
     this.raiz = caixa;
-    // 1.79: o marcador de Prédios guarda só o seu estado; os prédios aparecem com ele, o subtítulo e o título ligados
-    this.chave = el('input', { type: 'checkbox', id: 'edi-liga', checked: this.cidade, onchange: (ev) => { this.marcado = ev.target.checked; this.ligar(this.marcado && (this.portao ? this.portao() : true)); } });
+    // 1.90: o marcador é "Condomínios" (camadas.js); aqui ficam os bairros ligados à parte e a barra de pavimentos
     this.caixaBairros = el('div', { class: 'edi-bairros' });
     this.detalhes = el('div', { id: 'edi-detalhes' });
-    caixa.append(
-      el('label', { class: 'item-marcacao mostrar' }, this.chave, el('span', {}, 'Prédios')), // marcador, como os demais itens (1.66)
-      this.caixaBairros, this.detalhes);
+    caixa.append(this.caixaBairros, this.detalhes);
     this._sincronizar();
     if (this.lista.length) this._montarPainel();
   }
 
   _sincronizar() {
-    if (this.chave) this.chave.checked = this.cidade;
     if (!this.caixaBairros) return;
     this.caixaBairros.textContent = '';
     if (this.bairros.size) {

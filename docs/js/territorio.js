@@ -91,7 +91,7 @@ export class ProvedorMascara {
   getTileCredits() { return undefined; }
   pickFeatures() { return undefined; }
 
-  requestImage(x, y, nivel) {
+  async requestImage(x, y, nivel) {
     return Promise.resolve(this.desenhar(x, y, nivel));
   }
 

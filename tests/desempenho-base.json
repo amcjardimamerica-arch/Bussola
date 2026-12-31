@@ -1290,5 +1290,63 @@
    "cpu_lenta": 2,
    "processadores": 1
   }
+ },
+ "1.91.0": {
+  "etapas": {},
+  "contadores": {
+   "bytes": 2940401,
+   "pedidos": 25,
+   "cacheMemoria": 28,
+   "cacheDisco": 0,
+   "cancelados": 0
+  },
+  "tarefasLongas": {
+   "n": 413,
+   "max": 1563,
+   "acimaDe50": 413
+  },
+  "memoria": 133,
+  "workersAtivos": 1,
+  "workers": [
+   {
+    "etapas": {
+     "baixar": {
+      "n": 25,
+      "media": 15.9,
+      "p95": 27.7,
+      "max": 35.1
+     },
+     "interpretar": {
+      "n": 25,
+      "media": 6.4,
+      "p95": 18.5,
+      "max": 78
+     },
+     "descompactar": {
+      "n": 17,
+      "media": 21.2,
+      "p95": 86.8,
+      "max": 86.8
+     },
+     "filtrar": {
+      "n": 11,
+      "media": 99.5,
+      "p95": 343.9,
+      "max": 343.9
+     }
+    },
+    "contadores": {
+     "bytes": 2940401,
+     "pedidos": 25,
+     "cacheMemoria": 28,
+     "cacheDisco": 0,
+     "cancelados": 0
+    }
+   }
+  ],
+  "ambiente": {
+   "cpu_lenta": 4,
+   "processadores": 2
+  }
  }
 }

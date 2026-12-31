@@ -47,7 +47,7 @@ class ProvedorLotesDosPontos extends ProvedorCanvas {
 
 class ProvedorGrandes extends ProvedorCanvas {
   constructor(lista, retangulo) { super({ retangulo, nivelMinimo: 9 }); this.lista = lista; }
-  requestImage(x, y, nivel) {
+  async requestImage(x, y, nivel) {
     const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), T = this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
     const mpp = (ret.east - ret.west) / T, folga = 450;
     g.lineJoin = 'round';

@@ -231,7 +231,7 @@ export class Vias {
     this._camada('rotas', !!this.op.rotas);
     if (this.op.rotas && !this._linhasProntas) this.linhasOnibus().then((l) => { this._linhasProntas = l; }); this._camada('terra', !!this.op.semAsfalto); this._camada('propostas', !!this.op.propostas);
     clearInterval(this._animando); this._animando = null;
-    if (this.op.semAsfalto) this._animando = setInterval(() => { if (document.hidden) return; const c = this._camadas?.terra; if (c) { c.show = !c.show; this.globo.cena.requestRender(); } }, 1000);
+    if (this.op.semAsfalto) this._animando = setInterval(() => { if (document.hidden) return; const c = this._camadas?.terra; if (c) { c.alpha = c.alpha ? 0 : 1; this.globo.cena.requestRender(); } }, 1000);
     this.globo.redesenhar();
     this._chave = null;
     this.atualizar();

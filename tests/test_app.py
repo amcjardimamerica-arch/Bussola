@@ -199,9 +199,9 @@ def test_geo360_atualizacao(mapa):
     Geológico (Meio Ambiente) passam a usar a versão 2016-2025; condomínios entram na ficha do lote."""
     r = mapa.evaluate("""async () => {
       const g = bussola.geo360, cam = bussola.camadas;
-      cam.ligar('servicos', true); await g.carregar(); await new Promise((ok) => setTimeout(ok, 300));
+      cam.ligar('comercio', true); await g.carregar(); await new Promise((ok) => setTimeout(ok, 300));
       const eq = g.equipamentos.some((e) => e.t === 'gcm') && g.equipamentos.some((e) => e.t === 'cultura') && g.equipamentos.some((e) => e.t === 'assist');
-      const titulo = cam.grupo('servicos').titulo;
+      const titulo = cam.grupo('comercio').titulo;
       const meio = cam.grupo('meio'); meio.fontes.find((f) => f.tema.chave === 'Mapa_MeioAmbiente').sel.add(14); cam.ligar('meio', true); cam._aplicar('Mapa_MeioAmbiente');
       await new Promise((ok) => setTimeout(ok, 1500));
       const R = 6378137, paraLon = (x) => (x / R) * (180 / Math.PI), paraLat = (y) => (2 * Math.atan(Math.exp(y / R)) - Math.PI / 2) * (180 / Math.PI);
@@ -211,12 +211,63 @@ def test_geo360_atualizacao(mapa):
       const corpoRisco = document.querySelector('#ficha-corpo').textContent;
       const riscoNoMeio = g.externo.risco && ![...cam._desenhadas('Mapa_MeioAmbiente')].includes(14);
       const cond = await g.condominioEm(paraLon(g.condominios[0].centro[0]), paraLat(g.condominios[0].centro[1]));
-      bussola.identificar.fechar(); cam.ligar('meio', false); cam.ligar('servicos', false);
+      bussola.identificar.fechar(); cam.ligar('meio', false); cam.ligar('comercio', false);
       return { titulo, eq, eqN: g.equipamentos.length, pv: g.planta.length, clicouRisco, corpoRisco, riscoNoMeio, cond: !!cond, desligou: !g.camada };
     }""")
-    assert r["titulo"] == "Acessibilidade e Serviços" and r["eq"] and r["eqN"] > 50 and r["pv"] > 1000, r
+    assert r["titulo"] == "Comércio e Serviços" and r["eq"] and r["eqN"] > 50 and r["pv"] > 1000, r
     assert r["clicouRisco"] and ("risco" in r["corpoRisco"].lower() or "Grau" in r["corpoRisco"]) and r["riscoNoMeio"], r
     assert r["cond"] and r["desligou"], r
+
+
+def test_acionamento_so_sobe(mapa):
+    """1.90: marcador liga subtítulo e título; subtítulo liga o título; título e subtítulo não ligam nada abaixo; nada se desliga."""
+    r = mapa.evaluate("""async () => {
+      await bussola.camadas.montarTodos();
+      const q = (s) => document.querySelector(`#lista-camadas ${s}`), caixas = [...document.querySelectorAll('#lista-camadas input[type=checkbox]')];
+      const lig = () => caixas.filter((c) => c.checked).length, base = lig(), out = [], C = bussola.camadas;
+      const clicar = (s) => { q(s).click(); out.push(lig() - base); };
+      const E = '.tema[data-chave=edificacoes] ', S = '.tema[data-chave=comercio] ';
+      clicar(E + '.tema-liga'); clicar(E + '[data-sub="Imóveis Particulares"] .titulo-sub input'); // só eles
+      clicar(E + 'input[data-prop=vazios]'); clicar(E + 'input[data-prop=verdes]');                 // +1; +2 (item e subtítulo)
+      clicar(S + 'input[data-prop=gcm]'); clicar(S + '[data-sub="Saúde"] input[data-id]');           // +3; +2
+      const ligado = [C.itemLigado('edificacoes', 'vazios'), C.itemLigado('edificacoes', 'verdes'), C.itemLigado('comercio', 'gcm')];
+      clicar(E + 'input[data-prop=verdes]'); // desliga só ele
+      for (const c of caixas) if (c.checked) c.click();
+      return { out, ligado };
+    }""")
+    assert r["out"] == [1, 2, 3, 5, 8, 10, 9] and all(r["ligado"]), r
+
+
+def test_itens_proprios_nao_param_o_mapa(mapa):
+    """1.91: Templos, Grande Equipamento e Unidades Territoriais devolviam o bloco fora do formato e o globo parava de desenhar."""
+    r = mapa.evaluate("""async () => {
+      await bussola.camadas.montarTodos(); const erros = [], cena = bussola.globo.cena;
+      const tirar = cena.renderError.addEventListener((c, e) => erros.push(String(e)));
+      bussola.globo.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(-49.285, -16.708, 2500) });
+      const itens = ['templos', 'grande', 'escolaPart', 'verdes', 'vazios'].map((k) => document.querySelector(`#lista-camadas input[data-prop=${k}]`)).concat(document.querySelector('.tema[data-chave=legislacao] .tema-especial input'));
+      let marcados = 0; // um de cada vez: o ambiente de teste desenha sem placa de vídeo
+      for (const c of itens) { c.click(); marcados += c.checked; for (let i = 0; i < 8; i++) { cena.requestRender(); await new Promise((ok) => setTimeout(ok, 250)); } c.click(); }
+      for (const c of document.querySelectorAll('#lista-camadas input:checked')) c.click();
+      await new Promise((ok) => setTimeout(ok, 1500)); tirar();
+      return { erros, n: itens.length, marcados };
+    }""")
+    assert r["erros"] == [] and r["marcados"] == r["n"] == 6, r
+
+
+def test_cadastro_do_lote_por_conta(mapa):
+    """1.91: cadastro da Associação salvo por login, sem senha; muda a finalidade do lote; WhatsApp e telefone com o seu endereço."""
+    r = mapa.evaluate("""async () => {
+      const m = await import('./js/cadastrolote.js'), lv = bussola.levantamento; await lv.mostrarBairros();
+      const l = lv.dados.lotes.find((x) => x.f === 'Residencial'), k = `${lv.dados.bairros[l.b]}|${l.q}|${l.l}`;
+      await lv.cadastro.salvar(k, { uso: 'comercial', org: 'individual', ocupantes: [{ tipo: 'comercial', loja: '<b>x</b>', tel: '62988887777', zap: true }, { nome: 'Y', tel: '6232510000' }] });
+      const f = l.f, outro = new m.CadastroAssociacao('outra').de(k), mesmo = !!new m.CadastroAssociacao(lv.cadastro.login).de(k);
+      const no = m.quadroDoLote({ cadastro: lv.cadastro, chave: k, extra: {} });
+      const links = [...no.querySelectorAll('a')].map((a) => a.getAttribute('href')), caixas = no.querySelectorAll('input,textarea,select').length, html = !!no.querySelector('b');
+      lv.cadastro.lotes = {}; localStorage.removeItem(lv.cadastro.chave); lv.aplicarCadastro(); lv.mostrar = false; lv.redesenhar();
+      return { f, volta: l.f, outro, mesmo, links, caixas, html };
+    }""")
+    assert r["f"] == "Comercial" and r["volta"] == "Residencial" and r["outro"] is None and r["mesmo"], r
+    assert r["links"] == ["https://wa.me/5562988887777", "tel:+556232510000"] and r["caixas"] == 0 and not r["html"], r
 
 
 def test_temas_e_link(mapa):
@@ -240,16 +291,16 @@ def test_camadas_organizadas_em_projetos(mapa):
       return {
         ordem: C.grupos.map((x) => x.titulo).slice(0, 8),
         titulos: C.grupos.map((x) => x.titulo),
-        eleitoral: fontes('eleitoral'), limites: fontes('zonas').filter((f) => f[0] === 'Mapa_Limites'), edificacoes: fontes('edificacoes'),
-        meio: fontes('meio'), uso: fontes('edificacoes').filter((f) => /UsoDoSolo/.test(f[0])), zonas: fontes('zonas'),
+        eleitoral: fontes('eleitoral'), limites: fontes('legislacao').filter((f) => f[0] === 'Mapa_Limites'), edificacoes: fontes('edificacoes'),
+        meio: fontes('meio'), uso: fontes('legislacao').filter((f) => /UsoDoSolo/.test(f[0])), zonas: fontes('legislacao'),
         texto: document.querySelector('#lista-camadas').textContent,
         lotesNaBusca: !!document.querySelector('#busca-opcoes #painel-lotes') && !!document.querySelector('#busca-opcoes #realce-liga'),
         semEdificiosNoTrilho: !document.querySelector('#trilho [data-painel=edificios]'),
         edificiosDesligados: !bussola.edificios.ativo && !bussola.edificios.primitiva,
       };
     }""")
-    assert r["ordem"] == ["Base Cadastral", "Cadastro Imobiliário", "Comércio", "Energia", "Saneamento", "Drenagem Pluvial", "Vias e Mobilidade", "Acessibilidade e Serviços"], r["ordem"]  # 1.60
-    assert "Zonas Municipais" in r["titulos"] and "Pontos Notáveis" not in r["titulos"] and "PUAMA" not in r["titulos"]
+    assert r["ordem"] == ["Base Cadastral", "Cadastro Imobiliário", "Comércio e Serviços", "Energia", "Saneamento", "Drenagem Pluvial", "Vias e Mobilidade", "Telecomunicação"], r["ordem"]  # 1.90
+    assert "Zonas Municipais" not in r["titulos"] and "Pontos Notáveis" not in r["titulos"] and "PUAMA" not in r["titulos"]
     assert "Simplifica Goiânia – Uso do Solo" not in r["titulos"] and "Documentação de Bairros" not in r["titulos"]
     assert r["eleitoral"] == [["Mapa_Limites", [10], ""]] and all(10 not in f[1] for f in r["limites"]), r["limites"]
     temas_edif = [f[0] for f in r["edificacoes"]]
@@ -257,9 +308,9 @@ def test_camadas_organizadas_em_projetos(mapa):
     # equipamentos na Base Cadastral; documentação em Regulação e Arrecadação.
     # 1.41: Cadastro Imobiliário reúne edificações, patrimônio, regularização, documentação de bairros e uso do solo
     # 1.57: nova divisão do Cadastro Imobiliário (Circunscrição primeiro; Áreas Públicas, Imóveis Públicos, Áreas Particulares…)
-    assert temas_edif[0] == "Mapa_Limites" and set(temas_edif) == {"Mapa_Limites", "Mapa_UsoDoSoloNew", "Mapa_Edificios", "Mapa_PatrimonioHistorico", "Mapa_PontosNotaveis", "Mapa_Documentacao", "Mapa_OcupacaoIlegal"}  # 1.67: sem o Simplifica (sem dados no banco)
-    assert r["edificacoes"][0][1] == [3] and all(i >= 6 for i in r["zonas"][0][1])
-    assert "Regulação e Arrecadação" in r["titulos"] and "Tributário" not in r["titulos"] and "Modelo Espacial (LC 171/2007)" not in r["titulos"]
+    assert temas_edif[0] == "Mapa_Limites" and set(temas_edif) == {"Mapa_Limites", "Mapa_Edificios", "Mapa_PatrimonioHistorico", "Mapa_PontosNotaveis"}  # 1.90
+    assert r["edificacoes"][0][1] == [3] and {"Mapa_Documentacao", "Mapa_OcupacaoIlegal", "Mapa_PontosNotaveis", "Mapa_Limites"} <= {f[0] for f in r["zonas"]}
+    assert "Regulação e Zonas" in r["titulos"] and "Tributário" not in r["titulos"] and "Modelo Espacial (LC 171/2007)" not in r["titulos"]
     assert [f[0] for f in r["meio"]] == ["Mapa_MeioAmbiente", "Mapa_MeioAmbiente", "Mapa_MeioAmbiente", "Mapa_PUAMA"] and r["meio"][3][2] == "PUAMA"  # 1.56: Vegetação e Topografia
     assert any("UsoDoSolo" in f[0] for f in r["uso"])  # 1.57
     assert "Projetos" in r["texto"] and "Temas do portal" not in r["texto"] and "Outros temas do servidor" not in r["texto"]
@@ -269,10 +320,10 @@ def test_camadas_organizadas_em_projetos(mapa):
 
 def test_servicos_viram_marcadores(mapa):
     r = mapa.evaluate("""async () => {
-      const C = bussola.camadas, g = C.grupo('servicos'), f = g.fontes[0];
+      const C = bussola.camadas, g = C.grupo('comercio'), f = g.fontes.find((x) => x.folhas.has(33));
       f.sel = new Set([33, 42]);            // Vapt Vupt (pontos) e Linhas de Ônibus (linhas)
       g.subLig = new Set(g.fontes.map((x) => x.sub)); // 1.79: subtítulos são portões
-      C.ligar('servicos', true);
+      C.ligar('comercio', true);
       await C._aplicarMarcadores(g);
       const S = bussola.servicos;
       const vapt = S.fonte.entities.values.filter((e) => e.show && e.servico?.camada.id === 33);
@@ -284,7 +335,7 @@ def test_servicos_viram_marcadores(mapa):
       S.aoClicar({ id: vapt[0] });
       const ficha = document.querySelector('#ficha-titulo').textContent;
       bussola.identificar.fechar();
-      C.ligar('servicos', false);
+      C.ligar('comercio', false);
       await C._aplicarMarcadores(g);
       return { n: vapt.length, comNome: vapt.filter((e) => e.label).length, raster: [...raster], cor, corMapa, ficha,
                depois: S.fonte.entities.values.filter((e) => e.show).length, icone: !!vapt[0].billboard.image.getValue() };
@@ -488,7 +539,7 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
       infra.historico = document.querySelectorAll('#ficha-corpo .poste-historico input[type=text]').length === lv.postes.historicoDe(p0).length;
       lv.opcoes.bocas = false; lv.opcoes.postes = false; bussola.identificar.fechar(); lv.redesenhar();
       // Grupos de finalidade
-      infra.grupos = [...document.querySelectorAll('.lv-grupo-fin > label strong')].map((x) => x.textContent);
+      infra.grupos = [...document.querySelectorAll('.lv-grupo-fin > label strong, .lv-grupo-fin > .lv-linha strong')].map((x) => x.textContent);
       // Escolas e cursos: públicas, particulares por nível e aulas diversas, como marcadores.
       lv.opcoes.escolas = true; lv.redesenhar();
       infra.escolas = lv.escolas.contagem();
@@ -698,15 +749,16 @@ def test_alturas_de_quadras_e_lotes_e_condominio_horizontal(mapa):
       const ed = bussola.edificios; await ed.carregar();
       const horiz = ed.lista.filter((e) => e.uso === 'horizontal');
       return {
-        faixas: [m.faixaAltura(6000), m.faixaAltura(4500), m.faixaAltura(3500), m.faixaAltura(2300), m.faixaAltura(1500)],
+        faixas: [m.faixaAltura(6000), m.faixaAltura(4500), m.faixaAltura(2800), m.faixaAltura(2300), m.faixaAltura(1500)],
         quadras: [ver(5500, 'quadras', 16), ver(3500, 'quadras', 16)],
-        numQuadra: [ver(4500, 'numeroQuadra', 16), ver(4000, 'numeroQuadra', 16)],
+        base: [ver(3100, 'lotesBase', 16), ver(3000, 'lotesBase', 16), ver(3100, 'npo', 16), ver(3000, 'npo', 16)],
+        numQuadra: [ver(5100, 'numeroQuadra', 16), ver(5000, 'numeroQuadra', 16)],
         numLote: [ver(3000, 'numeroLote', 17), ver(2000, 'numeroLote', 17)],
         horizontais: horiz.length, umPavimento: horiz.every((e) => e.p === 1 && (!e.fx || !e.fx.length) && e.f === e.lote),
       };
     }""")
-    assert r["faixas"] == [0, 1, 2, 3, 4]  # 1.55.1: nova faixa em 2 km
-    assert r["quadras"] == [False, True] and r["numQuadra"] == [False, True] and r["numLote"] == [False, True], r
+    assert r["faixas"] == [0, 1, 2, 3, 4]  # 1.90: 5 km e 3 km
+    assert r["base"] == [False, True, False, True] and r["quadras"] == [False, True] and r["numQuadra"] == [False, True] and r["numLote"] == [False, True], r
     assert r["horizontais"] > 100 and r["umPavimento"], r
 
 
@@ -762,7 +814,7 @@ def test_base_cadastral_eleicoes_e_associacao(mapa):
       return { antes, desligada, base: !base.liga.disabled, zonas, exclusivo, titulo, camadasTitulo };
     }""")
     assert r["desligada"] and r["base"] and r["zonas"] and r["exclusivo"], r
-    assert r["titulo"] == "Associação" and r["camadasTitulo"] == "Camadas", r
+    assert r["titulo"] == "AMC Jardim América" and r["camadasTitulo"] == "Camadas", r
 
 
 def test_desenho_de_poligono_enorme_e_igual_e_leve(mapa):
@@ -885,7 +937,7 @@ def test_base_cadastral_opcoes_sem_repeticao_e_funcionando(mapa):
       const repetidos = ['Divisas de Lote', 'Divisas de Quadra', 'Divisas de Bairro', 'Área Pública', 'Segmento de Logradouro',
         'Setor Cadastral', 'Logradouro por Bairro'].filter((t) => texto.includes(t));
       const cad = bussola.camadas.grupo('edificacoes'); if (!cad.corpo.dataset.pronto) { bussola.camadas._montarCorpo(cad, cad.corpo); cad.corpo.dataset.pronto = '1'; }
-      const novos = ['Número Predial Oficial'].filter((t) => texto.includes(t)).concat(['Praças, parques e áreas verdes', 'Demais áreas públicas'].filter((t) => cad.corpo.textContent.includes(t) && !texto.includes(t)));
+      const novos = ['Número Predial Oficial'].filter((t) => texto.includes(t)).concat(['Praças, parques e áreas verdes', 'Municipal', 'Estadual', 'Federal'].filter((t) => cad.corpo.textContent.includes(t) && !texto.includes(t)));
       const semCadastro = !texto.includes('Cadastro Imobiliário (na ficha do lote)'); // 1.34: opção retirada
       const antes = { ...m.BASE };
       Object.assign(m.BASE, { ligado: true, cadastroLigado: true, npo: true, areasVerdes: true, imoveisPublicos: true, atividades: true });
@@ -896,13 +948,12 @@ def test_base_cadastral_opcoes_sem_repeticao_e_funcionando(mapa):
       const d = await prov._dados(g.tileXYToNativeRectangle(47595, 71698, 17), 17, () => false);
       Object.assign(m.BASE, antes); m.ALTURA.camera = alturaAntes;
       const tipo = (lista, t) => lista.length > 0 && lista.every((f) => t === 'ponto' ? f.geometry?.x != null : !!f.geometry?.rings);
-      const verdes = d.areas.filter((f) => m.ehAreaVerde(f.attributes)).length;
       return { repetidos, novos, ids, npo: tipo(d.npo, 'area') && d.npo.every((f) => 'nm_npo' in f.attributes),
-        atv: tipo(d.atividades, 'ponto'), areas: tipo(d.areas, 'area'), verdes, imoveis: d.areas.length - verdes };
+        atv: tipo(d.atividades, 'ponto') };
     }""")
-    assert not r["repetidos"] and len(r["novos"]) == 3, r
+    assert not r["repetidos"] and len(r["novos"]) == 5, r
     assert r["ids"] == [0, 1, 2, 4, 5, 9], r
-    assert r["npo"] and r["atv"] and r["areas"], r
+    assert r["npo"] and r["atv"], r
 
 
 def test_canteiros_centrais_e_nomes_completos(mapa):

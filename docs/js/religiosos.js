@@ -34,7 +34,7 @@ function icone() {
 
 class ProvedorContorno extends ProvedorCanvas {
   constructor(lista, retangulo) { super({ retangulo, nivelMinimo: 13 }); this.lista = lista; }
-  requestImage(x, y, nivel) {
+  async requestImage(x, y, nivel) {
     const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), T = this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
     g.beginPath();
     for (const t of this.lista) if (!(t.b[2] < ret.west || t.b[0] > ret.east || t.b[3] < ret.south || t.b[1] > ret.north)) q.caminho(g, t.m);
