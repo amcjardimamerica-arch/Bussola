@@ -88,7 +88,7 @@ export class CadastroAssociacao {
   async _pedirDrive(acao, resto = {}) {
     // text/plain evita a consulta prévia de CORS, que o Apps Script não atende
     const r = await fetch(CFG.cadastroAssociacao.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ acao, login: this.login, chave: window.bussolaSessao.chaveCadastro, ...resto }) });
-    const d = await r.json(); if (d.erro) throw new Error(d.erro); return d;
+    const d = await r.json(); if (d.erro) throw Object.assign(new Error(d.erro), { recusado: true }); return d;
   }
   _faltaNoDrive() { return Object.keys(this.lotes).filter((k) => this.noDrive[k] !== this.lotes[k].em); }
   /** Envia o que falta e traz o que este login gravou em outros aparelhos; o que for salvo no meio do caminho também vai. */
@@ -99,10 +99,16 @@ export class CadastroAssociacao {
         const { lotes = {} } = await this._pedirDrive('ler');
         for (const [k, r] of Object.entries(lotes)) this.noDrive[k] = r.em;
         this.lotes = CadastroAssociacao.juntar(this.lotes, lotes); this._local();
-        for (let falta = this._faltaNoDrive(); falta.length; falta = this._faltaNoDrive()) {
-          for (const lote of falta) { const dados = this.lotes[lote]; await this._pedirDrive('gravar', { lote, dados }); this.noDrive[lote] = dados.em; }
+        const recusados = {}; let motivo = ''; // um lote recusado não segura os outros; sem resposta, para e tenta depois
+        const pendentes = () => this._faltaNoDrive().filter((k) => recusados[k] !== this.lotes[k].em);
+        for (let falta = pendentes(); falta.length; falta = pendentes()) {
+          for (const lote of falta) {
+            const dados = this.lotes[lote];
+            try { await this._pedirDrive('gravar', { lote, dados }); this.noDrive[lote] = dados.em; delete recusados[lote]; } catch (e) { if (!e.recusado) throw e; recusados[lote] = dados.em; motivo = e.message; }
+          }
         }
-        this.erroDrive = '';
+        const quais = Object.keys(recusados).map((k) => k.split('|').slice(1).join('/'));
+        this.erroDrive = quais.length ? `Guardado neste aparelho; o Google Drive recusou ${quais.length === 1 ? 'o lote' : 'os lotes'} ${quais.slice(0, 5).join(', ')} (${motivo}).` : '';
       } catch (e) { this.erroDrive = `Guardado neste aparelho; o Google Drive não respondeu (${e.message}).`; }
       finally { this._indoDrive = null; try { localStorage.setItem(this.chaveDrive, JSON.stringify(this.noDrive)); } catch { /* sem espaço: reenvia depois */ } }
       // sem resposta (ou login ainda não liberado), tenta de novo sozinho: 1, 2, 4… até de 15 em 15 minutos

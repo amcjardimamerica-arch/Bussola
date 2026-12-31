@@ -1097,7 +1097,7 @@ def test_cadastro_do_lote_no_google_drive(mapa):
       CFG.cadastroAssociacao = { url: 'https://drive.teste/exec' }; window.bussolaSessao = { ...antes[2], chaveCadastro: 'a'.repeat(64) };
       window.fetch = async (u, o) => { if (u !== 'https://drive.teste/exec') return antes[1](u, o);
         const p = JSON.parse(o.body); pedidos.push(p.acao); await new Promise((ok) => setTimeout(ok, 20));
-        if (falha) return new Response('{"erro":"fora do ar"}'); if (p.acao === 'gravar') drive[p.lote] = p.dados;
+        if (falha) return new Response('{"erro":"fora do ar"}'); if (p.lote === 'X|9|9') return new Response('{"erro":"grande demais"}'); if (p.acao === 'gravar') drive[p.lote] = p.dados;
         return new Response(JSON.stringify({ ok: true, lotes: p.acao === 'ler' ? { ...drive } : undefined })); };
       try {
         const c = new CadastroAssociacao('teste'); // já começa lendo
@@ -1106,13 +1106,15 @@ def test_cadastro_do_lote_no_google_drive(mapa):
         const temporizador = !!c._denovo && c._espera === 60000;
         falha = false; dispatchEvent(new Event('online')); await c._indoDrive; const reenviou = !!drive['X|1|3'] && temporizador && !c._espera, n = pedidos.length; await c.sincronizarDrive(); const semRepetir = pedidos.length - n;
         const nota = quadroDoLote({ cadastro: c, chave: 'X|1|2', extra: {} }).querySelector('.cl-rodape').textContent;
+        await c.salvar('X|9|9', { uso: 'vago' }); await c.salvar('X|1|4', { uso: 'vago' }); const recusa = c.situacaoDrive, seguiu = !!drive['X|1|4']; clearTimeout(c._denovo);
         limpa(); const outro = new CadastroAssociacao('teste'); await outro.sincronizarDrive();
-        return { semDrive, durante: durante.uso, erro, local, reenviou, semRepetir, nota, outro: Object.keys(outro.lotes).sort() };
+        return { semDrive, durante: durante.uso, erro, local, reenviou, semRepetir, nota, recusa, seguiu, outro: Object.keys(outro.lotes).sort() };
       } finally { [CFG.cadastroAssociacao, window.fetch, window.bussolaSessao] = antes; limpa(); }
     }""")
     assert "ainda não ligado" in r["semDrive"] and r["durante"] == "comercial", r
     assert "fora do ar" in r["erro"] and r["local"] and r["reenviou"] and r["semRepetir"] == 1, r
-    assert "Guardado no Google Drive" in r["nota"] and r["outro"] == ["X|1|2", "X|1|3"], r
+    assert "Guardado no Google Drive" in r["nota"] and r["outro"] == ["X|1|2", "X|1|3", "X|1|4"], r
+    assert "9/9 (grande demais)" in r["recusa"] and r["seguiu"], r
 
 
 def test_filtros_corrigidos_na_1_91_1(mapa):

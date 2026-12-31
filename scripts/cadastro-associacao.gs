@@ -83,8 +83,6 @@ function gravar_(login, chaveLote, d) {
   const i = linhas.findIndex((l, k) => k > 0 && l[0] === login && String(l[1]) === lote);
   if (i > 0 && String(linhas[i][2]) > String(d.em || '')) return; // já há um mais novo, de outro aparelho
   const linha = [login, lote, em, ...local, txt_(d.ci), txt_(d.endereco), uso, org, txt_(d.obs, 2000), json];
-  folga_(a, 1);
-  a.getRange(i > 0 ? i + 1 : a.getLastRow() + 1, 1, 1, linha.length).setNumberFormat('@').setValues([linha]);
   // ocupantes: retira os do lote e coloca os atuais
   const o = aba_('ocupantes'), atuais = o.getDataRange().getValues();
   folga_(o, (d.ocupantes || []).length);
@@ -92,6 +90,9 @@ function gravar_(login, chaveLote, d) {
   const novas = (d.ocupantes || []).map((x) => [login, lote, ...local, txt_(d.ci), uso, org, txt_(x.un), txt_(x.vinc), txt_(x.nome),
     x.tipo === 'comercial' ? 'SIM' : '', txt_(x.loja), txt_(x.area), txt_(x.sub), txt_(x.tel), x.tel && x.zap ? 'SIM' : '', txt_(x.obs), em]);
   if (novas.length) o.getRange(o.getLastRow() + 1, 1, novas.length, novas[0].length).setNumberFormat('@').setValues(novas);
+  // o lote por último: se algo falhar antes, a versão não fica registrada e o sistema envia de novo
+  folga_(a, 1);
+  a.getRange(i > 0 ? i + 1 : a.getLastRow() + 1, 1, 1, linha.length).setNumberFormat('@').setValues([linha]);
 }
 
 function doPost(e) {
