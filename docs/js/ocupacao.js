@@ -279,6 +279,8 @@ function editar(caixa, ctx, base, aoFechar) {
 
   const corpo = el('div', { class: 'oc-ocupantes' });
   const multi = () => r.organizacao === 'quitinete' || r.organizacao === 'condominio';
+  // Num lote comercial todo ocupante é comércio, tenha ou não a unidade sido aberta; a marca de cada um não é alterada
+  const ehComercio = (o) => r.ocupacao === 'comercial' || !!o.comercial;
   const linhaContato = (o, c, refazer) => {
     const zap = el('input', { type: 'checkbox', checked: !!c.w, 'aria-label': 'É WhatsApp', onchange: (e) => { c.w = e.target.checked; c.escolhido = true; } });
     return el('div', { class: 'oc-contato-ed' },
@@ -292,7 +294,6 @@ function editar(caixa, ctx, base, aoFechar) {
     const montar = () => {
       d.textContent = '';
       o.contatos ||= []; if (!o.contatos.length) o.contatos.push({ n: '', w: false });
-      if (r.ocupacao === 'comercial') o.comercial = true;
       if (multi()) {
         const m = t(o.unidade).match(/^(\S+)\s*(.*)$/) || []; let tipo = TIPOS_UNIDADE.includes(m[1]) ? m[1] : o.unidade ? '' : r.ocupacao === 'comercial' ? 'Sala' : 'Casa', num = tipo ? m[2] || '' : t(o.unidade);
         const junta = () => { o.unidade = [tipo, t(num)].filter(Boolean).join(' '); aoNomear?.(); };
@@ -302,9 +303,9 @@ function editar(caixa, ctx, base, aoFechar) {
       if (r.ocupacao !== 'comercial' && (r.ocupacao !== 'residencial' || o.comercial || multi())) {
         d.append(el('label', { class: 'oc-marca' }, el('input', { type: 'checkbox', checked: !!o.comercial, onchange: (e) => { o.comercial = e.target.checked; montar(); } }), 'É comércio ou serviço'));
       }
-      if (o.comercial) d.append(entrada('Nome da loja ou empresa', o.loja, (v) => { o.loja = v; aoNomear?.(); }));
-      d.append(entrada(o.comercial ? 'Responsável' : 'Nome do ocupante', o.nome, (v) => { o.nome = v; aoNomear?.(); }), opcoes('O ocupante é', VINCULOS, o.vinculo || '', (v) => { o.vinculo = v; }));
-      if (o.comercial) {
+      if (ehComercio(o)) d.append(entrada('Nome da loja ou empresa', o.loja, (v) => { o.loja = v; aoNomear?.(); }));
+      d.append(entrada(ehComercio(o) ? 'Responsável' : 'Nome do ocupante', o.nome, (v) => { o.nome = v; aoNomear?.(); }), opcoes('O ocupante é', VINCULOS, o.vinculo || '', (v) => { o.vinculo = v; }));
+      if (ehComercio(o)) {
         d.append(el('div', { class: 'oc-dupla' }, escolha('Área', o.area, Object.keys(AREAS_COMERCIO), (v) => { o.area = v; o.subarea = ''; montar(); }),
           escolha('Subárea', o.subarea, [...(AREAS_COMERCIO[o.area] || []), 'Outra'], (v) => { o.subarea = v; montar(); })));
         const livre = o.subarea && !(AREAS_COMERCIO[o.area] || []).includes(o.subarea);
@@ -331,7 +332,7 @@ function editar(caixa, ctx, base, aoFechar) {
     if (!r.ocupantes.length) r.ocupantes.push({ contatos: [] });
     for (const o of r.ocupantes) {
       const nome = el('span', {});
-      const nomear = () => { nome.textContent = [multi() ? o.unidade || 'Unidade' : '', t(o.comercial ? o.loja || o.nome : o.nome)].filter(Boolean).join(' · ') || 'Ocupante sem nome'; };
+      const nomear = () => { nome.textContent = [multi() ? o.unidade || 'Unidade' : '', t(ehComercio(o) ? o.loja || o.nome : o.nome)].filter(Boolean).join(' · ') || 'Ocupante sem nome'; };
       const det = el('details', { class: 'oc-item', open: r.ocupantes.length === 1 || o.novo }, el('summary', {}, nome,
         el('button', { type: 'button', class: 'botao-icone', 'aria-label': 'Retirar cadastro', onclick: (e) => { e.preventDefault(); r.ocupantes.splice(r.ocupantes.indexOf(o), 1); det.remove(); } }, '×')));
       delete o.novo;
@@ -344,8 +345,8 @@ function editar(caixa, ctx, base, aoFechar) {
   };
 
   const salvar = async () => {
-    const ocupantes = r.ocupacao === 'vago' ? [] : r.ocupantes.filter((o) => !vazioO(o)).map((o) => ({ unidade: multi() ? t(o.unidade) : '', nome: t(o.nome), vinculo: o.vinculo || '', comercial: !!o.comercial,
-      ...(o.comercial ? { loja: t(o.loja), area: o.area || '', subarea: o.subarea === 'Outra' ? '' : o.subarea || '' } : {}),
+    const ocupantes = r.ocupacao === 'vago' ? [] : r.ocupantes.filter((o) => !vazioO(o)).map((o) => ({ unidade: multi() ? t(o.unidade) : '', nome: t(o.nome), vinculo: o.vinculo || '', comercial: ehComercio(o),
+      ...(ehComercio(o) ? { loja: t(o.loja), area: o.area || '', subarea: o.subarea === 'Outra' ? '' : o.subarea || '' } : {}),
       contatos: (o.contatos || []).filter((c) => t(c.n)).map((c) => ({ n: formatarContato(c.n), w: !!c.w })) }));
     const novo = { ocupacao: r.ocupacao || '', organizacao: r.ocupacao === 'vago' ? '' : r.organizacao || '', ocupantes, obs: t(r.obs), ci: ctx.ci, bairro: ctx.bairro, quadra: ctx.quadra, lote: ctx.lote, endereco: ctx.endereco };
     novo.finalidade = finalidadeDe(novo, t(ctx.extra.finalidade));

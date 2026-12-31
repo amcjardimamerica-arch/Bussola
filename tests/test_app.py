@@ -1092,6 +1092,24 @@ def test_ocupacao_do_lote_e_piscar(mapa):
     assert r["piscando"] and r["parou"] and r["cores"] == ["#000000", "#FFFFFF"], r
 
 
+def test_condominio_comercial_vale_para_unidades_fechadas(mapa):
+    """1.90: ao mudar o condomínio para comercial, todas as unidades são salvas como comércio, mesmo sem abrir cada uma."""
+    r = mapa.evaluate("""async () => {
+      const { painelOcupacao, cadastrosDaConta } = await import('./js/ocupacao.js'), K = 'teste-unidades';
+      const limpa = () => { for (const k of Object.keys(localStorage)) if (k.startsWith('bussola:ocupacao:')) localStorage.removeItem(k); }; limpa();
+      const c = painelOcupacao({ chave: K, ci: '', bairro: 'X', quadra: '1', lote: '1', endereco: '', extra: { colunas: [], valores: [], finalidade: '' } });
+      document.body.append(c); const botao = (t) => [...c.querySelectorAll('button')].find((b) => b.textContent === t);
+      const nomeia = (n) => { const d = [...c.querySelectorAll('details')].at(-1), i = [...d.querySelectorAll('label.oc-campo')].find((x) => x.textContent.startsWith('Nome do ocupante')).querySelector('input'); i.value = n; i.dispatchEvent(new Event('input')); };
+      botao('Editar').click(); botao('Residencial').click(); botao('Condomínio').click(); await new Promise((ok) => setTimeout(ok, 50));
+      nomeia('Um'); botao('+ incluir unidade').click(); await new Promise((ok) => setTimeout(ok, 50)); nomeia('Dois'); botao('Salvar').click();
+      const antes = cadastrosDaConta()[K].ocupantes.map((o) => o.comercial);
+      botao('Editar').click(); botao('Comercial').click(); const fechadas = [...c.querySelectorAll('details')].every((d) => !d.open); botao('Salvar').click();
+      const depois = cadastrosDaConta()[K].ocupantes.map((o) => o.comercial); c.remove(); limpa();
+      return { antes, fechadas, depois };
+    }""")
+    assert r == {"antes": [False, False], "fechadas": True, "depois": [True, True]}, r
+
+
 def test_cadastro_salvo_durante_a_sincronizacao_e_enviado(mapa):
     """1.90: lote salvo enquanto o Drive ainda responde à leitura também é enviado, sem esperar outro salvamento."""
     pedidos = []
