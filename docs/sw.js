@@ -33,9 +33,10 @@ async function conferirVersao() {
 
 /** Mostra a cópia guardada e atualiza por trás; sem cópia, busca (com uma segunda tentativa se a rede falhar). */
 async function guardadoPrimeiro(e, nome, opcoes, espera = 0) {
-  const cache = await caches.open(nome), guardado = await cache.match(e.request);
+  // aparelho sem espaço (ou cache indisponível): segue com o que veio do servidor
+  const cache = await caches.open(nome).catch(() => null), guardado = await cache?.match(e.request).catch(() => null);
   const buscar = () => fetch(e.request, opcoes).catch(() => new Promise((ok) => setTimeout(ok, 500)).then(() => fetch(e.request, opcoes)));
-  const rede = () => buscar().then(async (r) => { if (r.ok) await cache.put(e.request, r.clone()); return r; }).catch(() => null);
+  const rede = () => buscar().then(async (r) => { if (r.ok) cache?.put(e.request, r.clone()).catch(() => {}); return r; }).catch(() => null);
   // `espera`: a atualização por trás não disputa a internet com a abertura do sistema
   if (guardado) { e.waitUntil(new Promise((ok) => setTimeout(ok, espera)).then(rede)); return guardado; }
   return (await rede()) || new Response('', { status: 504 });
