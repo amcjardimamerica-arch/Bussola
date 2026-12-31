@@ -21,6 +21,21 @@ export const estado = { chave: null, manifesto: null, raiz: 'banco/', cache: new
 export class Cancelado extends Error { constructor(m = 'cancelado') { super(m); this.name = 'Cancelado'; } }
 const ehAbort = (e) => e?.name === 'AbortError' || e instanceof Cancelado;
 
+// Passo 8 (1.94.0): a memória tem limite pelo tamanho dos arquivos abertos (antes eram 800 arquivos, de qualquer tamanho),
+// por linha de trabalho: 64 MB em aparelho com até 4 GB, 160 MB nos demais. Sai o que está há mais tempo sem uso.
+const LIMITE = ((globalThis.navigator?.deviceMemory || 4) <= 4 ? 64 : 160) * 1048576;
+const tamanhos = new Map();
+let ocupado = 0;
+function guardar(caminho, d, n) {
+  ocupado += n - (tamanhos.get(caminho) || 0);
+  estado.cache.delete(caminho); estado.cache.set(caminho, d); tamanhos.set(caminho, n);
+  for (const k of estado.cache.keys()) {
+    if (ocupado <= LIMITE || k === caminho) break;
+    estado.cache.delete(k); ocupado -= tamanhos.get(k) || 0; tamanhos.delete(k);
+  }
+}
+export function limparCache() { estado.cache.clear(); tamanhos.clear(); ocupado = 0; }
+
 /**
  * Lê um arquivo do banco (com cache). Passo 7: o fetch só é abortado quando TODOS os interessados cancelam
  * (contador por caminho); quem não passa sinal é interessado permanente.
@@ -61,8 +76,7 @@ export async function lerArquivo(caminho, sinal) {
         });
       }
       const d = cronometrarSinc('interpretar', () => JSON.parse(new TextDecoder().decode(bytes)));
-      estado.cache.set(caminho, d);
-      while (estado.cache.size > 800) estado.cache.delete(estado.cache.keys().next().value);
+      guardar(caminho, d, bytes.length);
       return d;
     })().finally(() => { if (estado.pedidos.get(caminho) === pedido) estado.pedidos.delete(caminho); });
     estado.pedidos.set(caminho, pedido);
@@ -123,10 +137,9 @@ export async function definirChave(chave) {
   if (chave && !(chave instanceof CryptoKey)) chave = await crypto.subtle.importKey('raw', chave, 'AES-GCM', true, ['decrypt']);
   estado.chave = chave || null;
   indicePessoas = null;
-  estado.cache.clear();
+  limparCache();
 }
 
-export function limparCache() { estado.cache.clear(); }
 export const chaveAtual = () => estado.chave;
 export const manifestoAtual = () => estado.manifesto;
 

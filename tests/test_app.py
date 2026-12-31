@@ -1126,8 +1126,8 @@ def test_mapa_parado_descansa_e_filtro_le_so_a_tela(navegador, servidor):
     vazios = None
     for _ in range(110):
         vazios = p.evaluate("""() => { const g = bussola.globo.cena.globe; if (!g.tilesLoaded) return null; let usados = 0, vazios = 0;
-          for (const t of g._surface._tilesToRender) for (const { readyImagery: m } of t.data.imagery) { const q = m?.imageryLayer.imageryProvider; if (!q?._vazios) continue;
-            const k = `${m.level}/${m.x}/${m.y}`; if (q._vazios.has(k)) vazios++; else if (q._usados.has(k)) usados++; }
+          for (const t of g._surface._tilesToRender) for (const { readyImagery: m } of t.data.imagery) { const q = m?.imageryLayer.imageryProvider; const s = q?._passagem; if (!s) continue;
+            const k = `${m.level}/${m.x}/${m.y}`; if (s.vazios.has(k)) vazios++; else if (s.usados.has(k)) usados++; }
           return { usados, vazios }; }""")
         if vazios and vazios["usados"] and not vazios["vazios"]:
             break
@@ -1158,3 +1158,25 @@ def test_guarda_codigo_e_dados_por_versao(navegador, servidor):
     b = p.evaluate(estado)
     ctx.close()
     assert b["versao"] == atual and "/data/so-da-versao-antiga.json" not in b["chaves"], b
+
+
+def test_filtro_pesado_le_so_o_que_aparece(navegador, servidor):
+    """1.94.0: Unidade Territorial não lê a cidade inteira; Curva de Nível (um arquivo só) é baixada uma vez."""
+    ctx = _contexto(navegador)
+    p = ctx.new_page()
+    p.set_default_timeout(180_000)
+    lidos = []
+    ctx.on("request", lambda r: "/banco/" in r.url and lidos.append(r.url.split("?")[0]))
+    p.goto(f"{servidor}/sistema.html#ed=0&r=0")
+    p.wait_for_function("window.bussola && bussola.pronto")
+    p.evaluate("bussola.globo.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(-49.2817, -16.7047, 900) })")
+    for nome in ("Unidade Territorial", "Curva de Nível (5 m)"):
+        p.evaluate("""async (nome) => { await bussola.camadas.montarTodos?.();
+          [...document.querySelectorAll('#lista-camadas label')].find((l) => l.textContent.trim() === nome).querySelector('input').click(); }""", nome)
+        p.wait_for_timeout(3000)
+        p.wait_for_function("bussola.globo.cena.globe.tilesLoaded", polling=1000)
+    ctx.close()
+    longe = {u for u in lidos if "/Mapa_Tributario_Web/0/v12/" in u}
+    curvas = [u for u in lidos if "/Mapa_MeioAmbiente/7/todos" in u]
+    assert 0 < len(longe) < 30, len(longe)  # na 1.93.0 eram os 39 da cidade
+    assert len(curvas) == 1, curvas

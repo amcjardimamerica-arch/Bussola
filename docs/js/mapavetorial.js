@@ -8,6 +8,7 @@
 import { CFG } from './config.js';
 import { cronometrarSinc, contadores } from './desempenho.js';
 import { consultarOuServidor } from './banco.js';
+import { Passagem } from './passagem.js';
 
 const Cesium = window.Cesium;
 const MUNDO = 20037508.342789244;
@@ -390,35 +391,18 @@ export class ProvedorCanvas {
 }
 
 const NIVEL_PERTO = 13;
-/**
- * Desenhos de lotes (1.91.2). Com nível mínimo 14 o Cesium pedia a cidade inteira nesse nível antes de desenhar a tela.
- * Agora ele pede também os blocos grandes que só servem de passagem (nível 12 ou menos): esses saem vazios, sem ler os
- * lotes. Se, com tudo carregado, um deles estiver mesmo na tela (fundo do mapa inclinado, câmera longe), ele passa a
- * ser desenhado e a camada é pedida de novo; o desenho anterior fica até o novo chegar.
- */
+/** Desenhos de lotes do cadastro: leem só a área da tela (1.91.2); os blocos até o nível 12 são de passagem (passagem.js). */
 export class ProvedorCadastroLotes extends ProvedorCanvas {
   constructor(op, cena) {
     super({ ...op, nivelMinimo: 9 });
-    this._vazios = new Set(); this._usados = new Set(); this._pedido = false;
-    const parar = cena.postRender.addEventListener(() => {
-      if (!this._reload) { if (this._pedido) parar(); return; } // camada retirada do mapa
-      if (!this._vazios.size || !cena.globe.tilesLoaded) return;
-      let novo = false;
-      for (const bloco of cena.globe._surface._tilesToRender) for (const { readyImagery: m, loadingImagery: vindo } of bloco.data?.imagery || []) {
-        if (vindo) continue; // enquanto o bloco certo não chega, o Cesium mostra um maior no lugar
-        const k = m && `${m.level}/${m.x}/${m.y}`;
-        if (m?.imageryLayer.imageryProvider === this && this._vazios.delete(k)) { this._usados.add(k); novo = true; }
-      }
-      if (novo) { this._reload(); cena.requestRender(); }
-    });
+    this._passagem = new Passagem(this, cena, NIVEL_PERTO - 1);
   }
   /** Tela, quadro e escala da linha do bloco; `vazio` quando ele é só de passagem. */
   _bloco(x, y, nivel) {
-    this._pedido = true;
-    const tela = this._tela(), chave = `${nivel}/${x}/${y}`;
-    if (nivel < NIVEL_PERTO && !this._usados.has(chave)) { this._vazios.add(chave); return { tela, vazio: true }; }
+    const tela = this._tela(), ret = this._grade.tileXYToNativeRectangle(x, y, nivel);
+    if (this._passagem.vazio(x, y, nivel, ret)) return { tela, vazio: true };
     // até o nível 13 a tela dobra de tamanho, para a linha ter no chão a mesma espessura do nível 14
-    const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), T = nivel <= NIVEL_PERTO ? this._T * 2 : this._T;
+    const T = nivel <= NIVEL_PERTO ? this._T * 2 : this._T;
     tela.width = tela.height = T;
     return { ret, tela, g: tela.getContext('2d'), q: new Quadro(ret, T), linha: nivel < NIVEL_PERTO ? 2 ** (nivel - NIVEL_PERTO) : 1 };
   }
