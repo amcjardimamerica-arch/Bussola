@@ -3,7 +3,6 @@
 // Ordem pedida pelo titular:
 //   1. título "Rua, nº · Quadra · Lote" e, abaixo, "Bairro · Goiânia · CEP";
 //   2. botões Copiar (endereço completo) e Street View;
-//   2b. ocupação do lote (1.90, ocupacao.js): ocupante, contato, comércio e unidades, cadastrados pelo login;
 //   3. caixa de texto do lote (moradores, comerciantes, contatos) — com o cofre aberto, editável;
 //   4. tipo do imóvel e edição do lote;
 //   5. proprietário (cofre) — com o cofre aberto, nome, documentos e telefone editáveis;
@@ -16,7 +15,8 @@ import { el, fmtNum, fmtGraus, aviso, nomeBairro } from './util.js';
 import { cofreDisponivel, cofreAberto, consultarOuServidor } from './banco.js';
 import { gravacaoAberta, lerDado, gravarDado, quemGrava, repoDoSite } from './gravacao.js';
 import { CFG } from './config.js';
-import { painelOcupacao } from './ocupacao.js';
+import { tipoCondominio } from './geo360.js';
+import { quadroDoLote } from './cadastrolote.js';
 
 /** Classificação de cada lote (cor no mapa): docs/data/lotes_classificacao.json, público e gravável. */
 let classificacao = null;
@@ -157,6 +157,17 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
     ponto ? el('a', { class: 'botao-texto', target: '_blank', rel: 'noopener',
       href: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ponto.lat},${ponto.lon}` }, 'Street View') : null));
 
+  // Cadastro da Associação (1.91): ocupação, organização e ocupantes — aberto para a conta que o preencheu
+  const lev = window.bussola?.levantamento;
+  if (extra?.colunas && lev?.cadastro) {
+    const v = (nome) => extra.valores[extra.colunas.indexOf(nome)];
+    const area = (n) => (Number(n) > 0 ? `${fmtNum(Math.round(Number(n)))} m²` : '');
+    ident.corpo.append(quadroDoLote({ cadastro: lev.cadastro, chave: extra.chave, extra,
+      resumo: [['Terreno', area(v('Área do terreno (m²)'))], ['Edificada', area(v('Área edificada total (m²)'))], ['Pavimentos', v('Pavimentos (conferido)') || v('Pavimentos')],
+        ['Unidades', v('Unidades no cadastro')], ['Edifício', v('Edifício / condomínio')], ['Inscrição', ci]],
+      aoSalvar: () => lev.aplicarCadastro() }));
+  }
+
   const chaveLote = ci || `${nb}-${nq}-${nl}`;
   // Banco de dados (gravacao.js): com a gravação aberta, o que a Associação escreveu neste lote vem do banco e
   // cada alteração é gravada lá (vale para todos os computadores); sem ela, fica só neste aparelho.
@@ -170,12 +181,6 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   };
   const liberado = !cofreDisponivel() || cofreAberto();
   const fechado = (texto) => el('p', { class: 'nota cadeado' }, `🔒 ${texto} Libere os dados complementares na página de validação (senha do cofre).`);
-
-  // 2b. Ocupação do lote (1.90): cadastro da Associação deste login, sem senha e editável — só nos lotes da associação
-  if (extra?.colunas && await window.bussola?.levantamento?.associacaoDoAcesso?.()) {
-    if (n !== ident.pedido) return;
-    ident.corpo.append(painelOcupacao({ chave: `${nb}|${nq}|${nl}`, ci, bairro: nb, quadra: nq, lote: nl, endereco: ruaNum, extra, liberado }));
-  }
 
   // 3. Morador ou comerciante e proprietário (dados que mudam com a ocupação; protegidos pela senha)
   const s3 = ident.secao('Morador ou comerciante e proprietário', { aberto: true });
@@ -214,7 +219,7 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   }
 
   // 4. Classificação do lote e edição: o que funciona hoje no imóvel, o cadastro de base e as informações da empresa
-  const s4 = ident.secao('Classificação do lote e edição', { aberto: true });
+  const s4 = ident.secao('Classificação do lote e edição', { aberto: !extra?.colunas });
   const finalidades = window.bussola?.levantamento?.dados?.finalidades || TIPOS_IMOVEL.map((nome) => ({ nome }));
   const chaveClass = `${nb}|${nq}|${nl}`;
   const classes = await lerClassificacao();
@@ -240,7 +245,7 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   if (aoEditarPoligono) s4.append(el('button', { class: 'botao destaque', onclick: aoEditarPoligono }, 'Editar como polígono'));
 
   // 6. Cadastro imobiliário e dados complementares (lote, quadra, bairro, cadastro e levantamento unificados)
-  const s6 = ident.secao('🔒 Cadastro imobiliário e dados complementares (somente leitura)', { aberto: true });
+  const s6 = ident.secao('🔒 Cadastro imobiliário e dados complementares (somente leitura)', { aberto: !extra?.colunas });
   // Condomínio oficial do recadastramento 2024-2025 (Serviços Públicos): atualiza os campos de condomínio do lote.
   const cond = ponto ? await window.bussola?.geo360?.condominioEm?.(ponto.lon, ponto.lat).catch?.(() => null) : null;
   if (n !== ident.pedido) return;
@@ -256,8 +261,8 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   add('Edifício / condomínio', t(cond?.n) || t(u0.nmedificio) || t(a.nm_cond)); // nome oficial 2024-2025 primeiro
   add('Cartório', t(a.in_cart));
   add('Vistoriado', simNao(a.in_vist));
-  add('Condomínio horizontal', cond ? (/^horizontal/i.test(cond.tp || '') ? 'Sim' : 'Não') : simNao(a.in_cond));
-  add('Tipo de condomínio', cond?.tp && cond.tp !== 'Sem categoria' ? cond.tp : '');
+  add('Condomínio horizontal', cond?.cl ? (cond.cl === 'H' ? 'Sim' : 'Não') : simNao(a.in_cond));
+  add('Tipo de condomínio', tipoCondominio(cond)); // sentido comum: vertical = prédio (1.90)
   add('Inscrições no lote', us.length ? fmtNum(us.length) : '');
   add('Área do terreno', u0.areaterr ? `${fmtNum(u0.areaterr, 2)} m²` : '');
   add('Área total edificada', u0.areattedif ? `${fmtNum(u0.areattedif, 2)} m²` : '');
@@ -285,7 +290,7 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
 
   // 6b. Levantamento da Associação (Earth): todas as descrições do lote, as unidades, empresas, Google e condomínio
   if (extra?.colunas) {
-    const s7 = ident.secao('Levantamento da Associação (Earth)', { aberto: true });
+    const s7 = ident.secao('Levantamento da Associação (Earth)', { aberto: false });
     const fora = new Set(['Alvarás municipais', 'Local de votação mais próximo (2026)', 'Distância ao local (m)',
       'Conselho Tutelar 2023 — situação do local', 'Conselho Tutelar — onde votou', 'ID do lote (Mapa Fácil)']);
     const fmt = (v) => (typeof v === 'number' ? fmtNum(v) : String(v));

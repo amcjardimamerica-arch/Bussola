@@ -183,21 +183,6 @@ e retoma de onde parou.
   está no repositório); a ficha do lote pede a senha para mostrá-los.
 - A página de validação confere o banco local (cada tema, consultas e imagens), não o servidor.
 
-## Camadas e cadastro dos lotes (1.90)
-
-- **Botões**: o marcador liga o subtítulo e o título dele; o subtítulo liga o título; nada liga para baixo nem para o lado.
-- **Alturas** (`LIMITE_ALTURA` em `docs/js/mapavetorial.js`): até 3 km, lotes, número predial e todas as ruas; até 5 km, quadras,
-  segmentos de logradouro e avenidas; em qualquer altura, divisas e nomes dos bairros.
-- **Áreas Públicas e Imóveis Públicos** (`docs/js/areaspublicas.js`): praças e áreas verdes em verde; municipal amarelo, estadual
-  laranja, federal vermelho; com os dois itens ligados, a praça alterna entre o verde e a cor da esfera. Dados:
-  `scripts/areas_publicas_esferas.py`.
-- **Imóveis Particulares** (`docs/js/particulares.js`): cada item pinta só os próprios lotes. A classe de cada lote vem de
-  `docs/data/cadastro/lotes_classes.bin.gz` (`scripts/lotes_classes.py`). Planta de Valores: linha branca só onde a cor muda
-  (`scripts/planta_valores_divisas.py`).
-- **Botão da associação**: o nome vem de `rotulo` em `docs/data/associacoes.json`, conforme o login.
-- **Ocupação do lote** (`docs/js/ocupacao.js`): cadastro por login, sem senha, no alto da ficha dos lotes da associação. Fica no
-  aparelho e, com `CFG.cadastroAssociacao.url`, numa planilha do Google Drive. Instalação em `scripts/cadastro-associacao.gs`.
-
 ## Camadas, eleições e associações (1.16)
 
 - **Camadas** (cidade inteira) e **Associação** (área de cada associação) têm papéis separados.

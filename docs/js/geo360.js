@@ -30,6 +30,9 @@ export const COR = {
 const PADRAO = { condominios: true, condHorizontal: true, condVertical: true, condInformal: true,
   planta: false, risco: true, gcm: true, cultura: true, assist: true };
 
+/** Tipo no sentido comum (1.90): o cadastro oficial chama de "Horizontal" o prédio dividido por andares, e de "Vertical" o condomínio de casas. */
+export const tipoCondominio = (c) => (c?.cl === 'V' ? 'Condomínio vertical (prédio)' : c?.cl === 'H' ? 'Condomínio horizontal (casas)' : '');
+
 /** Reconstrói um anel (micrograus delta) para [lon, lat]. */
 function decodificar(a) {
   const pts = []; let x = 0, y = 0;
@@ -76,7 +79,7 @@ class ProvedorGeo360 extends ProvedorCanvas {
     super({ retangulo, credito: 'Geo360 Goiânia (Prefeitura de Goiânia) · dados públicos (Lei de Acesso à Informação)', nivelMinimo: 8 });
     this.geo = geo;
   }
-  requestImage(x, y, nivel) {
+  async requestImage(x, y, nivel) {
     const ret = this._grade.tileXYToNativeRectangle(x, y, nivel);
     const T = this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
     const d = this.geo, op = d.efetivas(), folga = (ret.east - ret.west) * 0.08;
@@ -90,12 +93,20 @@ class ProvedorGeo360 extends ProvedorCanvas {
         g.beginPath(); q.caminho(g, it.aneis);
         g.fillStyle = corValor(it.vAtual, d.pvMax); g.globalAlpha = 0.5; g.fill('evenodd'); g.globalAlpha = 1;
       }
-      // 1.90: linha branca fina só onde a cor muda (áreas vizinhas da mesma cor reunidas); cada área continua clicável
-      g.beginPath();
-      for (const it of itens) if (it.k === 'pvd') q.caminho(g, it.aneis);
-      g.lineWidth = nivel >= 14 ? 1.4 : nivel >= 12 ? 1.1 : 0.8; g.strokeStyle = '#FFFFFF'; g.stroke();
+      // 1.90: linha branca fina só onde a cor muda (setores vizinhos da mesma cor ficam dentro de uma linha só)
+      g.beginPath(); for (const it of itens) if (it.k === 'pvd') q.caminho(g, it.aneis);
+      g.lineWidth = nivel >= 15 ? 1.4 : 1; g.strokeStyle = '#FFFFFF'; g.stroke();
     }
-    // 1.90: os condomínios são desenhados lote a lote (particulares.js); aqui o limite oficial serve só para o clique e a ficha
+    // Condomínios: contorno grosso pela categoria, com leve preenchimento.
+    if (op.condominios && nivel >= 13) {
+      for (const it of itens) {
+        if (it.k !== 'cond' || !d.condVisivel(it)) continue;
+        g.beginPath(); q.caminho(g, it.aneis);
+        g.fillStyle = it.cor; g.globalAlpha = 0.35; g.fill('evenodd'); g.globalAlpha = 1;
+        // limite com o mesmo marcador dos lotes (1.50)
+        g.lineJoin = 'round'; g.lineWidth = nivel >= 19 ? 1.1 : 0.8; g.strokeStyle = 'rgba(255,255,255,.85)'; g.stroke();
+      }
+    }
     // Risco geológico: hachura e contorno pela gravidade.
     if (op.risco && nivel >= 12) {
       for (const it of itens) {
@@ -150,8 +161,8 @@ export class Geo360 {
   carregar() {
     if (this._carregando) return this._carregando;
     const ler = (n) => pedirJSON(`${CFG.dados}geo360/${n}.json`, { tempo: 120000 });
-    this._carregando = Promise.all([...['condominios', 'planta_valores', 'risco_geologico', 'equipamentos'].map(ler), ler('planta_divisas').catch(() => ({ aneis: [] }))])
-      .then(([cond, pv, risco, eq, div]) => {
+    this._carregando = Promise.all(['condominios', 'planta_valores', 'risco_geologico', 'equipamentos', 'planta_divisas'].map(ler))
+      .then(([cond, pv, risco, eq, pvd]) => {
         const ix = new Indice();
         this.condominios = (cond.condominios || []).map((c) => {
           const geom = aneisMetros(c.g);
@@ -169,7 +180,7 @@ export class Geo360 {
           const it = { k: 'pv', ...geom, vAtual, v: p }; ix.add(it, ...it.ext); return it;
         });
         this.pvMax = max;
-        for (const a of div.aneis || []) { const it = { k: 'pvd', ...aneisMetros([a]) }; ix.add(it, ...it.ext); }
+        for (const l of pvd.linhas) { const geom = aneisMetros([l]); ix.add({ k: 'pvd', ...geom }, ...geom.ext); }
         this.risco = (risco.risco || []).map((r) => {
           const geom = aneisMetros(r.g);
           const cor = /alto/i.test(r.grau) ? COR.riscoAlto : /m[eé]dio/i.test(r.grau) ? COR.riscoMedio : COR.riscoBaixo;
@@ -209,26 +220,24 @@ export class Geo360 {
     this.redesenhar();
   }
 
+  /** Comércio e Serviços (1.90): Segurança, Cultura e Assistência Social. */
+  async definirServicos(op) {
+    const mudou = ['gcm', 'cultura', 'assist'].some((k) => !!this.opcoes[k] !== !!op[k]);
+    Object.assign(this.opcoes, op);
+    const lig = !!(op.gcm || op.cultura || op.assist);
+    if (mudou || lig !== this.ligado) await this.ligar(lig);
+  }
+
   async ligar(ligado) {
     this.ligado = ligado;
     if (!ligado) { if (this.ativo) this.redesenhar(); else this._tirar(); return; }
     try { await this.carregar(); } catch (e) { aviso(`Geo360 indisponível: ${e.message}`, 'alerta'); return; }
-    if (this.ligado) { this.redesenhar(); this._montarPainel(); }
+    if (this.ligado) this.redesenhar();
   }
 
   _tirar() {
     if (this.camada) { this.globo.viewer.imageryLayers.remove(this.camada, true); this.camada = null; this.globo.camadaGeo360 = null; }
     this.globo.redesenhar();
-  }
-
-  /** Segurança, Cultura e Assistência Social (Comércio e Serviços): o que está ligado. */
-  definirEquipamentos(op) {
-    const antes = ['gcm', 'cultura', 'assist'].map((k) => !!this.opcoes[k]).join();
-    for (const k of ['gcm', 'cultura', 'assist']) this.opcoes[k] = !!op[k];
-    const algum = op.gcm || op.cultura || op.assist;
-    if (!!algum !== this.ligado) return this.ligar(!!algum);
-    if (algum && antes !== ['gcm', 'cultura', 'assist'].map((k) => !!this.opcoes[k]).join()) this.redesenhar();
-    return Promise.resolve();
   }
 
   redesenhar() {
@@ -238,27 +247,6 @@ export class Geo360 {
     this.globo.camadaGeo360 = this.camada;
     this.globo.organizarPilha();
     this.globo.redesenhar();
-  }
-
-  // ------------------------------------------------------------------ painel (Camadas → Geo360)
-  montarEm(caixa) { this.caixa = caixa; this._montarPainel(); }
-
-  _montarPainel() {
-    const c = this.caixa;
-    if (!c) return;
-    c.textContent = '';
-    const op = this.opcoes;
-    const chave = (id, titulo, cor, n, sub, forma = 'quadro') => el('label', { class: 'linha-chave dren-linha' },
-      el('span', { class: 'dren-rotulo' }, el('span', { class: `dren-simbolo ${forma}`, style: `--cor:${cor}` }),
-        el('span', {}, el('strong', {}, titulo), sub ? el('small', {}, sub) : null)),
-      n != null ? el('small', { class: 'dren-n' }, fmtNum(n)) : null,
-      el('span', { class: 'interruptor' }, el('input', { type: 'checkbox', checked: !!op[id], onchange: (e) => { op[id] = e.target.checked; this._gravar(); this.redesenhar(); } }), el('span', {})));
-    const grupo = (titulo, ...itens) => el('details', { class: 'dren-grupo', open: true }, el('summary', {}, titulo), ...itens);
-    const nC = (f) => (this.condominios ? this.condominios.filter(f).length : null);
-    // 1.60: cada área com o seu interruptor — Segurança, Cultura e Assistência Social
-    c.append(chave('gcm', 'Segurança (Guarda Civil Municipal)', COR.gcm, this.equipamentos?.filter((e) => e.t === 'gcm').length, null, 'circulo'),
-      chave('cultura', 'Cultura', COR.cultura, this.equipamentos?.filter((e) => e.t === 'cultura').length, null, 'circulo'),
-      chave('assist', 'Assistência Social (CRAS, CREAS)', COR.assist, this.equipamentos?.filter((e) => e.t === 'assist').length, null, 'circulo'));
   }
 
   /** Condomínio oficial (2024-2025) que contém o ponto [lon, lat], para a ficha do lote. */
@@ -286,7 +274,7 @@ export class Geo360 {
     if (eq) { this._fichaEquip(eq); return true; }
     // Polígono que contém o ponto: risco, condomínio, planta.
     for (const k of ['risco', 'cond', 'pv']) {
-      if (k === 'cond' && (!op.condominios || this.globo.camera.positionCartographic.height > 5000)) continue;
+      if (k === 'cond' && !op.condominios) continue;
       if (k === 'pv' && !op.planta) continue;
       if (k === 'risco' && !op.risco) continue;
       for (const it of perto) {
@@ -319,8 +307,8 @@ export class Geo360 {
     const centro = { lon: paraLon(it.centro[0]), lat: paraLat(it.centro[1]), alt: NaN };
     if (it.k === 'cond') {
       const c = it.v;
-      id.abrir({ titulo: c.n || 'Condomínio', subtitulo: `Condomínio ${c.tp.toLowerCase()} · ${c.b || 'Goiânia'}`, ponto: centro });
-      id.corpo.append(id.tabela([['Tipo', c.tp], ['Bairro', c.b],
+      id.abrir({ titulo: c.n || 'Condomínio', subtitulo: `${tipoCondominio(c) || 'Condomínio'} · ${c.b || 'Goiânia'}`, ponto: centro });
+      id.corpo.append(id.tabela([['Tipo', tipoCondominio(c)], ['Bairro', c.b],
         ['Área privativa total', c.ap ? `${fmtNum(c.ap, 2)} m²` : ''], ['Área comum total', c.ac ? `${fmtNum(c.ac, 2)} m²` : ''],
         ['Área construída privativa', c.acp ? `${fmtNum(c.acp, 2)} m²` : ''], ['Área construída comum', c.acc ? `${fmtNum(c.acc, 2)} m²` : '']]
         .filter(([, v]) => v)), this._nota());

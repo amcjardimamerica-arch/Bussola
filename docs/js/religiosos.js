@@ -2,7 +2,7 @@
 // Cada imóvel religioso do cadastro ganha um ícone de mãos juntas, amarelo, e a delimitação do lote em amarelo. O clique
 // abre a ficha com os dados do cadastro e a opção de informar a vertente (Católica, Evangélica, Espírita, Candomblé…)
 // e os dados do local. O que for informado fica no aparelho e, com a gravação liberada, no banco (religiosos/edicoes.json).
-import { el, aviso, fmtNum } from './util.js';
+import { el, aviso, fmtNum, imagemUnica } from './util.js';
 import { noChao } from './globo.js';
 import { CFG } from './config.js';
 import { ProvedorCanvas, Quadro } from './mapavetorial.js';
@@ -34,7 +34,7 @@ function icone() {
 
 class ProvedorContorno extends ProvedorCanvas {
   constructor(lista, retangulo) { super({ retangulo, nivelMinimo: 13 }); this.lista = lista; }
-  requestImage(x, y, nivel) {
+  async requestImage(x, y, nivel) {
     const ret = this._grade.tileXYToNativeRectangle(x, y, nivel), T = this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
     g.beginPath();
     for (const t of this.lista) if (!(t.b[2] < ret.west || t.b[0] > ret.east || t.b[3] < ret.south || t.b[1] > ret.north)) q.caminho(g, t.m);
@@ -66,7 +66,7 @@ export class Religiosos {
     const lista = await this._carregar(); if (!this.ligado) return;
     this.fonte.entities.suspendEvents();
     for (const t of lista) this.fonte.entities.add({ position: noChao(t.lon, t.lat), templo: t,
-      billboard: { image: icone(), width: 22, height: 22, disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 9000) } });
+      billboard: { image: imagemUnica(icone()), width: 22, height: 22, disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 9000) } });
     this.fonte.entities.resumeEvents();
     this.camada = this.globo.viewer.imageryLayers.addImageryProvider(new ProvedorContorno(lista, this.globo.ret));
     this.globo.organizarPilha?.(); this.globo.redesenhar();

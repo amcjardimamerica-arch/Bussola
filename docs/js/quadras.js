@@ -147,7 +147,7 @@ export class Quadras {
       const b = this.marcadores.add({ position: noChao(lonDe(cx), latDe(cy)), width: img.w, height: img.h,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, LIMITE_ALTURA.numeroQuadra * 2.5) });
-      b.setImage(`${nm}|${px}`, img.tela); // mesma imagem para o mesmo número: sem isso cada marcador ocupava um lugar próprio na memória de vídeo
+      b.setImage(`${nm}|${px}`, img.tela); // mesma imagem para o mesmo número (1.91.1; ver imagemUnica em util.js)
     }
     this.globo.redesenhar();
   }

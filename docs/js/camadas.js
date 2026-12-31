@@ -10,39 +10,46 @@ import { $$, el, pedirJSON, debounce, semAcento, aviso, fmtNum } from './util.js
 import { provedorExport } from './globo.js';
 import { temServico, ProvedorTema, imagemLocal } from './banco.js';
 import { idsDaFicha } from './mapavetorial.js';
-import { fasePisca } from './areaspublicas.js';
 
 /** Organização dos projetos. `ids` lista camadas (folhas ou grupos) do serviço; sem `ids`, entra o serviço todo. */
 export const ORGANIZACAO = [
 
   { chave: 'base', titulo: 'Base Cadastral', especial: 'base', fontes: [{ tema: 'Feature_Base' }] },
-  // Cadastro Imobiliário (1.41): áreas verdes e imóveis públicos (com os equipamentos), edificações em 3D, Planta de
-  // Valores, Patrimônio Histórico, Regularização Fundiária, Documentação de Bairros e Uso do Solo, num título só.
-  { chave: 'edificacoes', titulo: 'Cadastro Imobiliário', especial: 'cadastro', semFerramentas: true, semOpacidade: true, fontes: [
-    // 1.57 (Alterações, título II): Circunscrição; Áreas Públicas (praças, parques e áreas de uso comum, por esfera;
-    // "Não identificado" junto de Municipal); Imóveis Públicos (por esfera); Grande Equipamento (painel); Áreas Particulares
-    // (Prédios, Condomínios, Planta de Valores, Particular, Glebas, Vazios, Unidades Territoriais); Cadastro Imobiliário
-    // (Proprietário); Patrimônio Histórico; Documentação de Bairros.
-    { tema: 'Mapa_Limites', ids: [3], sub: 'Circunscrição do Registro de Imóveis' },
-    // Áreas Públicas e Imóveis Públicos (1.90): um subtítulo só, desenhado por areaspublicas.js (painel próprio)
-    // Imóveis Particulares (1.90): Condomínios (painel, com a barra de pavimentos), Casas e Comércios, Vazios Urbanos e
-    // Planta de Valores. Só o lote de cada item é desenhado (particulares.js); as Glebas seguem dentro de Vazios Urbanos.
-    { tema: 'Mapa_UsoDoSoloNew', ids: [4, 16, 14, 6, 11], sub: 'Imóveis Particulares', plano: true, juntar: { 4: [6, 11], 16: [14] }, nomes: { 4: 'Casas e Comércios' } },
-    { tema: 'Mapa_Edificios', ids: [7], sub: 'Imóveis Particulares' },
-    { tema: 'Mapa_PatrimonioHistorico', sub: 'Patrimônio Histórico' },
-    { tema: 'Mapa_PontosNotaveis', ids: [3], sub: 'Patrimônio Histórico' },
-  ] },
-  // Comércio e Serviços (1.90): o antigo Comércio com Acessibilidade e Serviços, por área. Segurança, Esporte, Cultura e
-  // Assistência Social são do painel próprio (app.js), que também põe os particulares dentro de Saúde e de Educação.
-  { chave: 'comercio', titulo: 'Comércio e Serviços', marcadores: true, especial: 'comercio', semFerramentas: true, semOpacidade: true, fontes: [
-    { tema: 'Mapa_Acessibilidade', ids: [11, 13, 14, 15, 16, 17, 18, 19], sub: 'Saúde', plano: true },
-    { tema: 'Mapa_Acessibilidade', ids: [1, 2, 3, 5, 6, 7, 8, 9], sub: 'Educação', plano: true },
-    { tema: 'Mapa_Acessibilidade', ids: [22, 23, 24, 25], sub: 'Comércio de Produtos', plano: true },
-    { tema: 'Mapa_Acessibilidade', ids: [28, 29, 30], sub: 'Comércio de Serviços', plano: true },
-    { tema: 'Mapa_Acessibilidade', ids: [33, 35, 36, 37], sub: 'Outros Serviços Públicos', plano: true },
-    { tema: 'Mapa_COMURG', ids: [0, 1, 2, 4, 5, 6, 7, 8], sub: 'Outros Serviços Públicos', plano: true },
-    { tema: 'Mapa_UsoDoSoloNew', ids: [5], sub: 'Religioso', plano: true },
-  ] },
+  // Cadastro Imobiliário (1.90): `proprios` são os itens desenhados pelo sistema (imoveis.js, edificios.js…), por subtópico;
+  // `ordem`, a ordem dos subtópicos. Documentação de Bairros foi para Regulação e Zonas; Escolas e Saúde particulares e os
+  // templos, para Comércio e Serviços.
+  { chave: 'edificacoes', titulo: 'Cadastro Imobiliário', semFerramentas: true, semOpacidade: true, especial: 'cadastro',
+    ordem: ['Circunscrição do Registro de Imóveis', 'Áreas Públicas e Imóveis Públicos', 'Imóveis Particulares', 'Patrimônio Histórico'],
+    proprios: {
+      'Áreas Públicas e Imóveis Públicos': [['verdes', 'Praças, parques e áreas verdes', '#00FF00'], ['mun', 'Municipal', '#FFFF00'], ['est', 'Estadual', '#FF6D00'], ['fed', 'Federal', '#E00000']],
+      'Imóveis Particulares': [['condominios', 'Condomínios'], ['casas', 'Casas e Comércios', '#4FC3F7'], ['vazios', 'Vazios Urbanos', '#000000']],
+    }, fontes: [
+      { tema: 'Mapa_Limites', ids: [3], sub: 'Circunscrição do Registro de Imóveis' },
+      { tema: 'Mapa_Edificios', ids: [7], sub: 'Imóveis Particulares' }, // Planta de Valores
+      { tema: 'Mapa_PatrimonioHistorico', sub: 'Patrimônio Histórico' },
+      { tema: 'Mapa_PontosNotaveis', ids: [3], sub: 'Patrimônio Histórico' },
+    ] },
+  // Comércio e Serviços (1.90): Comércio e Acessibilidade e Serviços num título só, por área
+  { chave: 'comercio', titulo: 'Comércio e Serviços', marcadores: true, especial: 'comercio', semFerramentas: true, semOpacidade: true,
+    ordem: ['Segurança', 'Saúde', 'Educação', 'Esporte', 'Cultura', 'Assistência Social', 'Comércio de Produtos', 'Comércio de Serviços', 'Outros Serviços Públicos'],
+    proprios: {
+      Segurança: [['gcm', 'Guarda Civil Municipal', '#1e88e5']],
+      Saúde: [['saudePart', 'Saúde particular', '#B71C1C']],
+      Educação: [['escolaPart', 'Escolas particulares', '#0D47A1']],
+      Esporte: [['espInst', 'Instalações esportivas'], ['espArea', 'Áreas com destinação esportiva'], ['espCampo', 'Campos e quadras (vistos em imagem)'], ['espLazer', 'Lazer e playground'], ['espAcad', 'Academias ao ar livre']],
+      Cultura: [['cultura', 'Equipamentos de cultura', '#8e24aa'], ['templos', 'Religioso (templos)', '#FFD600']],
+      'Assistência Social': [['assist', 'CRAS e CREAS', '#2e7d32']],
+      'Comércio de Serviços': [['ativ', 'Cadastro de Atividade Econômica', '#e91e63'], ['grande', 'Grande Equipamento', '#FF6D00']],
+    }, fontes: [
+      { tema: 'Mapa_Acessibilidade', ids: [11, 13, 14, 15, 16, 17, 18, 19], sub: 'Saúde', plano: true },
+      { tema: 'Mapa_Acessibilidade', ids: [1, 2, 3, 5, 6, 7, 8, 9], sub: 'Educação', plano: true },
+      { tema: 'Mapa_Acessibilidade', ids: [22, 23, 24, 25], sub: 'Comércio de Produtos', plano: true },
+      { tema: 'Mapa_Acessibilidade', ids: [28, 29, 30, 37], sub: 'Comércio de Serviços', plano: true },
+      { tema: 'Mapa_Acessibilidade', ids: [33, 35, 36], sub: 'Outros Serviços Públicos', plano: true },
+      { tema: 'Mapa_COMURG', ids: [0, 1, 2, 4, 5, 6, 7, 8], sub: 'Outros Serviços Públicos', plano: true, nomes: { 0: 'COMURG: pontos de interesse',
+        1: 'COMURG: divisão da coleta de resíduos orgânicos', 2: 'COMURG: aterro sanitário', 4: 'COMURG: circuitos de coleta por dia', 5: 'COMURG: circuitos de coleta por período',
+        6: 'COMURG: circuitos por dia e período', 7: 'COMURG: circuitos por divisão', 8: 'COMURG: circuitos de coleta (uma cor)' } },
+    ] },
   // Energia (1.56): sem opacidade; Postes e Iluminação pública (Poste, Barramento Poste, Potência da Lâmpada) e as redes na ordem pedida
   { chave: 'energia', titulo: 'Energia', semFerramentas: true, semOpacidade: true, fontes: [
     { tema: 'Mapa_Energia', ids: [4, 1, 3], sub: 'Postes e Iluminação pública', plano: true },
@@ -69,9 +76,7 @@ export const ORGANIZACAO = [
     { tema: 'Mapa_MeioAmbiente', ids: [6, 7, 14], sub: 'Topografia' },
     { tema: 'Mapa_PUAMA', sub: 'PUAMA' },
   ] },
-  // Regulação e Zonas (1.90): a antiga Regulação e Arrecadação (legislação, Modelo Espacial, tributário e fiscalização) com
-  // a Documentação de Bairros (que estava no Cadastro Imobiliário) e as Zonas Municipais: os quatro planos de proteção do
-  // espaço aéreo e os Limites Administrativos.
+  // Regulação e Zonas (1.90): Regulação e Arrecadação e Zonas Municipais num título só, mais Documentação de Bairros
   { chave: 'legislacao', titulo: 'Regulação e Zonas', especial: 'regulacao', semFerramentas: true, fontes: [
     { tema: 'Mapa_Legislacao', sub: 'Legislação Municipal' },
     { tema: 'Mapa_ModeloEspacial', sub: 'Modelo Espacial (LC 171/2007)' },
@@ -227,6 +232,12 @@ export class Camadas {
       void legenda;
       if (!g.semOpacidade) noFim = () => corpo.prepend(el('div', { class: 'tema-ferramentas' }, el('label', { class: 'rotulo-faixa' }, 'Opacidade', faixa))); // primeira opção, logo abaixo do título
     }
+    for (const sub of g.ordem || []) { // subtópicos na ordem definida, com os itens próprios (1.90)
+      const c = this._compartimento(g, corpo, sub), itens = g.proprios?.[sub] || [];
+      if (itens.length) c.append(el('ul', { class: 'arvore proprios' }, itens.map(([k, rot, cor]) => el('li', { class: 'no-folha', dataset: { item: k } }, el('label', {},
+        el('input', { type: 'checkbox', dataset: { prop: k }, onchange: (ev) => this._marcarProprio(g, k, ev.target.checked) }),
+        el('span', {}, rot, cor ? el('i', { class: 'cor-item', style: `background:${cor}` }) : null))))));
+    }
     // Base Cadastral: as camadas são controladas pelas opções do próprio projeto (sem lista repetida).
     for (const f of (g.proprio || g.chave === 'base' ? [] : g.fontes)) {
       const filhosDe = (pai) => f.tema.camadas.filter((c) => c.pai === pai && f.nos.has(c.id));
@@ -281,26 +292,14 @@ export class Camadas {
       if (!arvore) continue;
       if (f.sub) {
         // fontes com o mesmo título ficam juntas no mesmo subtópico, com um interruptor que liga e desliga todos os itens
-        let caixaSub = [...corpo.querySelectorAll(':scope > .compartimento')].find((d) => d.dataset.sub === f.sub);
-        if (!caixaSub) {
-          const chaveSub = el('input', { type: 'checkbox', onchange: (ev) => {
-            g.subLig ||= new Set(); ev.target.checked ? g.subLig.add(f.sub) : g.subLig.delete(f.sub);
-            // subtítulo de um item só (a lista fica escondida): o interruptor é o próprio item
-            if (caixaSub.classList.contains('unico')) for (const c of caixaSub.querySelectorAll('ul.arvore input[data-id]')) if (c.checked !== ev.target.checked) { c.checked = ev.target.checked; c.dispatchEvent(new Event('change')); }
-            this._atualizarConta(g); this._aplicarGrupo(g, true); this.aoMudar(); this.aoPortao?.(g);
-          } });
-          caixaSub = el('div', { class: 'compartimento', dataset: { sub: f.sub } },
-            el('label', { class: 'linha-chave titulo-sub' }, el('span', { class: 'abre-sub' }, el('strong', {}, f.sub)), el('span', { class: 'interruptor' }, chaveSub, el('span', {}))));
-          caixaSub._chave = chaveSub;
-          corpo.append(caixaSub);
-        }
+        const caixaSub = this._compartimento(g, corpo, f.sub);
         caixaSub.append(arvore);
       } else corpo.append(arvore);
     }
     noFim?.();
     // subtítulo com um item só (contado depois de todas as fontes): o interruptor basta, sem a lista
     for (const comp of corpo.querySelectorAll('.compartimento')) {
-      const unico = comp.querySelectorAll('ul.arvore input[data-id]').length === 1 || g.fontes.some((x) => x.sub === comp.dataset.sub && x.fundido);
+      const unico = (comp.querySelectorAll('ul.arvore input[data-id]').length === 1 && !comp.querySelector('input[data-prop]')) || g.fontes.some((x) => x.sub === comp.dataset.sub && x.fundido);
       comp.classList.toggle('unico', unico);
       for (const ul of comp.querySelectorAll(':scope > ul.arvore')) ul.hidden = unico;
     }
@@ -327,6 +326,45 @@ export class Camadas {
     this._sincronizarCaixas(g);
   }
 
+  /** Subtópico do projeto (um só por nome), com o seu interruptor. */
+  _compartimento(g, corpo, sub) {
+    let caixaSub = [...corpo.querySelectorAll(':scope > .compartimento')].find((d) => d.dataset.sub === sub);
+    if (caixaSub) return caixaSub;
+    const chaveSub = el('input', { type: 'checkbox', onchange: (ev) => {
+      g.subLig ||= new Set(); ev.target.checked ? g.subLig.add(sub) : g.subLig.delete(sub);
+      // subtítulo de um item só (a lista fica escondida): o interruptor é o próprio item
+      if (caixaSub.classList.contains('unico')) for (const c of caixaSub.querySelectorAll('ul.arvore input[data-id]')) if (c.checked !== ev.target.checked) { c.checked = ev.target.checked; c.dispatchEvent(new Event('change')); }
+      if (ev.target.checked) this._acenderTitulo(g);
+      this._atualizarConta(g); this._aplicarGrupo(g, true); this.aoMudar(); this.aoPortao?.(g);
+    } });
+    caixaSub = el('div', { class: 'compartimento', dataset: { sub } },
+      el('label', { class: 'linha-chave titulo-sub' }, el('span', { class: 'abre-sub' }, el('strong', {}, sub)), el('span', { class: 'interruptor' }, chaveSub, el('span', {}))));
+    caixaSub._chave = chaveSub;
+    corpo.append(caixaSub);
+    return caixaSub;
+  }
+
+  // Itens próprios (1.90): cada projeto guarda os marcados; `itemLigado` diz se aparece (item, subtópico e título ligados)
+  _subDoProprio(g, k) { return Object.keys(g.proprios || {}).find((s) => g.proprios[s].some(([x]) => x === k)); }
+  _marcarProprio(g, k, marcado) {
+    (g.prop ||= new Set())[marcado ? 'add' : 'delete'](k);
+    if (marcado) this._acender(g, this._subDoProprio(g, k));
+    this._atualizarConta(g); this.aoPortao?.(g); this.aoMudar();
+  }
+  itemLigado(chave, k) { const g = this.grupo(chave); return !!(g?.ligado && g.prop?.has(k) && g.subLig?.has(this._subDoProprio(g, k))); }
+
+  /**
+   * Regra dos botões (1.90): o acionamento só sobe. Marcador liga o seu subtítulo e o título; subtítulo liga o título;
+   * título e subtítulo não ligam nada abaixo deles. Desligar um botão não mexe em nenhum outro.
+   */
+  _acenderTitulo(g) { if (!g.ligado && !(g.consulta && g.chave !== 'base')) this.ligar(g.chave, true); }
+  _acender(g, sub, f = null, camada = null) {
+    if (f && camada) for (let c = f.tema._porId.get(camada.pai); c; c = f.tema._porId.get(c.pai)) if (f.pastasNoPainel?.has(c.id)) (f.pastas ||= new Set()).add(c.id);
+    if (sub) (g.subLig ||= new Set()).add(sub);
+    this._acenderTitulo(g);
+    if (g.corpo.dataset.pronto) this._sincronizarCaixas(g);
+  }
+
   _faixaEscala(t, camada) {
     let min = 0, max = 0, c = camada;
     while (c) {
@@ -338,7 +376,8 @@ export class Camadas {
   }
 
   _sincronizarCaixas(g) {
-    for (const caixa of $$('.arvore input', g.corpo)) {
+    for (const caixa of $$('.arvore input[data-id], .arvore input[data-prop]', g.corpo)) {
+      if (caixa.dataset.prop) { caixa.checked = !!g.prop?.has(caixa.dataset.prop); continue; }
       const id = +caixa.dataset.id;
       const f = g.fontes.find((x) => x.tema.chave === caixa.dataset.tema && (x.folhas.has(id) || x.nos?.has?.(id)))
         || g.fontes.find((x) => x.tema.chave === caixa.dataset.tema);
@@ -369,37 +408,20 @@ export class Camadas {
     return itens;
   }
 
-  /**
-   * 1.90 — acionamento vertical ascendente: ligar um item liga também o que está acima dele (pasta, subtítulo e título),
-   * um degrau de cada vez, para o item aparecer. Nunca desce (o título não marca subtítulos nem itens) nem vai para o
-   * lado, e desligar só desliga o próprio botão.
-   */
+  /** Painéis próprios (Base, Vias, Eleições, Drenagem…): a mesma regra — o marcador liga o título do seu bloco e o do projeto. */
   _aoMudarCorpo(g, ev) {
-    this._atualizarConta(g);
     const inp = ev?.target;
-    if (!inp || inp.type !== 'checkbox' || !inp.checked) return;
-    const pai = this._acimaDe(inp, g);
-    if (pai) {
-      // o de cima já ligado não encerra a subida: o título pode estar desligado acima dele
-      if (pai.checked) this._aoMudarCorpo(g, { target: pai });
-      else { pai.checked = true; pai.dispatchEvent(new Event('change', { bubbles: true })); }
-      return;
+    if (inp?.type === 'checkbox' && inp.checked && !inp.dataset.id && !inp.dataset.prop) {
+      const lab = inp.closest('label');
+      if (lab?.matches('.dren-sub-linha, .item-marcacao')) {
+        let t = lab.previousElementSibling;
+        while (t && t.matches('.dren-sub-linha, .item-marcacao')) t = t.previousElementSibling;
+        const c = t?.matches('.linha-chave') ? t.querySelector('input[type=checkbox]') : null;
+        if (c && !c.checked) { c.checked = true; c.dispatchEvent(new Event('change')); }
+      }
+      this._acenderTitulo(g);
     }
-    if (!g.ligado) this.ligar(g.chave, true);
-  }
-
-  /** O interruptor logo acima de um botão do corpo do projeto, ou null quando acima dele só há o título. */
-  _acimaDe(inp, g) {
-    const lab = inp.closest('label'); if (!lab) return null;
-    // item de um bloco próprio: o interruptor do bloco vem antes dele, no mesmo nível
-    if (lab.matches('.item-marcacao, .dren-sub-linha')) for (let x = lab.previousElementSibling; x; x = x.previousElementSibling) {
-      if (x.matches('.linha-chave:not(.dren-sub-linha):not(.item-marcacao)')) return x.querySelector('input[type=checkbox]');
-    }
-    for (let no = lab.parentElement; no && no !== g.corpo; no = no.parentElement) {
-      if (no.matches('li.no-grupo')) { const i = no.querySelector(':scope > label input[type=checkbox]'); if (i && i !== inp) return i; }
-      if (no.matches('.compartimento') && no._chave && no._chave !== inp) return no._chave;
-    }
-    return null;
+    this._atualizarConta(g);
   }
 
   _atualizarConta(g) {
@@ -455,12 +477,13 @@ export class Camadas {
 
   // ----------------------------------------------------------------- ações
   /**
-   * 1.79 — cada botão guarda só o seu estado (ligar um item sobe até o título em _aoMudarCorpo, 1.90). Título, subtítulo e pasta funcionam como portões: uma camada aparece quando ela, as pastas acima dela, o seu
-   * subtítulo e o título do projeto estão ligados.
+   * Título, subtítulo e pasta funcionam como portões: uma camada aparece quando ela, as pastas acima dela, o seu
+   * subtítulo e o título do projeto estão ligados. Marcar um item liga os portões acima dele (1.90, `_acender`).
    */
   _marcar(g, f, camada, marcado) {
     if (camada.grupo && !camada._pasta) { f.pastas ||= new Set(); marcado ? f.pastas.add(camada.id) : f.pastas.delete(camada.id); }
     else for (const id of [...this._folhasSob(f.tema, camada.id), ...(f.juntar?.[camada.id] || [])]) if (f.folhas.has(id)) marcado ? f.sel.add(id) : f.sel.delete(id);
+    if (marcado) this._acender(g, f.sub, f, camada);
     this._atualizarConta(g);
     this._aplicarGrupo(g, true);
     this.aoMudar();
@@ -534,8 +557,6 @@ export class Camadas {
         for (const id of this._efetivas(g, f)) {
           if (chave === 'Mapa_Energia' && id <= 4) continue; // postes e iluminação: desenho 3D (energia3d.js)
           if ((chave === 'Mapa_Edificios' && id === 7) || (chave === 'Mapa_MeioAmbiente' && id === 14)) continue; // versão 2016-2025 (geo360.js)
-          if (chave === 'Mapa_UsoDoSoloNew' && [4, 6, 11, 16].includes(id)) continue; // Casas e Comércios e Vazios Urbanos: lote a lote (particulares.js, 1.90)
-          if (chave === 'Mapa_UsoDoSoloNew' && id === 5) continue; // Religioso: templos com ícone e ficha próprios (religiosos.js, 1.81)
           if (!(g.marcadores && this.servicos?.ehMarcador(chave, id))) ids.add(id);
         }
       }
@@ -560,7 +581,7 @@ export class Camadas {
   _aplicar(chave) {
     const e = this.porTema.get(chave), t = e.tema;
     if ((chave === 'Mapa_Edificios' || chave === 'Mapa_MeioAmbiente') && this.geo360) {
-      const sel = (k, tema, id) => { const g = this.grupos.find((x) => x.chave === k); const f = g?.fontes.find((y) => y.tema.chave === tema); return !!(g && f && this._efetivas(g, f).includes(id)); };
+      const sel = (k, tema, id) => { const g = this.grupos.find((x) => x.chave === k); return !!g?.fontes.some((y) => y.tema.chave === tema && this._efetivas(g, y).includes(id)); }; // o tema pode estar em mais de um subtítulo (1.91.1)
       this.geo360.definirExterno({ planta: sel('edificacoes', 'Mapa_Edificios', 7), risco: sel('meio', 'Mapa_MeioAmbiente', 14) });
     }
     if (chave === 'Mapa_Energia' && this.energia3d) {
@@ -573,24 +594,15 @@ export class Camadas {
     if (e.camadaPisca) { this.globo.removerTema(e.camadaPisca); e.camadaPisca = null; clearInterval(e.tPisca); }
     const ids = this._desenhadas(chave);
     // 1.58: itens intermitentes (patrimônio histórico: classificação da área, área interna pública, imóveis e área
-    // pública municipal) numa camada à parte, que aparece e some a cada 0,7 s
-    if (chave === 'Mapa_UsoDoSoloNew') {
-      const efetiva = (id) => this.grupos.some((g) => g.fontes.some((f) => f.tema.chave === chave && this._efetivas(g, f).includes(id)));
-      this.religiosos?.definir(efetiva(5));
-      this.aoParticulares?.({ casas: efetiva(4), vazios: efetiva(16) });
-    }
+    // pública municipal) numa camada à parte, que aparece e some a cada segundo.
+    // 1.90: pisca pela opacidade — trocar o `show` fazia o globo jogar fora e pedir de novo os blocos a cada piscada, e o
+    // desenho não chegava a aparecer
     const PISCA = { Mapa_PatrimonioHistorico: [0, 1, 2, 4] };
     const piscam = [...ids].filter((id) => (PISCA[chave] || []).includes(id)).sort((a, b) => a - b);
     for (const id of piscam) ids.delete(id);
-    // Vazios Urbanos (com as Glebas): o miolo fica no desenho do tema e o contorno branco pisca numa camada própria
-    const contornoVazio = chave === 'Mapa_UsoDoSoloNew' ? [...ids].filter((id) => id === 14) : []; // o dos lotes vazios é de particulares.js
-    if (contornoVazio.length) {
-      e.camadaPisca = this.globo.adicionarTema(new ProvedorTema({ servico: t.chave, camadas: contornoVazio, retangulo: this.globo.ret, soContorno: true, credito: `${t.titulo}: Prefeitura de Goiânia (Mapa Fácil) · banco local` }), 1);
-      e.tPisca = setInterval(() => { if (document.hidden) return; if (e.camadaPisca) { e.camadaPisca.show = fasePisca(); this.globo.cena.requestRender(); } }, 1000);
-    }
     if (piscam.length && temServico(t.chave)) {
       e.camadaPisca = this.globo.adicionarTema(new ProvedorTema({ servico: t.chave, camadas: piscam, retangulo: this.globo.ret, credito: `${t.titulo}: Prefeitura de Goiânia (Mapa Fácil) · banco local` }), e.opacidade);
-      e.tPisca = setInterval(() => { if (document.hidden) return; if (e.camadaPisca) { e.camadaPisca.show = fasePisca(); this.globo.cena.requestRender(); } }, 1000);
+      e.tPisca = setInterval(() => { if (document.hidden) return; if (e.camadaPisca) { e.camadaPisca.alpha = e.camadaPisca.alpha ? 0 : (e.opacidade || 1); this.globo.cena.requestRender(); } }, 1000);
     }
     if (ids.size) {
       const lista = [...ids].sort((a, b) => a - b);
@@ -608,12 +620,6 @@ export class Camadas {
         }
       });
       e.camada = this.globo.adicionarTema(provedor, e.opacidade);
-    }
-    // 1.90: o item geral do Patrimônio Histórico (Pontos Notáveis) cobria a classificação, os imóveis e as árvores
-    if (chave === 'Mapa_PatrimonioHistorico' || chave === 'Mapa_PontosNotaveis') {
-      const ph = this.porTema.get('Mapa_PatrimonioHistorico');
-      for (const c of [ph?.camada, ph?.camadaPisca]) if (c) this.globo.viewer.imageryLayers.raiseToTop(c);
-      this.globo.organizarPilha();
     }
   }
 

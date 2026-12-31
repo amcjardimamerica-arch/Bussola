@@ -4,14 +4,13 @@
 // data/levantamento-detalhes.json (fichas e busca, em segundo plano) — scripts/dividir_levantamento.py.
 import { noChao } from './globo.js';
 import { CFG } from './config.js';
-import { el, aviso, fmtNum, pedirJSON, semAcento, memoria } from './util.js';
+import { el, aviso, fmtNum, pedirJSON, semAcento, memoria, imagemUnica } from './util.js';
 import { ProvedorLotes, ProvedorDesenho, FILTRO_BAIRROS } from './mapavetorial.js';
 import { Postes, bocaPx } from './postes.js';
 import { fichaLote, lerClassificacao } from './fichalote.js';
 import { Ruas } from './ruas.js';
 import { Escolas, NIVEIS, AULAS } from './escolas.js';
-import { fasePisca } from './areaspublicas.js';
-import { cadastrosDaConta, classificacaoDaConta, baixarCadastros, sincronizarCadastros, aoMudarCadastros, situacaoDrive } from './ocupacao.js';
+import { CadastroAssociacao, finalidadeDe } from './cadastrolote.js';
 import { botaoManutencao, manutencao, relatorioCSV, relatorioImpressao } from './manutencao.js';
 
 const Cesium = window.Cesium;
@@ -50,6 +49,9 @@ export class Levantamento {
     this.sessao = sessao || { login: '' };
     Object.assign(this, { globo, identificar, raiz });
     this.dados = null;
+    // Cadastro de lotes da conta (1.91): um por login, sem senha para quem o preencheu
+    this.cadastro = new CadastroAssociacao(this.sessao.login);
+    this.cadastro.aoMudar = () => this.aplicarCadastro();
     this.camadaLotes = null;
     this.fonte = new Cesium.CustomDataSource('levantamento');
     this.ruas = new Ruas({ globo, identificar });
@@ -60,7 +62,7 @@ export class Levantamento {
     const salvo = memoria.ler('bussola:levantamento', {});
     this.opcoes = { limites: true, oficiais: false, lotes: true, imoveis: false, verdes: false, escolas: false, ruas: false, edificacoes: false, eleicao: '', grupos: {}, bocas: false, postes: false, bairros: [true, true], ...salvo.opcoes };
     this.ocultas = new Set(salvo.ocultas || []);
-    this.piscando = new Set(salvo.piscando || []); // finalidades (e 'escola:…') com a cor intermitente (1.90)
+    this.piscam = new Set(salvo.piscam || []); // finalidades com a cor intermitente (1.91)
     this.aoMudar = () => {};
     this._montar();
   }
@@ -94,17 +96,7 @@ export class Levantamento {
       this.associacoes = d.associacoes || [];
       this._ass = this.associacoes.find((a) => (a.logins || []).includes(this.sessao.login)) || null;
     } catch { this.associacoes = []; this._ass = null; }
-    this._rotularBotao();
     return this._ass;
-  }
-
-  /** O botão e o título do painel levam o nome da associação deste login (1.90); cada login vê a sua. */
-  _rotularBotao() {
-    const nome = this._ass?.rotulo || this._ass?.nome || 'Associação';
-    const b = document.querySelector('[data-painel="levantamento"]');
-    if (b) { b.title = nome; b.setAttribute('aria-label', nome); }
-    const s = document.querySelector('[data-secao="levantamento"]');
-    if (s) { s.dataset.titulo = nome; if (!s.hidden) document.querySelector('#painel-titulo').textContent = nome; }
   }
 
   /**
@@ -113,7 +105,8 @@ export class Levantamento {
    */
   precarregar() {
     if (!this._nucleo) {
-      this._nucleo = pedirJSON(`${CFG.dados}levantamento-nucleo.json`, { tempo: 90000 });
+      // cada associação tem a sua base territorial (associacoes.json → dados e detalhes)
+      this._nucleo = this.associacaoDoAcesso().then((a) => pedirJSON(`${CFG.dados}${a?.dados || 'levantamento-nucleo.json'}`, { tempo: 90000 }));
       this._nucleo.catch(() => { this._nucleo = null; });
     }
     return this._nucleo;
@@ -166,12 +159,12 @@ export class Levantamento {
       for (const lim of d.limites) lim.aneisLL = lim.aneis.map(decodificarAnel);
       this.lotesEleitorais = (await lotesEleitorais)?.lotes || {};
       // 1.50: lote público construído (saúde, educação e demais) no amarelo #FFFF00 do sistema
-      // 1.90: lote vago preto (como os Vazios Urbanos) e não identificado branco
+      // 1.91: lote vago em preto, como os Vazios Urbanos, e não identificado em branco
       const CORES = { 'Institucional / Público': '#FFFF00', 'Lote vago': '#000000', 'Não identificado': '#FFFFFF' };
       for (const f of d.finalidades) if (CORES[f.nome]) f.cor = CORES[f.nome];
       this.cor = Object.fromEntries(d.finalidades.map((f) => [f.nome, f.cor]));
       // Classificação alterada pela Associação (data/lotes_classificacao.json): troca a finalidade (e a cor) do lote.
-      lerClassificacao().then((c) => { this.aplicarClassificacao(c); this.aplicarClassificacao(classificacaoDaConta()); });
+      lerClassificacao().then((c) => this.aplicarClassificacao(c));
       // Bases dos prédios (predios.json): a torre de cada lote, nunca o terreno inteiro.
       this.basesDoLote = new Map();
       for (const p of (await predios)?.predios || []) {
@@ -180,6 +173,7 @@ export class Levantamento {
         this.basesDoLote.get(k).push(...[p.f, ...(p.fx || [])].map((anel) => ({ anel, alt: Math.max(p.p, 1) * 3 })));
       }
       this.dados = d;
+      this.aplicarCadastro();
       this._montarFiltros();
       this.redesenhar();
       this.estado.classList.remove('carregando');
@@ -197,7 +191,7 @@ export class Levantamento {
 
   /** Junta os detalhes ao núcleo e monta o índice da busca em partes, sem travar a tela. */
   async _carregarDetalhes(d) {
-    const x = await pedirJSON(`${CFG.dados}levantamento-detalhes.json`, { tempo: 180000 });
+    const x = await pedirJSON(`${CFG.dados}${(await this.associacaoDoAcesso())?.detalhes || 'levantamento-detalhes.json'}`, { tempo: 180000 });
     if (x.gerado_em && d.gerado_em && x.gerado_em !== d.gerado_em) console.warn('Levantamento: detalhes de outra importação', x.gerado_em, d.gerado_em);
     for (const k of ['empresas', 'empresas_sem_lote', 'google', 'condominios', 'unidades', 'iluminacao', 'conferencia', 'conferencia_condominios']) if (x[k]) d[k] = x[k];
     Object.assign(d.eleitoral, x.eleitoral_tabelas || {});
@@ -232,7 +226,7 @@ export class Levantamento {
     return d;
   }
 
-  _gravar() { memoria.gravar('bussola:levantamento', { opcoes: this.opcoes, ocultas: [...this.ocultas], piscando: [...this.piscando] }); }
+  _gravar() { memoria.gravar('bussola:levantamento', { opcoes: this.opcoes, ocultas: [...this.ocultas], piscam: [...this.piscam] }); }
 
   // ------------------------------------------------------------------- painel
   _montar() {
@@ -260,42 +254,32 @@ export class Levantamento {
       chave('bocas', 'Bocas de lobo'),
       chave('postes', 'Postes'),
       this._chaveEdificacoes = chave('edificacoes', 'Edificações em 3D nestes bairros'),
-      el('h3', { class: 'subtitulo' }, 'Cadastro dos lotes'),
-      this.caixaCadastro = el('p', { class: 'nota' }),
-      el('div', { class: 'linha-botoes' },
-        el('button', { class: 'botao-texto', onclick: () => baixarCadastros() }, 'Baixar planilha (CSV)')),
       el('h3', { class: 'subtitulo' }, 'Pedidos de manutenção'),
       this.caixaManut = el('p', { class: 'nota' }),
       el('div', { class: 'linha-botoes' },
         el('button', { class: 'botao', onclick: () => relatorioImpressao() }, 'Relatório para imprimir'),
         el('button', { class: 'botao-texto', onclick: () => relatorioCSV() }, 'Baixar planilha (CSV)')),
+      el('h3', { class: 'subtitulo' }, 'Cadastro dos lotes desta conta'),
+      el('div', { class: 'linha-botoes' },
+        el('button', { class: 'botao', onclick: () => this.cadastro.baixarPlanilha() }, 'Planilha'),
+        el('button', { class: 'botao-texto', onclick: () => this.cadastro.baixar() }, 'Baixar cópia'),
+        el('label', { class: 'botao-texto cl-importar' }, 'Trazer cópia', el('input', { type: 'file', accept: '.json,application/json', onchange: async (e) => {
+          const a = e.target.files[0]; e.target.value = ''; if (!a) return;
+          try { aviso(`${fmtNum(await this.cadastro.importar(a))} lotes trazidos.`); } catch (x) { aviso(`Não foi possível trazer a cópia: ${x.message}`, 'alerta'); } } }))),
       el('h3', { class: 'subtitulo' }, 'Buscar no levantamento'),
       this.campo, this.resultados);
   }
 
-  /** Quantos lotes esta conta já cadastrou e se os dados estão no Drive ou só neste aparelho. */
-  _contarCadastros() {
-    const n = Object.keys(cadastrosDaConta()).length;
-    this.caixaCadastro.textContent = `${n ? `${fmtNum(n)} lote${n > 1 ? 's' : ''} com cadastro desta conta` : 'Nenhum lote cadastrado por esta conta'}. ${situacaoDrive()}`;
-  }
-
   _montarFiltros() {
     const d = this.dados;
-    if (!this._ouveCadastros) {
-      this._ouveCadastros = true;
-      aoMudarCadastros(() => { this._contarCadastros(); this.aplicarClassificacao(classificacaoDaConta()); });
-      sincronizarCadastros();
-    }
-    this._contarCadastros();
     this.caixaBairros.textContent = '';
     d.limites.forEach((lim, i) => {
       const nome = d.bairros[i] || lim.nome;
-      this.caixaBairros.append(el('div', { class: 'lv-bairro' },
-        el('input', { type: 'checkbox', checked: this.opcoes.bairros[i] !== false, 'aria-label': `Mostrar ${nome}`,
+      this.caixaBairros.append(el('label', { class: 'lv-bairro' },
+        el('input', { type: 'checkbox', checked: this.opcoes.bairros[i] !== false,
           onchange: (e) => { this.opcoes.bairros[i] = e.target.checked; this._gravar(); this.redesenhar(); } }),
         el('span', { class: 'lv-cor', style: `background:${CORES_LIMITE[i % 2]}` }),
-        el('button', { type: 'button', class: 'lv-bairro-nome', title: `Ver ${nome} no mapa`, onclick: () => this.irParaBairro(i) }, nome),
-        el('small', {}, `${fmtNum(lim.lotes)} lotes`)));
+        el('strong', {}, nome), el('small', {}, `${fmtNum(lim.lotes)} lotes`)));
     });
     this._montarLegenda();
     this.estado.textContent = `${fmtNum(d.lotes.length)} lotes, ${fmtNum(d.contagem?.empresas ?? (d.empresas.linhas.length + (d.empresas_sem_lote?.linhas.length || 0)))} empresas, ` +
@@ -320,36 +304,24 @@ export class Levantamento {
     const usados = new Set(GRUPOS.flatMap(([, i]) => i));
     for (const f of d.finalidades) if (!usados.has(f.nome)) GRUPOS.push([f.nome, [f.nome]]); // finalidade nova não se perde
     const alternar = (nomes, ver) => { for (const n of nomes) (ver ? this.ocultas.delete(n) : this.ocultas.add(n)); this._gravar(); this._montarLegenda(); this.redesenhar(); };
+    const piscar = (nomes, sim) => { for (const n of nomes) (sim ? this.piscam.add(n) : this.piscam.delete(n)); this._gravar(); this._montarLegenda(); this.redesenhar(); };
+    // linha: marcar · cor · nome · lotes · piscar (1.91)
+    const linha = (nome, cor, n, itens, forte) => {
+      const nomes = itens.map((f) => f.nome), vistos = nomes.filter((x) => !this.ocultas.has(x)).length, pisca = nomes.filter((x) => this.piscam.has(x)).length;
+      const cx = el('input', { type: 'checkbox', checked: vistos === nomes.length, onchange: (e) => alternar(nomes, e.target.checked) }); cx.indeterminate = vistos > 0 && vistos < nomes.length;
+      const cp = el('input', { type: 'checkbox', checked: pisca === nomes.length, 'aria-label': `Piscar ${nome}`, title: 'Piscar a cor no mapa', onchange: (e) => piscar(nomes, e.target.checked) }); cp.indeterminate = pisca > 0 && pisca < nomes.length;
+      return el('div', { class: 'lv-linha' }, el('label', {}, cx, el('span', { class: 'lv-cor', style: `background:${cor}` }), el('span', {}, forte ? el('strong', {}, nome) : nome), el('small', {}, fmtNum(n))), cp);
+    };
     this.legenda.textContent = '';
-    this.legenda.append(el('li', { class: 'lv-cab', 'aria-hidden': 'true' }, el('span', {}, 'Lotes'), el('span', {}, 'Piscar')));
+    this.legenda.append(el('li', { class: 'lv-cabeca' }, el('span', {}, 'Finalidade'), el('span', {}, 'Lotes'), el('span', {}, 'Piscar')));
     for (const [grupo, nomes] of GRUPOS) {
       const itens = nomes.map((n) => porNome[n]).filter(Boolean);
       if (!itens.length) continue;
-      const vistos = itens.filter((f) => !this.ocultas.has(f.nome)).length;
-      const caixa = el('input', { type: 'checkbox', checked: vistos === itens.length, onchange: (e) => alternar(itens.map((f) => f.nome), e.target.checked) });
-      caixa.indeterminate = vistos > 0 && vistos < itens.length;
-      const total = itens.reduce((t, f) => t + f.n, 0);
-      const composto = itens.length > 1 || itens[0].nome !== grupo;
-      const li = el('li', { class: `lv-grupo-fin${composto ? ' lv-composto' : ''}`, style: `--cor:${itens[0].cor}` },
-        this._linhaLegenda({ caixa, cor: itens[0].cor, nome: el('strong', {}, grupo), titulo: grupo, n: total, pisca: itens.map((f) => f.nome) }));
-      if (composto) {
-        li.append(el('ul', { class: 'lv-sub' }, itens.map((f) => el('li', {}, this._linhaLegenda({
-          caixa: el('input', { type: 'checkbox', checked: !this.ocultas.has(f.nome), onchange: (e) => alternar([f.nome], e.target.checked) }),
-          cor: f.cor, nome: f.nome, titulo: f.nome, n: f.n, pisca: [f.nome] })))));
-      }
+      const li = el('li', { class: 'lv-grupo-fin' }, linha(grupo, itens[0].cor, itens.reduce((t, f) => t + f.n, 0), itens, true));
+      if (itens.length > 1) li.append(el('ul', { class: 'lv-sub' }, itens.map((f) => el('li', {}, linha(f.nome, f.cor, f.n, [f], false)))));
       this.legenda.append(li);
     }
     this._legendaEscolas(alternar);
-  }
-
-  /** Linha do quadro: mostrar | cor | nome | quantidade | piscar (a cor do item fica intermitente no mapa). */
-  _linhaLegenda({ caixa, cor, cor2, nome, titulo, n, pisca }) {
-    const p = el('input', { type: 'checkbox', class: 'lv-pisca', checked: pisca.every((k) => this.piscando.has(k)), title: `Piscar a cor: ${titulo}`, 'aria-label': `Piscar a cor: ${titulo}`,
-      onchange: (e) => { for (const k of pisca) (e.target.checked ? this.piscando.add(k) : this.piscando.delete(k)); this._gravar(); this._montarLegenda(); this.redesenhar(); } });
-    p.indeterminate = !p.checked && pisca.some((k) => this.piscando.has(k));
-    return el('div', { class: 'lv-linha' }, el('label', {}, caixa,
-      el('span', { class: 'lv-cores' }, el('span', { class: 'lv-cor', style: `background:${cor}` }), cor2 ? el('span', { class: 'lv-cor', style: `background:${cor2}` }) : null),
-      el('span', {}, nome), el('small', {}, fmtNum(n))), p);
   }
 
   /**
@@ -363,18 +335,19 @@ export class Levantamento {
     const conta = this.escolas.contagem();
     const porNivel = (id) => this.escolas.itens.filter((i) => i.tipo !== 'aulas' && i.niveis.includes(id)).length;
     const mudar = () => { this._gravar(); this.redesenhar(); };
-    const sub = (id, nome, cor, n, cor2) => el('li', {}, this._linhaLegenda({
-      caixa: el('input', { type: 'checkbox', checked: f[id] !== false, onchange: (e) => { f[id] = e.target.checked; mudar(); } }),
-      cor, cor2, nome, titulo: nome, n, pisca: [`escola:${id}`] }));
+    const sub = (id, nome, cor, n, cor2) => el('li', {}, el('label', {},
+      el('input', { type: 'checkbox', checked: f[id] !== false, onchange: (e) => { f[id] = e.target.checked; mudar(); } }),
+      el('span', { class: 'lv-cores' }, el('span', { class: 'lv-cor', style: `background:${cor}` }), cor2 ? el('span', { class: 'lv-cor', style: `background:${cor2}` }) : null),
+      el('span', {}, nome), el('small', {}, fmtNum(n))));
     const caixa = el('input', { type: 'checkbox', id: 'lv-escolas', checked: !!this.opcoes.escolas, onchange: (e) => { this.opcoes.escolas = e.target.checked; mudar(); } });
-    this.legenda.append(el('li', { class: 'lv-grupo-fin lv-composto', style: '--cor:#2e7d32' },
-      this._linhaLegenda({ caixa, cor: '#2e7d32', nome: el('strong', {}, 'Escolas e cursos'), titulo: 'Escolas e cursos', n: this.escolas.itens.length,
-        pisca: ['publica', 'particular', ...NIVEIS.map((n) => n.id), 'aulas'].map((id) => `escola:${id}`) }),
-      el('ul', { class: 'lv-sub' },
-        sub('publica', 'Públicas (verde escuro)', '#2e7d32', conta.publica),
-        sub('particular', 'Particulares (verde claro)', '#8de0a0', conta.particular),
-        ...NIVEIS.map((n) => sub(n.id, n.nome, n.cor, porNivel(n.id), n.corPublica)),
-        sub('aulas', `Cursos (idiomas, lutas, dança, música e outros)`, AULAS.cor, conta.aulas))));
+    this.legenda.append(el('li', { class: 'lv-grupo-fin' }, el('label', {}, caixa,
+      el('span', { class: 'lv-cor', style: 'background:#2e7d32' }), el('span', {}, el('strong', {}, 'Escolas e cursos')),
+      el('small', {}, fmtNum(this.escolas.itens.length))),
+    el('ul', { class: 'lv-sub' },
+      sub('publica', 'Públicas (verde escuro)', '#2e7d32', conta.publica),
+      sub('particular', 'Particulares (verde claro)', '#8de0a0', conta.particular),
+      ...NIVEIS.map((n) => sub(n.id, n.nome, n.cor, porNivel(n.id), n.corPublica)),
+      sub('aulas', `Cursos (idiomas, lutas, dança, música e outros)`, AULAS.cor, conta.aulas))));
     this.regioes?.montarEm(this.legenda); // Regiões de visita (1.89)
   }
 
@@ -440,14 +413,6 @@ export class Levantamento {
     montarGrupos();
   }
 
-  irParaBairro(i) {
-    const lim = this.dados?.limites[i];
-    if (!lim) return;
-    const pts = lim.aneisLL.flat();
-    const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
-    this.globo.voarPara({ extensao: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)], inclinacao: -60 });
-  }
-
   /** Lote do levantamento mais próximo de um ponto (referência de início e fim das ruas). */
   _loteMaisProximo(lon, lat) {
     if (!this.dados) return null;
@@ -471,7 +436,7 @@ export class Levantamento {
     const d = this.dados, l = d.lotes[i], cl = d.colunas_lote;
     const ce = d.empresas?.colunas || [];
     const emp = this.empresasDoLote.get(i) || [];
-    return { colunas: cl, valores: l.v, quadra: l.q, lote: l.l, finalidade: l.f, endereco: l.v[cl.indexOf('Endereço (cadastro)')],
+    return { colunas: cl, valores: l.v, quadra: l.q, lote: l.l, chave: `${d.bairros[l.b]}|${l.q}|${l.l}`, finalidade: l.fBase || l.f, endereco: l.v[cl.indexOf('Endereço (cadastro)')],
       empresas: emp.map((e) => Object.fromEntries(ce.map((k, j) => [k, e[j]]))), empresasCols: ce, empresasLinhas: emp,
       unidades: { colunas: d.unidades?.colunas || [], linhas: this.unidadesDoLote[i] || [] },
       google: { colunas: d.google?.colunas || [], linhas: this.googleDoLote.get(i) || [] },
@@ -499,9 +464,27 @@ export class Levantamento {
     let mudou = false;
     for (const l of d.lotes) {
       const nova = mapa[`${d.bairros[l.b]}|${l.q}|${l.l}`];
-      if (nova && this.cor?.[nova] && l.f !== nova) { l.f = nova; mudou = true; this._versaoClasses = (this._versaoClasses || 0) + 1; }
+      if (nova && this.cor?.[nova] && l.f !== nova) { l.f = nova; l.fBase = nova; mudou = true; }
     }
+    if (mudou) this.aplicarCadastro();
     if (mudou && this.mostrar) this.redesenhar();
+  }
+
+  /** Cadastro da conta (cadastrolote.js) sobre a classificação de base: muda a finalidade, a cor e a contagem do lote. */
+  aplicarCadastro() {
+    const d = this.dados; if (!d?.lotes || !this.cor) return;
+    let mudou = false;
+    for (const l of d.lotes) {
+      l.fBase ??= l.f;
+      const f = finalidadeDe(this.cadastro.de(`${d.bairros[l.b]}|${l.q}|${l.l}`)), nova = f && this.cor[f] ? f : l.fBase;
+      if (nova !== l.f) { l.f = nova; mudou = true; }
+    }
+    if (!mudou) return;
+    const n = {}; for (const l of d.lotes) n[l.f] = (n[l.f] || 0) + 1;
+    for (const f of d.finalidades) f.n = n[f.nome] || 0;
+    this._versaoLotes = (this._versaoLotes || 0) + 1;
+    if (this.legenda.children.length) this._montarLegenda();
+    if (this.mostrar) this.redesenhar();
   }
 
   redesenhar() {
@@ -517,30 +500,24 @@ export class Levantamento {
     const escolas = this.mostrar && this.opcoes.escolas && this.escolas.itens ? this.escolas.visiveis(this.opcoes.escolasFiltro || {}, bairroVisivel) : [];
     const sinal = this.opcoes.bairros.map((b) => (b === false ? 0 : 1)).join('');
     const assinaturaLotes = this.mostrar && (this.opcoes.lotes || escolas.length)
-      ? `${sinal}|${this.globo.chaveBase === 'mapa' ? 'm' : 's'}|${this.opcoes.lotes ? [...this.ocultas].sort().join(',') : '-'}|${escolas.map((e) => `${e.i.lote?.i ?? e.i.nome}:${e.cor}`).join(',')}|${[...this.piscando].sort().join(',')}|${this._versaoClasses || 0}` : '';
+      ? `${sinal}|${this.globo.chaveBase === 'mapa' ? 'm' : 's'}|${this.opcoes.lotes ? [...this.ocultas].sort().join(',') : '-'}|${[...this.piscam].sort().join(',')}|${this._versaoLotes || 0}|${escolas.map((e) => `${e.i.lote?.i ?? e.i.nome}:${e.cor}`).join(',')}` : '';
     if (assinaturaLotes !== this._assinaturaLotes) {
       this._assinaturaLotes = assinaturaLotes;
       if (this.camadaLotes) { camadas.remove(this.camadaLotes, true); this.camadaLotes = null; }
-      if (this.camadaPisca) { camadas.remove(this.camadaPisca, true); this.camadaPisca = null; }
-      clearInterval(this._tPisca);
+      clearInterval(this._tPisca); if (this.camadaPisca) { camadas.remove(this.camadaPisca, true); this.camadaPisca = null; }
       const corEscola = new Map(escolas.filter((e) => e.i.lote).map((e) => [e.i.lote.i, e.cor]));
       const base = assinaturaLotes && this.opcoes.lotes ? this._lotesVisiveis() : [];
-      // Item marcado para piscar: a cor sai da camada fixa (fica o contorno e o número) e vai para a camada intermitente.
-      const piscaEscola = (e) => this.piscando.has(`escola:${e.i.tipo}`) || (e.i.tipo !== 'aulas' && e.i.niveis.some((n) => this.piscando.has(`escola:${n}`)));
-      const escolaPisca = new Set(escolas.filter((e) => e.i.lote && piscaEscola(e)).map((e) => e.i.lote.i));
-      const SOLIDA = { 'Lote vago': 0.75, 'Não identificado': 0.7 }; // preto e branco: mais cheios, para se verem no satélite e no mapa
-      const lotes = base.map((l) => ({ aneis: l.m, ext: l.ext, centro: l.centro, nm: l.l, q: l.q, cor: comAlfa(corEscola.get(l.i) || this.cor[l.f] || '#9aa3ad', corEscola.has(l.i) ? 0.75 : SOLIDA[l.f] || 0.5),
-        pisca: corEscola.has(l.i) ? escolaPisca.has(l.i) : this.piscando.has(l.f) }));
+      const lotes = base.map((l) => ({ aneis: l.m, ext: l.ext, centro: l.centro, nm: l.l, q: l.q, cor: comAlfa(corEscola.get(l.i) || this.cor[l.f] || '#9aa3ad', corEscola.has(l.i) || l.f === 'Lote vago' ? 0.75 : 0.5), pisca: this.piscam.has(l.f) && !corEscola.has(l.i) }));
       const vistos = new Set(base.map((l) => l.i));
       for (const e of escolas) {
         if (e.i.lote && !vistos.has(e.i.lote.i)) {          // lote da escola com "Lotes por finalidade" desligado
           const l = e.i.lote; vistos.add(l.i);
-          lotes.push({ aneis: l.m, ext: l.ext, centro: l.centro, nm: l.l, q: l.q, cor: comAlfa(e.cor, 0.75), pisca: piscaEscola(e) });
+          lotes.push({ aneis: l.m, ext: l.ext, centro: l.centro, nm: l.l, q: l.q, cor: comAlfa(e.cor, 0.75) });
         } else if (e.i.area) {                                // escola pública: a área pública inteira
           const m = e.i.area.aneis.map((a) => a.map(([lo, la]) => [mx(lo), my(la)]));
           let o = Infinity, s0 = Infinity, ee = -Infinity, n = -Infinity;
           for (const [x, y] of m[0]) { o = Math.min(o, x); ee = Math.max(ee, x); s0 = Math.min(s0, y); n = Math.max(n, y); }
-          lotes.push({ aneis: m, ext: [o, s0, ee, n], centro: [(o + ee) / 2, (s0 + n) / 2], nm: '', cor: comAlfa(e.cor, 0.75), pisca: piscaEscola(e) });
+          lotes.push({ aneis: m, ext: [o, s0, ee, n], centro: [(o + ee) / 2, (s0 + n) / 2], nm: '', cor: comAlfa(e.cor, 0.75) });
         }
       }
       if (lotes.length) {
@@ -551,17 +528,16 @@ export class Levantamento {
         const ret = Cesium.Rectangle.fromDegrees(ow, ss, le, nn);
         // Número do lote: só este (o do levantamento); o desenho cadastral de baixo não escreve número dentro dos
         // bairros da Associação, para não sair dois números (ou "2,3" ao lado de "2" e "3") no mesmo lote.
-        const intermitentes = lotes.filter((l) => l.pisca);
-        if (intermitentes.length) {
-          this.camadaPisca = new Cesium.ImageryLayer(new ProvedorLotes({ lotes: intermitentes.map((l) => ({ ...l, pisca: false })), retangulo: ret, soCor: true,
-            credito: 'Levantamento da Associação', nivelMinimo: 11 }), { rectangle: ret, show: fasePisca() });
-          camadas.add(this.camadaPisca);
-          this._tPisca = setInterval(() => { if (!document.hidden && this.camadaPisca) { this.camadaPisca.show = fasePisca(); this.globo.cena.requestRender(); } }, 1000);
-        }
-        // 1.90: contorno de cada lote na mesma linha dos Lotes da Base Cadastral (branca no satélite, preta no mapa)
-        this.camadaLotes = new Cesium.ImageryLayer(new ProvedorLotes({ lotes, retangulo: ret, linhaFina: true, borda: this.globo.chaveBase === 'mapa' ? '#000000' : '#FFFFFF',
+        this.camadaLotes = new Cesium.ImageryLayer(new ProvedorLotes({ lotes, retangulo: ret, padraoBase: true,
           rotulos: () => true, estiloRotulo: () => (this.globo.chaveBase === 'mapa' ? 'mapa' : 'sobre'),
           credito: 'Levantamento da Associação', nivelMinimo: 11 }), { rectangle: ret });
+        // cor intermitente: o preenchimento dos lotes escolhidos fica numa camada à parte; as divisas e os números não piscam
+        const piscam = lotes.filter((l) => l.pisca);
+        if (piscam.length) {
+          this.camadaPisca = new Cesium.ImageryLayer(new ProvedorLotes({ lotes: piscam, retangulo: ret, soCor: true, credito: 'Levantamento da Associação', nivelMinimo: 11 }), { rectangle: ret });
+          camadas.add(this.camadaPisca);
+          this._tPisca = setInterval(() => { if (document.hidden || !this.camadaPisca) return; this.camadaPisca.alpha = this.camadaPisca.alpha ? 0 : 1; this.globo.cena.requestRender(); }, 700);
+        }
         camadas.add(this.camadaLotes);
         this.globo.organizarPilha();
       }
@@ -629,7 +605,7 @@ export class Levantamento {
       const codigo = b.v[kc];
       const ent = this.fixos.entities.add({ show: false, position: noChao(b.v[klo], b.v[kla]),
         // Mesma premissa das luminárias (postes.js): mínimo até 1 km de câmera, crescendo até 5 km; some acima de 6 km.
-        billboard: { image: this._iconeBoca(b.v[kn], manutencao.tem(codigo), /alerta/.test(b.icone || '')),
+        billboard: { image: imagemUnica(this._iconeBoca(b.v[kn], manutencao.tem(codigo), /alerta/.test(b.icone || ''))),
           width: this._escalaBoca(), height: this._escalaBoca(),
           disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 6000) } });
       ent.lvFixo = { grupo: 'boca', bairro: b.v[kb], codigo, n: b.v[kn], alerta: /alerta/.test(b.icone || '') };
@@ -701,7 +677,7 @@ export class Levantamento {
     if (!this.fixos) return;
     for (const ent of this.fixos.entities.values) {
       const f = ent.lvFixo;
-      if (f?.grupo === 'boca') ent.billboard.image = this._iconeBoca(f.n, manutencao.tem(f.codigo), f.alerta);
+      if (f?.grupo === 'boca') ent.billboard.image = imagemUnica(this._iconeBoca(f.n, manutencao.tem(f.codigo), f.alerta));
     }
     this.globo.redesenhar();
   }

@@ -55,7 +55,7 @@ class ProvedorDrenagem extends ProvedorCanvas {
     super({ retangulo, credito: 'Drenagem Pluvial: base própria da A.M.C. Jardim América; fonte de pesquisa PDDU-GYN (UFG/Seinfra/Prefeitura de Goiânia)', nivelMinimo: 11 });
     this.dren = dren;
   }
-  requestImage(x, y, nivel) {
+  async requestImage(x, y, nivel) {
     const ret = this._grade.tileXYToNativeRectangle(x, y, nivel);
     const T = this._T, q = new Quadro(ret, T), tela = this._tela(), g = tela.getContext('2d');
     const d = this.dren, op = d.opcoes, folga = (ret.east - ret.west) * 0.06;

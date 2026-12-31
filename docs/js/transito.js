@@ -9,6 +9,7 @@
 const VERSAO_TRANSITO = '1.0';
 const BASE = new URL('../dados/transito/', import.meta.url);
 const Cesium = () => window.Cesium;
+import { imagemUnica } from './util.js';
 import { noChao } from './globo.js';
 
 // ------------------------------------------------------------------ ícones (desenhados, sem arquivos)
@@ -138,7 +139,7 @@ const T = {
           const e = fonte.entities.add({
             position: noChao(it[0], it[1]),
             billboard: {
-              image: img, scale: 0.55,
+              image: imagemUnica(img), scale: 0.55,
               disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: ddc,
               scaleByDistance: new C.NearFarScalar(300, 1.0, 20000, 0.45),
               ...(graus != null ? { rotation: -C.Math.toRadians(graus + (girado === 'retencao' ? 90 : 0)), alignedAxis: C.Cartesian3.UNIT_Z } : {}),

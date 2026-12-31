@@ -27,10 +27,9 @@ import { Energia3D } from './energia3d.js';
 import { Vias } from './viario.js';
 import { Equipamentos } from './equipamentos.js';
 import { Segmentos } from './segmentos.js';
+import { Imoveis, COR_IMOVEL } from './imoveis.js';
 import { UnidadesTerritoriais } from './unidades.js';
 import { Religiosos } from './religiosos.js';
-import { AreasPublicas } from './areaspublicas.js';
-import { Particulares } from './particulares.js';
 import { RegioesVisita } from './regioes.js';
 import { carregarAreas, carregarSegmentos, REALCE } from './mapavetorial.js';
 import { Sinaliza } from './sinaliza.js';
@@ -44,7 +43,6 @@ const Cesium = window.Cesium;
 // Botões de edição das divisas (Conselho Tutelar e Zonas Eleitorais), enquanto as divisas não forem travadas.
 let botoesEdicao = () => null;
 let aplicarEquipamentos = () => {};
-let aplicarAreas = () => {}; // Áreas Públicas e Imóveis Públicos (1.90)
 /** Interruptores de Eleições: cada subtópico mostra o estado do seu mapa; o título fica ligado se algum estiver. */
 let aplicarEleicoes = () => {};
 let utMarcado = false;
@@ -55,9 +53,7 @@ let sincronizarEleicoes = () => {
   for (const lab of g.corpo.querySelectorAll('[data-eleicao]')) { const on = !!cam.grupo(lab.dataset.eleicao)?.ligado; lab.querySelector('input').checked = on; algum ||= on; }
   g.ligado = algum; if (g.liga) g.liga.checked = algum; cam._atualizarConta?.(g);
 };
-let comercioLigado = false;
-let ativMarcado = false;
-const aplicarAtividades = () => { const v = ativMarcado && comercioLigado; if (BASE.atividades !== v) { BASE.atividades = v; window.bussola?.refazerMapas?.(); } }; // Grande Equipamento fica no projeto Comércio (1.66)
+const aplicarAtividades = () => { const v = !!window.bussola?.camadas?.itemLigado('comercio', 'ativ'); if (BASE.atividades !== v) { BASE.atividades = v; window.bussola?.refazerMapas?.(); } };
 let sinaliza = null; // edição da sinalização (engrenagem), criada quando o Trânsito carrega
 let aplicarSegmentos = () => {};
 
@@ -153,19 +149,6 @@ async function iniciar() {
   estadoAbertura('Montando o globo…');
   const globo = new Globo(territorio, catalogo);
   // Conteúdos próprios de alguns projetos do painel Camadas (os módulos são criados logo abaixo).
-  /**
-   * Bloco de painel próprio: subtítulo com interruptor e os itens dele. Cada botão guarda só o seu estado e o item vale
-   * com o subtítulo ligado (1.79). Um item só: o interruptor do subtítulo é o próprio item. `aplicar` recebe { chave: vale }.
-   */
-  const blocoItens = (titulo, itens, aplicar) => {
-    const est = {}, no = el('div', { class: 'bloco-itens' }), unico = itens.length === 1;
-    const mudou = () => aplicar(Object.fromEntries(itens.map(([k]) => [k, geral.checked && (unico || !!est[k])])));
-    const geral = el('input', { type: 'checkbox', onchange: mudou });
-    no.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, titulo)), el('span', { class: 'interruptor' }, geral, el('span', {}))));
-    if (!unico) for (const [k, rot] of itens) no.append(el('label', { class: 'item-marcacao' }, el('input', { type: 'checkbox', onchange: (e) => { est[k] = e.target.checked; mudou(); } }), el('span', {}, rot)));
-    return no;
-  };
-  const areasOp = {}, equipOp = {}; // o que vale em Áreas Públicas e nas áreas de Comércio e Serviços
   const especiais = {
     // Base Cadastral: opções do desenho cadastral da cidade inteira.
     base: (caixa) => {
@@ -238,62 +221,27 @@ async function iniciar() {
     conselhoLigar: (ligado) => { if (!ligado) eleicoesCT.pararEdicao(); aplicarEleicoes(); },
     // Trânsito: um botão por camada (semáforos, faixas, quebra-molas, PARE, rotatórias, ciclovias, fiscalização…)
     conselho: () => {},
-    cadastro: (caixa) => {
-      // Ordem (1.48): Opacidade, Áreas públicas, Edificações e Uso do Solo (3D + Planta + Uso do Solo), Condomínios, demais.
-      // Subtítulo com interruptor; itens com marcação, mostrados ao clicar no nome do subtítulo.
-      const blocoAreas = blocoItens('Áreas Públicas e Imóveis Públicos', [['v', 'Praças, parques e áreas verdes'], ['M', 'Municipal'], ['E', 'Estadual'], ['F', 'Federal']],
-        (op) => { Object.assign(areasOp, op); aplicarAreas(); });
-      // Imóveis Particulares: Condomínios (prédios em 3D com a barra de pavimentos e os lotes), acima dos demais itens
-      const partic = el('div', { class: 'sub-extra' }), ed = el('div', { class: 'predios-item' });
-      edificios.montarEm(ed); partic.append(ed);
-      setTimeout(() => {
-        const corpo = caixa.closest('.tema-corpo') || caixa.parentElement;
-        const sub = (n) => [...(corpo?.querySelectorAll('.compartimento') || [])].find((x) => x.dataset.sub === n);
-        const circ = sub('Circunscrição do Registro de Imóveis');
-        if (circ) circ.after(blocoAreas); else caixa.append(blocoAreas);
-        const ip = sub('Imóveis Particulares');
-        if (ip) { ip.insertBefore(partic, ip.children[1] || null); ip.classList.remove('unico'); ip.querySelectorAll(':scope > ul.arvore').forEach((u) => { u.hidden = false; }); } else caixa.append(partic);
-      }, 0);
-    },
-    comercio: (caixa) => {
-      const chave = el('input', { type: 'checkbox', checked: !!BASE.eq_grande, onchange: (e) => {
-        BASE.eq_grande = e.target.checked; aplicarEquipamentos(); } }); // aparece com o título ligado (1.79)
-      caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Grande Equipamento')), el('span', { class: 'interruptor' }, chave, el('span', {}))));
-      // Cadastro de Atividade Econômica (1.82: veio da Base Cadastral, sem mudar o que mostra); o título é portão
-      const ativ = el('input', { type: 'checkbox', checked: ativMarcado, onchange: (e) => { ativMarcado = e.target.checked; aplicarAtividades(); } });
-      caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Cadastro de Atividade Econômica')), el('span', { class: 'interruptor' }, ativ, el('span', {}))));
-      // Áreas (1.90): as de painel próprio entram na ordem pedida, entre as que vêm das fontes do projeto
-      const eq = (op) => { Object.assign(equipOp, op); aplicarEquipamentos(); };
-      const propria = {
-        'Segurança': blocoItens('Segurança', [['gcm', 'Guarda Civil Municipal']], eq),
-        Esporte: blocoItens('Esporte', [['espInst', 'Instalações esportivas'], ['espArea', 'Áreas com destinação esportiva'], ['espCampo', 'Campos e quadras (vistos em imagem)'], ['espLazer', 'Lazer e playground'], ['espAcad', 'Academias ao ar livre']], eq),
-        Cultura: blocoItens('Cultura', [['cultura', 'Cultura']], eq),
-        'Assistência Social': blocoItens('Assistência Social', [['assist', 'CRAS e CREAS']], eq),
-      };
-      const particular = (k, rot) => el('div', { class: 'sub-extra' }, el('label', { class: 'item-marcacao mostrar' },
-        el('input', { type: 'checkbox', onchange: (e) => eq({ [k]: e.target.checked }) }), el('span', {}, rot)));
-      setTimeout(() => {
-        const corpo = caixa.closest('.tema-corpo') || caixa.parentElement;
-        const sub = (n) => propria[n] || [...(corpo?.querySelectorAll('.compartimento') || [])].find((x) => x.dataset.sub === n);
-        for (const n of ['Segurança', 'Saúde', 'Educação', 'Esporte', 'Cultura', 'Assistência Social', 'Comércio de Produtos', 'Comércio de Serviços', 'Outros Serviços Públicos', 'Religioso']) { const no = sub(n); if (no) corpo.append(no); }
-        sub('Saúde')?.append(particular('saudePart', 'Saúde particular'));
-        sub('Educação')?.append(particular('escolaPart', 'Escolas particulares'));
-      }, 0);
-    },
-    comercioLigar: (ligado) => { comercioLigado = ligado; aplicarEquipamentos(); aplicarAtividades(); },
-    cadastroLigar: (ligado) => { BASE.cadastroLigado = ligado; aplicarAreas(); aplicarEquipamentos(); },
+    // Cadastro Imobiliário (1.90): os itens estão em camadas.js (`proprios`); aqui só a barra de pavimentos, em Condomínios
+    cadastro: (caixa) => setTimeout(() => {
+      const li = caixa.closest('.tema-corpo')?.querySelector('li[data-item=condominios]'); if (!li) return;
+      li.querySelector('input').id = 'edi-liga';
+      const ed = el('div', { class: 'predios-item' });
+      const cores = (lista) => el('div', { class: 'legenda-faixas legenda-cond' }, lista.map(([cor, rot]) => el('span', {}, el('i', { style: `background:${cor}` }), rot)));
+      li.append(cores([[COR_IMOVEL.V, 'Vertical'], [COR_IMOVEL.H, 'Horizontal']]),
+        cores(CFG.usosEdificios.filter((u) => ['residencial', 'comercial', 'misto'].includes(u.uso)).map((u) => [u.cor, `Prédio ${u.uso}`])), ed);
+      edificios.montarEm(ed);
+    }, 0),
+    cadastroLigar: () => aplicarEquipamentos(),
+    comercioLigar: () => { aplicarEquipamentos(); aplicarAtividades(); },
     // Drenagem Pluvial: base própria da A.M.C. (bocas de lobo, galerias, pontos de inspeção e análises).
     drenagem: (caixa) => drenagem.montarEm(caixa),
     drenagemLigar: (ligado) => { drenagem.ligar(ligado).catch(() => {}); },
-    // Geo360 (atualização 2024-2025): condomínios, Planta de Valores, risco geológico e equipamentos municipais.
-    geo360: (caixa) => geo360.montarEm(caixa),
-    // Regulação e Zonas: Unidades Territoriais do Simplifica Goiânia (1.72)
+    // Regulação e Arrecadação: Unidades Territoriais do Simplifica Goiânia (1.72)
     regulacao: (caixa) => {
       const inp = el('input', { type: 'checkbox', onchange: (e) => { utMarcado = e.target.checked; unidadesT.definir(utMarcado && !!camadas.grupo('legislacao')?.ligado); } });
       caixa.append(el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, 'Unidades Territoriais (Simplifica Goiânia)')), el('span', { class: 'interruptor' }, inp, el('span', {}))));
     },
     regulacaoLigar: (ligado) => { unidadesT.definir(ligado && utMarcado); }, // título é portão (1.79)
-    geo360Ligar: (ligado) => { geo360.ligar(ligado).catch(() => {}); },
   };
   const camadas = new Camadas(globo, catalogo, $('#lista-camadas'), { especiais });
   const identificar = new Identificar(globo, camadas, territorio);
@@ -377,8 +325,7 @@ async function iniciar() {
     try { await globo.definirBase(chave); marcarBase(); atualizarLink();
       // delimitações: brancas no satélite, pretas no mapa; redesenha as camadas ligadas com a cor nova
       const cor = chave === 'mapa' ? '#000000' : '#FFFFFF';
-      if (CONTORNO.cor !== cor) { CONTORNO.cor = cor; for (const [k] of camadas.porTema) if (camadas._desenhadas(k).size) camadas._aplicar(k);
-        app.areasPublicas?.redesenhar(); app.particulares?.redesenhar(); }
+      if (CONTORNO.cor !== cor) { CONTORNO.cor = cor; for (const [k] of camadas.porTema) if (camadas._desenhadas(k).size) camadas._aplicar(k); app.imoveis?.atualizar(); }
     }
     catch (e) { aviso(`Não foi possível carregar essa imagem: ${e.message}`, 'alerta'); }
   };
@@ -440,7 +387,7 @@ async function iniciar() {
   realce.addEventListener('change', () => { globo.definirRealce(realce.checked); marcarBase(); atualizarLink(); });
   globo.definirRealce(realce.checked);
 
-  // Quadras (5 km) e lotes (3 km) pela altura da câmera, com os seus números (1.90): ao cruzar uma dessas
+  // Quadras e lotes pela altura da câmera (5 km), número da quadra (4 km) e do lote (3 km): ao cruzar uma dessas
   // alturas, os mapas desenhados (fundo Mapa, Ruas e quadras e lotes) são refeitos para a nova faixa.
   // A altura é lida a cada quadro desenhado (barato) — o evento "camera.changed" não dispara em toda mudança de vista.
   ALTURA.camera = globo.camera.positionCartographic.height;
@@ -464,7 +411,7 @@ async function iniciar() {
     if (globo.chaveBase === 'mapa') globo.definirBase('mapa').catch(() => {});
     // A Base Cadastral é desenhada na camada "Ruas e quadras": ligada a Base, a camada entra junto (1.35).
     REALCE.ligado = realce.checked;
-    const precisa = realce.checked || BASE.ligado || BASE.atividades; // 1.81; atividades em Comércio (1.82)
+    const precisa = realce.checked || BASE.ligado || BASE.atividades; // áreas públicas e imóveis: imoveis.js (1.90)
     if (globo.camadaRealce) globo.definirRealce(false);
     if (precisa) globo.definirRealce(true);
     marcarBase();
@@ -475,15 +422,15 @@ async function iniciar() {
   let faixaProp = -1;
   globo.cena.postRender.addEventListener(() => {
     ALTURA.camera = globo.camera.positionCartographic.height;
-    // Glebas (5 km) e Saneamento (10 km): refaz ao cruzar essas alturas; lotes de Imóveis Particulares: 5 e 3 km (1.90)
+    // Cadastro Imobiliário (Proprietário): só linhas até 10 km, com cores abaixo de 6 km — refaz ao cruzar essas alturas
     const fp = ALTURA.camera > 10000 ? 2 : ALTURA.camera > 5000 ? 1 : 0;
-    app.particulares?.conferirAltura();
     ALTURA_DESENHO.camera = ALTURA.camera;
-    if (fp !== faixaProp) { faixaProp = fp; if (camadas._desenhadas('Mapa_UsoDoSoloNew').size) camadas._aplicar('Mapa_UsoDoSoloNew');
+    if (fp !== faixaProp) { faixaProp = fp;
       if (camadas._desenhadas('Mapa_Sanemanento').size) camadas._aplicar('Mapa_Sanemanento'); } // saneamento: abaixo de 10 km
     const f = faixaAltura(ALTURA.camera);
     if (f === faixa) return;
     faixa = f;
+    app.imoveis?.atualizar(); // lotes dos Imóveis Particulares: 5 km e 3 km
     refazerVetoriais();
     if (levantamento.dados) levantamento.redesenhar();
   });
@@ -516,7 +463,7 @@ async function iniciar() {
 
   edificios.aoMudar = () => atualizarLink();
   camadas.aoMudar = () => atualizarLink();
-  camadas.aoPortao = (g) => { if (['edificacoes', 'comercio'].includes(g.chave)) aplicarEquipamentos(); };
+  camadas.aoPortao = (g) => { if (g.chave === 'edificacoes' || g.chave === 'comercio') aplicarEquipamentos(); if (g.chave === 'comercio') aplicarAtividades(); };
   // 1.65: o mapa abre sempre limpo — o endereço só guarda a posição, o fundo e o relevo
   // if (hash.t) camadas.restaurarDe(hash.t);
   lotes.aoMudar = () => atualizarLink();
@@ -571,29 +518,18 @@ async function iniciar() {
   aplicarSegmentos();
   const equipamentos = new Equipamentos({ globo, identificar });
   const unidadesT = new UnidadesTerritoriais({ globo, identificar });
-  const religiosos = new Religiosos({ globo, identificar }); camadas.religiosos = religiosos; // templos (1.81)
+  const religiosos = new Religiosos({ globo, identificar }); // templos (1.81)
   const regioesV = new RegioesVisita({ globo, identificar, levantamento }); levantamento.regioes = regioesV; app.regioes = regioesV; // regiões de visita (1.89)
-  carregarAreas().then(() => app.refazerMapas?.()); // classificação das áreas públicas e parques que faltam (1.72)
-  const areasPublicas = new AreasPublicas({ globo }); app.areasPublicas = areasPublicas;
-  aplicarAreas = () => { const on = !!BASE.cadastroLigado; areasPublicas.definir(Object.fromEntries(['v', 'M', 'E', 'F'].map((k) => [k, on && !!areasOp[k]]))).catch(() => {}); };
-  const particulares = new Particulares({ globo }); app.particulares = particulares;
-  const particOp = { casas: false, vazios: false, condominios: false };
-  camadas.aoParticulares = (op) => { Object.assign(particOp, op); particulares.definir(particOp); };
-  edificios.aoMarcar = () => aplicarEquipamentos();
-  // barra de pavimentos: com um mínimo escolhido, só os lotes dos prédios que passam no filtro (centro de cada prédio)
-  particulares.filtroPredios = () => (edificios.minimo > 0 ? edificios.lista.filter((e) => e.p >= edificios.minimo && e.uso !== 'horizontal').map((e) => e.c) : null);
-  edificios.aoFiltrar = debounce(() => { if (particulares.visivel.condominios) particulares.redesenhar(); }, 250);
-  BASE.cadastroLigado = false; // o projeto Cadastro Imobiliário começa desligado (mapa limpo)
-  aplicarEquipamentos = () => { const on = !!BASE.cadastroLigado, ip = on && !!camadas.grupo('edificacoes')?.subLig?.has('Imóveis Particulares');
-    // Condomínios (1.90): prédios em 3D em qualquer altura e o lote de cada um (horizontal ou vertical) até 5 km
-    const cond = !!edificios.marcado && ip;
-    if (edificios.marcado !== undefined && cond !== edificios.cidade) edificios.ligar(cond);
-    particOp.condominios = cond; particulares.definir(particOp);
-    const sv = comercioLigado, q = (k) => sv && !!equipOp[k], temSub = (n) => sv && !!camadas.grupo('comercio')?.subLig?.has(n);
-    geo360.definirEquipamentos({ gcm: q('gcm'), cultura: q('cultura'), assist: q('assist') }).catch(() => {});
-    return equipamentos.definir({ grande: comercioLigado && !!BASE.eq_grande, educacao: false, saude: false, social: false,
-      escolaPart: temSub('Educação') && q('escolaPart'), saudePart: temSub('Saúde') && q('saudePart'),
-      espInst: q('espInst'), espArea: q('espArea'), espCampo: q('espCampo'), espLazer: q('espLazer'), espAcad: q('espAcad') }).catch(() => {}); };
+  carregarAreas().then(() => app.refazerMapas?.()); // praças (número da quadra) e números prediais fora da sequência
+  const imoveis = new Imoveis({ globo }); app.imoveis = imoveis; // áreas públicas e imóveis particulares (1.90)
+  aplicarEquipamentos = () => {
+    const im = (k) => camadas.itemLigado('edificacoes', k), sv = (k) => camadas.itemLigado('comercio', k);
+    imoveis.definir({ verdes: im('verdes'), mun: im('mun'), est: im('est'), fed: im('fed'), condominios: im('condominios'), casas: im('casas'), vazios: im('vazios') }).catch(() => {});
+    if (im('condominios') !== !!edificios.marcado) { edificios.marcado = im('condominios'); edificios.ligar(edificios.marcado); } // prédios em 3D, em qualquer altura
+    geo360.definirServicos({ gcm: sv('gcm'), cultura: sv('cultura'), assist: sv('assist') }).catch(() => {});
+    religiosos.definir(sv('templos'));
+    return equipamentos.definir({ grande: sv('grande'), educacao: false, saude: false, social: false, escolaPart: sv('escolaPart'), saudePart: sv('saudePart'),
+      espInst: sv('espInst'), espArea: sv('espArea'), espCampo: sv('espCampo'), espLazer: sv('espLazer'), espAcad: sv('espAcad') }).catch(() => {}); };
   aplicarEquipamentos();
   const arvores = new Arvores({ globo, aoMudar: () => { if (camadas._desenhadas('Mapa_MeioAmbiente').size) camadas._aplicar('Mapa_MeioAmbiente'); } });
   identificar.arvores = arvores;
@@ -789,7 +725,13 @@ async function iniciar() {
   // ------------------------------------------------------------- abertura
   // Filtros da Associação: o núcleo do levantamento começa a baixar durante o voo de chegada e é montado
   // assim que o globo fica livre, para o painel abrir pronto (os detalhes das fichas vêm depois, por trás).
-  levantamento.associacaoDoAcesso().then((a) => { if (a) levantamento.precarregar(); }).catch(() => {});
+  levantamento.associacaoDoAcesso().then((a) => {
+    if (!a) return;
+    // 1.91: o botão leva o nome da associação do login (associacoes.json → botao)
+    const nome = a.botao || a.nome, b = $('[data-painel="levantamento"]'), sec = $('#painel > [data-secao="levantamento"]');
+    b.title = nome; b.setAttribute('aria-label', nome); sec.dataset.titulo = nome; if (!sec.hidden) $('#painel-titulo').textContent = nome;
+    levantamento.precarregar();
+  }).catch(() => {});
   estadoAbertura('Pronto. Voando até Goiânia…');
   $('#abertura').classList.add('sai');
   setTimeout(() => $('#abertura').remove(), 900);

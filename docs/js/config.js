@@ -1,5 +1,5 @@
 // Configuração da Bússola. Tudo que depende de endereço externo fica aqui.
-export const VERSAO = '1.90.0';
+export const VERSAO = '1.91.1';
 
 // Endereços do Mapa Fácil: servem só de NOME das consultas, que o banco local responde (banco.js). A política de
 // segurança das páginas (CSP) não deixa o navegador se conectar a eles.
@@ -21,9 +21,6 @@ export const CFG = {
   // Registro de acessos: endereço do aplicativo da Web do Apps Script (scripts/registro-acessos.gs).
   // Vazio = registro desligado.
   registro: { url: '' },
-  // Cadastro dos lotes da Associação no Google Drive: endereço do aplicativo da Web (scripts/cadastro-associacao.gs).
-  // Vazio = os cadastros ficam só no aparelho de quem preencheu, e são enviados quando o endereço for colocado.
-  cadastroAssociacao: { url: '' },
 
   // Fotos aéreas: só as ortofotos da Prefeitura guardadas no banco local (banco/blocos/<serviço>). Sem
   // nenhuma imagem de fora (Esri e Google foram retirados: os termos deles não permitem guardar as fotos).

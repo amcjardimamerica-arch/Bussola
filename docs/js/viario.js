@@ -6,7 +6,7 @@
 // As linhas da cidade são montadas para a área vista (até ~9 km de altura); as vias propostas, de uma vez.
 import { consultarOuServidor } from './banco.js';
 import { CFG } from './config.js';
-import { el } from './util.js';
+import { el, imagemUnica } from './util.js';
 import { noChao } from './globo.js';
 import { ProvedorCanvas, Quadro } from './mapavetorial.js';
 
@@ -231,7 +231,7 @@ export class Vias {
     this._camada('rotas', !!this.op.rotas);
     if (this.op.rotas && !this._linhasProntas) this.linhasOnibus().then((l) => { this._linhasProntas = l; }); this._camada('terra', !!this.op.semAsfalto); this._camada('propostas', !!this.op.propostas);
     clearInterval(this._animando); this._animando = null;
-    if (this.op.semAsfalto) this._animando = setInterval(() => { if (document.hidden) return; const c = this._camadas?.terra; if (c) { c.show = !c.show; this.globo.cena.requestRender(); } }, 1000);
+    if (this.op.semAsfalto) this._animando = setInterval(() => { if (document.hidden) return; const c = this._camadas?.terra; if (c) { c.alpha = c.alpha ? 0 : 1; this.globo.cena.requestRender(); } }, 1000);
     this.globo.redesenhar();
     this._chave = null;
     this.atualizar();
@@ -277,13 +277,13 @@ export class Vias {
       for (const f of await this._terminais) {
         if (f.geometry?.x == null) continue;
         const ent = this.fonte.entities.add({ position: noChao(f.geometry.x, f.geometry.y),
-          billboard: { image: terminalIcone(), width: 30, height: 30, disableDepthTestDistance: Number.POSITIVE_INFINITY } });
+          billboard: { image: imagemUnica(terminalIcone()), width: 30, height: 30, disableDepthTestDistance: Number.POSITIVE_INFINITY } });
         ent.terminal = { a: f.attributes, lon: f.geometry.x, lat: f.geometry.y };
       }
     }
     for (const p of paradas) {
       const ent = this.fonte.entities.add({ position: noChao(p.lon, p.lat),
-        billboard: { image: paradaIcone(), width: 20, height: 20, disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        billboard: { image: imagemUnica(paradaIcone()), width: 20, height: 20, disableDepthTestDistance: Number.POSITIVE_INFINITY,
           distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, ALTURA_MAX) } });
       ent.parada = p;
     }

@@ -219,6 +219,57 @@ def test_geo360_atualizacao(mapa):
     assert r["cond"] and r["desligou"], r
 
 
+def test_acionamento_so_sobe(mapa):
+    """1.90: marcador liga subtítulo e título; subtítulo liga o título; título e subtítulo não ligam nada abaixo; nada se desliga."""
+    r = mapa.evaluate("""async () => {
+      await bussola.camadas.montarTodos();
+      const q = (s) => document.querySelector(`#lista-camadas ${s}`), caixas = [...document.querySelectorAll('#lista-camadas input[type=checkbox]')];
+      const lig = () => caixas.filter((c) => c.checked).length, base = lig(), out = [], C = bussola.camadas;
+      const clicar = (s) => { q(s).click(); out.push(lig() - base); };
+      const E = '.tema[data-chave=edificacoes] ', S = '.tema[data-chave=comercio] ';
+      clicar(E + '.tema-liga'); clicar(E + '[data-sub="Imóveis Particulares"] .titulo-sub input'); // só eles
+      clicar(E + 'input[data-prop=vazios]'); clicar(E + 'input[data-prop=verdes]');                 // +1; +2 (item e subtítulo)
+      clicar(S + 'input[data-prop=gcm]'); clicar(S + '[data-sub="Saúde"] input[data-id]');           // +3; +2
+      const ligado = [C.itemLigado('edificacoes', 'vazios'), C.itemLigado('edificacoes', 'verdes'), C.itemLigado('comercio', 'gcm')];
+      clicar(E + 'input[data-prop=verdes]'); // desliga só ele
+      for (const c of caixas) if (c.checked) c.click();
+      return { out, ligado };
+    }""")
+    assert r["out"] == [1, 2, 3, 5, 8, 10, 9] and all(r["ligado"]), r
+
+
+def test_itens_proprios_nao_param_o_mapa(mapa):
+    """1.91: Templos, Grande Equipamento e Unidades Territoriais devolviam o bloco fora do formato e o globo parava de desenhar."""
+    r = mapa.evaluate("""async () => {
+      await bussola.camadas.montarTodos(); const erros = [], cena = bussola.globo.cena;
+      const tirar = cena.renderError.addEventListener((c, e) => erros.push(String(e)));
+      bussola.globo.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(-49.285, -16.708, 2500) });
+      const itens = ['templos', 'grande', 'escolaPart', 'verdes', 'vazios'].map((k) => document.querySelector(`#lista-camadas input[data-prop=${k}]`)).concat(document.querySelector('.tema[data-chave=legislacao] .tema-especial input'));
+      let marcados = 0; // um de cada vez: o ambiente de teste desenha sem placa de vídeo
+      for (const c of itens) { c.click(); marcados += c.checked; for (let i = 0; i < 8; i++) { cena.requestRender(); await new Promise((ok) => setTimeout(ok, 250)); } c.click(); }
+      for (const c of document.querySelectorAll('#lista-camadas input:checked')) c.click();
+      await new Promise((ok) => setTimeout(ok, 1500)); tirar();
+      return { erros, n: itens.length, marcados };
+    }""")
+    assert r["erros"] == [] and r["marcados"] == r["n"] == 6, r
+
+
+def test_cadastro_do_lote_por_conta(mapa):
+    """1.91: cadastro da Associação salvo por login, sem senha; muda a finalidade do lote; WhatsApp e telefone com o seu endereço."""
+    r = mapa.evaluate("""async () => {
+      const m = await import('./js/cadastrolote.js'), lv = bussola.levantamento; await lv.mostrarBairros();
+      const l = lv.dados.lotes.find((x) => x.f === 'Residencial'), k = `${lv.dados.bairros[l.b]}|${l.q}|${l.l}`;
+      await lv.cadastro.salvar(k, { uso: 'comercial', org: 'individual', ocupantes: [{ tipo: 'comercial', loja: '<b>x</b>', tel: '62988887777', zap: true }, { nome: 'Y', tel: '6232510000' }] });
+      const f = l.f, outro = new m.CadastroAssociacao('outra').de(k), mesmo = !!new m.CadastroAssociacao(lv.cadastro.login).de(k);
+      const no = m.quadroDoLote({ cadastro: lv.cadastro, chave: k, extra: {} });
+      const links = [...no.querySelectorAll('a')].map((a) => a.getAttribute('href')), caixas = no.querySelectorAll('input,textarea,select').length, html = !!no.querySelector('b');
+      lv.cadastro.lotes = {}; localStorage.removeItem(lv.cadastro.chave); lv.aplicarCadastro(); lv.mostrar = false; lv.redesenhar();
+      return { f, volta: l.f, outro, mesmo, links, caixas, html };
+    }""")
+    assert r["f"] == "Comercial" and r["volta"] == "Residencial" and r["outro"] is None and r["mesmo"], r
+    assert r["links"] == ["https://wa.me/5562988887777", "tel:+556232510000"] and r["caixas"] == 0 and not r["html"], r
+
+
 def test_temas_e_link(mapa):
     estado = mapa.evaluate("""() => {
       // 1.43: nada vem marcado; marca uma camada e liga o projeto
@@ -239,9 +290,9 @@ def test_camadas_organizadas_em_projetos(mapa):
       const fontes = (k) => g(k).fontes.map((f) => [f.tema.chave, [...f.folhas].sort((a, b) => a - b), f.sub]);
       return {
         ordem: C.grupos.map((x) => x.titulo).slice(0, 8),
-        titulos: C.grupos.map((x) => x.titulo), subsComercio: [...new Set(g('comercio').fontes.map((f) => f.sub))],
+        titulos: C.grupos.map((x) => x.titulo),
         eleitoral: fontes('eleitoral'), limites: fontes('legislacao').filter((f) => f[0] === 'Mapa_Limites'), edificacoes: fontes('edificacoes'),
-        meio: fontes('meio'), uso: fontes('edificacoes').filter((f) => /UsoDoSolo/.test(f[0])), zonas: fontes('legislacao'),
+        meio: fontes('meio'), uso: fontes('legislacao').filter((f) => /UsoDoSolo/.test(f[0])), zonas: fontes('legislacao'),
         texto: document.querySelector('#lista-camadas').textContent,
         lotesNaBusca: !!document.querySelector('#busca-opcoes #painel-lotes') && !!document.querySelector('#busca-opcoes #realce-liga'),
         semEdificiosNoTrilho: !document.querySelector('#trilho [data-painel=edificios]'),
@@ -257,9 +308,9 @@ def test_camadas_organizadas_em_projetos(mapa):
     # equipamentos na Base Cadastral; documentação em Regulação e Arrecadação.
     # 1.41: Cadastro Imobiliário reúne edificações, patrimônio, regularização, documentação de bairros e uso do solo
     # 1.57: nova divisão do Cadastro Imobiliário (Circunscrição primeiro; Áreas Públicas, Imóveis Públicos, Áreas Particulares…)
-    assert temas_edif[0] == "Mapa_Limites" and set(temas_edif) == {"Mapa_Limites", "Mapa_UsoDoSoloNew", "Mapa_Edificios", "Mapa_PatrimonioHistorico", "Mapa_PontosNotaveis"}  # 1.67: sem o Simplifica (sem dados no banco)
-    assert r["edificacoes"][0][1] == [3] and any(f[0] == "Mapa_Documentacao" and f[2] == "Documentação de Bairros" for f in r["zonas"])  # 1.90: documentação foi para Regulação e Zonas
-    assert "Regulação e Zonas" in r["titulos"] and "Regulação e Arrecadação" not in r["titulos"] and "Tributário" not in r["titulos"] and "Modelo Espacial (LC 171/2007)" not in r["titulos"]
+    assert temas_edif[0] == "Mapa_Limites" and set(temas_edif) == {"Mapa_Limites", "Mapa_Edificios", "Mapa_PatrimonioHistorico", "Mapa_PontosNotaveis"}  # 1.90
+    assert r["edificacoes"][0][1] == [3] and {"Mapa_Documentacao", "Mapa_OcupacaoIlegal", "Mapa_PontosNotaveis", "Mapa_Limites"} <= {f[0] for f in r["zonas"]}
+    assert "Regulação e Zonas" in r["titulos"] and "Tributário" not in r["titulos"] and "Modelo Espacial (LC 171/2007)" not in r["titulos"]
     assert [f[0] for f in r["meio"]] == ["Mapa_MeioAmbiente", "Mapa_MeioAmbiente", "Mapa_MeioAmbiente", "Mapa_PUAMA"] and r["meio"][3][2] == "PUAMA"  # 1.56: Vegetação e Topografia
     assert any("UsoDoSolo" in f[0] for f in r["uso"])  # 1.57
     assert "Projetos" in r["texto"] and "Temas do portal" not in r["texto"] and "Outros temas do servidor" not in r["texto"]
@@ -269,7 +320,7 @@ def test_camadas_organizadas_em_projetos(mapa):
 
 def test_servicos_viram_marcadores(mapa):
     r = mapa.evaluate("""async () => {
-      const C = bussola.camadas, g = C.grupo('comercio'), f = g.fontes.find((x) => x.tema.chave === 'Mapa_Acessibilidade');
+      const C = bussola.camadas, g = C.grupo('comercio'), f = g.fontes.find((x) => x.folhas.has(33));
       f.sel = new Set([33, 42]);            // Vapt Vupt (pontos) e Linhas de Ônibus (linhas)
       g.subLig = new Set(g.fontes.map((x) => x.sub)); // 1.79: subtítulos são portões
       C.ligar('comercio', true);
@@ -439,7 +490,7 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
       lv.opcoes.edificacoes = true; await lv._edificacoes();
       const ed = bussola.edificios;
       unid.edificacoesBairros = { bairros: ed.bairros.size, cidade: ed.cidade, visiveis: ed._visiveis().length, total: ed.lista.length,
-        horizontais: ed._visiveis().filter((e) => e.uso === 'horizontal').length, chao: !!ed.primitivaChao };
+        horizontais: ed._visiveis().filter((e) => e.uso === 'horizontal').length };
       lv.opcoes.edificacoes = false; await lv._edificacoes();
       unid.edificacoesDepois = { bairros: ed.bairros.size, primitiva: !!ed.primitiva };
       bussola.identificar.fechar();
@@ -488,7 +539,7 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
       infra.historico = document.querySelectorAll('#ficha-corpo .poste-historico input[type=text]').length === lv.postes.historicoDe(p0).length;
       lv.opcoes.bocas = false; lv.opcoes.postes = false; bussola.identificar.fechar(); lv.redesenhar();
       // Grupos de finalidade
-      infra.grupos = [...document.querySelectorAll('.lv-grupo-fin > label strong, .lv-grupo-fin > .lv-linha > label strong')].map((x) => x.textContent);
+      infra.grupos = [...document.querySelectorAll('.lv-grupo-fin > label strong, .lv-grupo-fin > .lv-linha strong')].map((x) => x.textContent);
       // Escolas e cursos: públicas, particulares por nível e aulas diversas, como marcadores.
       lv.opcoes.escolas = true; lv.redesenhar();
       infra.escolas = lv.escolas.contagem();
@@ -510,7 +561,6 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
     u = r["unid"]
     assert u["inscricoes"] > 6 and "Quadra" in u["titulo"] and "Lote" in u["titulo"], u
     eb = u["edificacoesBairros"]
-    assert eb["chao"], eb  # 1.90: condomínio horizontal continua pintado na seleção por bairro
     assert eb["bairros"] == 2 and not eb["cidade"] and 500 < eb["visiveis"] < eb["total"] and eb["horizontais"] > 100, eb
     assert u["edificacoesDepois"] == {"bairros": 0, "primitiva": False}, u
     assert r["ct"]["setas"] > 150 and r["ct"]["transf"] > 150 and r["ct"]["cinza"] > 150, r["ct"]
@@ -699,16 +749,16 @@ def test_alturas_de_quadras_e_lotes_e_condominio_horizontal(mapa):
       const ed = bussola.edificios; await ed.carregar();
       const horiz = ed.lista.filter((e) => e.uso === 'horizontal');
       return {
-        faixas: [m.faixaAltura(6000), m.faixaAltura(4500), m.faixaAltura(3500), m.faixaAltura(2300), m.faixaAltura(1500)],
-        quadras: [ver(5500, 'quadras', 16), ver(4900, 'quadras', 16)],
-        numQuadra: [ver(5500, 'numeroQuadra', 16), ver(4900, 'numeroQuadra', 16)],
-        numLote: [ver(3200, 'numeroLote', 17), ver(2900, 'numeroLote', 17)], lotes: [ver(3200, 'lotes', 17), ver(2900, 'lotes', 17)], npo: [ver(3200, 'npo', 17), ver(2900, 'npo', 17)],
+        faixas: [m.faixaAltura(6000), m.faixaAltura(4500), m.faixaAltura(2800), m.faixaAltura(2300), m.faixaAltura(1500)],
+        quadras: [ver(5500, 'quadras', 16), ver(3500, 'quadras', 16)],
+        base: [ver(3100, 'lotesBase', 16), ver(3000, 'lotesBase', 16), ver(3100, 'npo', 16), ver(3000, 'npo', 16)],
+        numQuadra: [ver(5100, 'numeroQuadra', 16), ver(5000, 'numeroQuadra', 16)],
+        numLote: [ver(3000, 'numeroLote', 17), ver(2000, 'numeroLote', 17)],
         horizontais: horiz.length, umPavimento: horiz.every((e) => e.p === 1 && (!e.fx || !e.fx.length) && e.f === e.lote),
       };
     }""")
-    assert r["faixas"] == [0, 1, 1, 2, 3]  # 1.90: faixas em 5, 3 e 2 km
-    assert r["lotes"] == [False, True] and r["npo"] == [False, True], r
-    assert r["quadras"] == [False, True] and r["numQuadra"] == [False, True] and r["numLote"] == [False, True], r
+    assert r["faixas"] == [0, 1, 2, 3, 4]  # 1.90: 5 km e 3 km
+    assert r["base"] == [False, True, False, True] and r["quadras"] == [False, True] and r["numQuadra"] == [False, True] and r["numLote"] == [False, True], r
     assert r["horizontais"] > 100 and r["umPavimento"], r
 
 
@@ -890,7 +940,7 @@ def test_base_cadastral_opcoes_sem_repeticao_e_funcionando(mapa):
       const novos = ['Número Predial Oficial'].filter((t) => texto.includes(t)).concat(['Praças, parques e áreas verdes', 'Municipal', 'Estadual', 'Federal'].filter((t) => cad.corpo.textContent.includes(t) && !texto.includes(t)));
       const semCadastro = !texto.includes('Cadastro Imobiliário (na ficha do lote)'); // 1.34: opção retirada
       const antes = { ...m.BASE };
-      Object.assign(m.BASE, { ligado: true, cadastroLigado: true, npo: true, atividades: true });
+      Object.assign(m.BASE, { ligado: true, cadastroLigado: true, npo: true, areasVerdes: true, imoveisPublicos: true, atividades: true });
       const alturaAntes = m.ALTURA.camera; m.ALTURA.camera = 1500; // atividades: só abaixo de 5 km
       const ids = bussola.camadas.consultaBase().ids;
       const prov = new m.ProvedorVetorial({ modo: 'mapa', retangulo: bussola.globo.ret });
@@ -902,6 +952,7 @@ def test_base_cadastral_opcoes_sem_repeticao_e_funcionando(mapa):
         atv: tipo(d.atividades, 'ponto') };
     }""")
     assert not r["repetidos"] and len(r["novos"]) == 5, r
+    assert r["ids"] == [0, 1, 2, 4, 5, 9], r
     assert r["npo"] and r["atv"], r
 
 
@@ -1033,101 +1084,15 @@ def test_transito_no_painel_camadas(mapa):
     assert r["subt"] == ["Sinalização Semafórica", "Fiscalização Eletrônica", "Sinalização Horizontal e Dispositivos"], r
     assert r["semaforos"] and r["desligado"], r
 
-
-def test_botoes_de_camadas_so_para_cima(mapa):
-    """1.90: marcador liga o subtítulo e o título; subtítulo liga o título; nada liga para baixo nem para o lado."""
+def test_filtros_corrigidos_na_1_91_1(mapa):
+    """1.91.1: Risco Geológico liga o desenho; Subzona Fiscal tem a área de cada registro; milhares de ícones usam a mesma imagem."""
     r = mapa.evaluate("""async () => {
-      const C = bussola.camadas; await C.montarTodos?.();
-      for (const g of C.grupos) { for (const i of g.corpo.querySelectorAll('input[type=checkbox]')) if (i.checked) i.click(); C.ligar(g.chave, false); }
-      const caixa = (g, t) => [...C.grupo(g).corpo.querySelectorAll('label')].reverse().find((x) => x.textContent.trim() === t).querySelector('input');
-      const ligados = () => C.grupos.filter((g) => g.ligado).map((g) => g.chave);
-      const marcados = (g) => [...C.grupo(g).corpo.querySelectorAll('input[type=checkbox]:checked')].length;
-      C.ligar('edificacoes', true); const soTitulo = [ligados(), marcados('edificacoes')]; C.ligar('edificacoes', false);
-      caixa('edificacoes', 'Vazios Urbanos').click(); const umItem = [ligados(), marcados('edificacoes')];
-      caixa('edificacoes', 'Condomínios').click(); const dois = [caixa('edificacoes', 'Vazios Urbanos').checked, caixa('edificacoes', 'Condomínios').checked, ligados()];
-      caixa('edificacoes', 'Condomínios').click(); C.ligar('edificacoes', false); const desligou = ligados();   // subtítulo segue ligado, título não
-      caixa('edificacoes', 'Condomínios').click(); const religa = [desligou, ligados()];
-      for (const i of C.grupo('edificacoes').corpo.querySelectorAll('input[type=checkbox]')) if (i.checked) i.click(); C.ligar('edificacoes', false);
-      return { soTitulo, umItem, dois, religa };
+      const C = bussola.camadas; await C.montarTodos?.(); const G = C.grupo('meio'), cx = G.corpo.querySelector('input[data-tema="Mapa_MeioAmbiente"][data-id="14"]');
+      cx.click(); await new Promise((ok) => setTimeout(ok, 400)); const liga = C.geo360.externo.risco; cx.click(); C.ligar('meio', false);
+      await new Promise((ok) => setTimeout(ok, 400)); const desliga = C.geo360.externo.risco;
+      const { consultarOuServidor } = await import('./js/banco.js');
+      const f = (await consultarOuServidor('Mapa_Fiscalizacao', 0, { f: 'json', where: '1=1', outFields: '*', returnGeometry: 'true', outSR: '4326' })).features;
+      const { imagemUnica } = await import('./js/util.js'), c = document.createElement('canvas'), a = imagemUnica(c);
+      return { liga, desliga, n: f.length, comArea: f.filter((x) => x.geometry?.rings?.length).length, igual: a === imagemUnica(c) && a.startsWith('data:image/png') };
     }""")
-    assert r["soTitulo"] == [["edificacoes"], 0], r
-    assert r["umItem"] == [["edificacoes"], 2], r   # o marcador e o subtítulo dele
-    assert r["dois"] == [True, True, ["edificacoes"]], r
-    assert r["religa"] == [[], ["edificacoes"]], r   # o subtítulo já ligado não interrompe a subida
-
-
-def test_areas_publicas_alternam_de_cor(mapa):
-    """1.90: praça municipal com os dois itens ligados alterna verde e amarelo; com um só, cor fixa; sem religiosos."""
-    r = mapa.evaluate("""async () => {
-      const { AreasPublicas, COR_AREA } = await import('./js/areaspublicas.js'), a = new AreasPublicas({ globo: bussola.globo });
-      await a.definir({ v: true }); const so = [a.camadas.length, a.alterna('vM')];
-      await a.definir({ v: true, M: true }); const dois = [a.camadas.length, a.alterna('vM'), a.alterna('eM'), a.camadas[1].show !== a.camadas[2].show];
-      const n = a.lista.length; await a.definir({}); return { so, dois, n, cores: COR_AREA, fim: a.camadas.length };
-    }""")
-    assert r["so"] == [1, False] and r["dois"] == [3, True, False, True] and r["fim"] == 0 and r["n"] > 8000, r
-    assert r["cores"]["v"] == "#00FF00" and r["cores"]["M"] == "#FFFF00", r
-
-
-def test_ocupacao_do_lote_e_piscar(mapa):
-    """1.90: cadastro da ocupação por login, sem senha, com WhatsApp e subárea do comércio; e a cor intermitente."""
-    r = mapa.evaluate("""async () => {
-      const espera = (ms) => new Promise((ok) => setTimeout(ok, ms)), lv = bussola.levantamento; await lv.mostrarBairros(); await lv.detalhes();
-      const l = lv.dados.lotes.find((x) => x.f === 'Comercial' && x.q === '1' && x.l === '6');
-      await lv.abrirLote(l); for (let i = 0; i < 100 && !document.querySelector('.oc'); i++) await espera(100);
-      const botao = (t) => [...document.querySelectorAll('.oc button')].find((b) => b.textContent === t);
-      const poe = (rot, v) => { const c = [...document.querySelectorAll('.oc label.oc-campo')].find((x) => x.firstChild.textContent === rot).querySelector('input,select'); c.value = v; c.dispatchEvent(new Event(c.tagName === 'SELECT' ? 'change' : 'input')); };
-      const semCaixa = !document.querySelector('.oc input');
-      botao('Editar').click(); poe('Responsável', 'Fulano de Teste'); botao('Inquilino').click(); poe('Área', 'Alimentação'); poe('Subárea', 'Pizzaria');
-      const c = document.querySelector('.oc-contato-ed input'); c.value = '62 98888-7777'; c.dispatchEvent(new Event('input')); botao('Salvar').click(); await espera(200);
-      const texto = document.querySelector('.oc').innerText, link = document.querySelector('.oc a').href, lido = !document.querySelector('.oc input');
-      const chaves = Object.keys(localStorage).filter((k) => k.startsWith('bussola:ocupacao:')); for (const k of chaves) localStorage.removeItem(k);
-      bussola.identificar.fechar();
-      const p = [...document.querySelectorAll('.lv-pisca')].find((x) => x.title.endsWith(': Lote vago')); p.click(); await espera(50);
-      const piscando = !!lv.camadaPisca, cores = [lv.cor['Lote vago'], lv.cor['Não identificado']]; [...document.querySelectorAll('.lv-pisca')].find((x) => x.title.endsWith(': Lote vago')).click(); await espera(50);
-      const parou = !lv.camadaPisca; lv.mostrar = false; lv.redesenhar();
-      return { semCaixa, texto, link, lido, chaves, piscando, parou, cores };
-    }""")
-    assert r["semCaixa"] and r["lido"] and "Fulano de Teste" in r["texto"] and "Alimentação › Pizzaria" in r["texto"] and "Inquilino" in r["texto"], r
-    assert r["link"] == "https://wa.me/5562988887777" and len(r["chaves"]) == 1, r
-    assert r["piscando"] and r["parou"] and r["cores"] == ["#000000", "#FFFFFF"], r
-
-
-def test_condominio_comercial_vale_para_unidades_fechadas(mapa):
-    """1.90: ao mudar o condomínio para comercial, todas as unidades são salvas como comércio, mesmo sem abrir cada uma."""
-    r = mapa.evaluate("""async () => {
-      const { painelOcupacao, cadastrosDaConta } = await import('./js/ocupacao.js'), K = 'teste-unidades';
-      const limpa = () => { for (const k of Object.keys(localStorage)) if (k.startsWith('bussola:ocupacao:')) localStorage.removeItem(k); }; limpa();
-      const c = painelOcupacao({ chave: K, ci: '', bairro: 'X', quadra: '1', lote: '1', endereco: '', extra: { colunas: [], valores: [], finalidade: '' } });
-      document.body.append(c); const botao = (t) => [...c.querySelectorAll('button')].find((b) => b.textContent === t);
-      const nomeia = (n) => { const d = [...c.querySelectorAll('details')].at(-1), i = [...d.querySelectorAll('label.oc-campo')].find((x) => x.textContent.startsWith('Nome do ocupante')).querySelector('input'); i.value = n; i.dispatchEvent(new Event('input')); };
-      botao('Editar').click(); botao('Residencial').click(); botao('Condomínio').click(); await new Promise((ok) => setTimeout(ok, 50));
-      nomeia('Um'); botao('+ incluir unidade').click(); await new Promise((ok) => setTimeout(ok, 50)); nomeia('Dois'); botao('Salvar').click();
-      const antes = cadastrosDaConta()[K].ocupantes.map((o) => o.comercial);
-      botao('Editar').click(); botao('Comercial').click(); const fechadas = [...c.querySelectorAll('details')].every((d) => !d.open); botao('Salvar').click();
-      const depois = cadastrosDaConta()[K].ocupantes.map((o) => o.comercial); c.remove(); limpa();
-      return { antes, fechadas, depois };
-    }""")
-    assert r == {"antes": [False, False], "fechadas": True, "depois": [True, True]}, r
-
-
-def test_cadastro_salvo_durante_a_sincronizacao_e_enviado(mapa):
-    """1.90: lote salvo enquanto o Drive ainda responde à leitura também é enviado, sem esperar outro salvamento."""
-    pedidos = []
-
-    def rota(r):
-        d = json.loads(r.request.post_data)
-        pedidos.append(d["acao"])
-        r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"ok": True, "lotes": {}}))
-    mapa.context.route("**/script.google.com/**", rota)
-    r = mapa.evaluate("""async () => {
-      const o = await import('./js/ocupacao.js'), { CFG } = await import('./js/config.js'), s = window.bussolaSessao, antes = s.chaveCadastro;
-      CFG.cadastroAssociacao.url = 'https://script.google.com/macros/s/x/exec'; s.chaveCadastro = 'ab'.repeat(32);
-      const p = o.sincronizarCadastros();
-      o.cadastrosDaConta()['X|1|1'] = { ocupacao: 'vago', em: '2026-12-31', pendente: true };
-      await p; const pendente = !!o.cadastrosDaConta()['X|1|1'].pendente;
-      delete o.cadastrosDaConta()['X|1|1']; CFG.cadastroAssociacao.url = ''; s.chaveCadastro = antes;
-      for (const k of Object.keys(localStorage)) if (k.startsWith('bussola:ocupacao:')) localStorage.removeItem(k);
-      return { pendente };
-    }""")
-    mapa.context.unroute("**/script.google.com/**")
-    assert not r["pendente"] and pedidos[-3:] == ["ler", "gravar", "ler"], (r, pedidos)
+    assert r == {"liga": True, "desliga": False, "n": 1209, "comArea": 1209, "igual": True}, r

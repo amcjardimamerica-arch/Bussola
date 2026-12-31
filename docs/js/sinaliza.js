@@ -3,7 +3,7 @@
 //    os dados do local e as opções (girar, reposicionar, salvar, excluir); clicar de novo na engrenagem sai do modo;
 //  - sinalização existente: a janela dela ganha Girar, Reposicionar e Excluir.
 // As alterações ficam guardadas no aparelho e, com a gravação liberada, no banco de dados (sinalizacao/edicoes.json).
-import { el, aviso } from './util.js';
+import { el, aviso, imagemUnica } from './util.js';
 import { noChao } from './globo.js';
 import { gravacaoAberta, lerDado, gravarDado } from './gravacao.js';
 
@@ -64,7 +64,7 @@ export class Sinaliza {
 
   _entidade(inc) {
     const ent = this.fonte.entities.add({ position: noChao(inc.lon, inc.lat),
-      billboard: { image: this._icone(inc.chave), scale: 0.6, rotation: -Cesium.Math.toRadians(inc.ang || 0), alignedAxis: Cesium.Cartesian3.UNIT_Z,
+      billboard: { image: imagemUnica(this._icone(inc.chave)), scale: 0.6, rotation: -Cesium.Math.toRadians(inc.ang || 0), alignedAxis: Cesium.Cartesian3.UNIT_Z,
         disableDepthTestDistance: Number.POSITIVE_INFINITY },
       point: this._icone(inc.chave) ? undefined : { pixelSize: 12, color: Cesium.Color.YELLOW, outlineColor: Cesium.Color.BLACK, outlineWidth: 2 } });
     ent.sinalIncluida = inc;

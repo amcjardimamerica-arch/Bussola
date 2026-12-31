@@ -8,8 +8,6 @@ const Cesium = window.Cesium;
 // Quem entrega as feições para desenhar: o núcleo direto, ou os workers (definido pela fachada, banco.js).
 let fornecer = (S, camada, ext, campos, { sinal } = {}) => feicoesParaDesenho(S, camada, ext, campos, sinal);
 export function definirFornecedorDesenho(fn) { fornecer = fn; }
-/** Feições de uma camada do banco para outros desenhos (lotes por classe, particulares.js). */
-export const feicoesDoBanco = (...a) => fornecer(...a);
 
 /** Campos que o desenho usa: os do símbolo (renderer) e os citados nos rótulos e nos filtros dos rótulos. */
 function camposDoDesenho(meta, info) {
@@ -231,9 +229,8 @@ export class ProvedorTema {
   _visivel(meta, nivel, info) {
     // 1.60: Divisas de Macrozona e de Região Administrativa aparecem em qualquer altura
     if (info && info._s === 'Mapa_Limites' && [3, 4, 5, 6].includes(Number(info._id))) return true; // 3: circunscrição do Registro de Imóveis (1.66)
-    // 1.90: Patrimônio Histórico em qualquer altura; Glebas (dentro de Vazios Urbanos) a partir de 5 km
-    if (info && (info._s === 'Mapa_PatrimonioHistorico' || (info._s === 'Mapa_PontosNotaveis' && Number(info._id) === 3))) return true;
-    if (info && info._s === 'Mapa_UsoDoSoloNew' && Number(info._id) === 14) return ALTURA_DESENHO.camera <= 5000;
+    // 1.90: Patrimônio Histórico em qualquer altura
+    if (info && (info._s === 'Mapa_PatrimonioHistorico' || (this.S === 'Mapa_PontosNotaveis' && this.ids.includes(3) && Number(info._id) === 3))) return true;
     if (info && proprietario(info)) return ALTURA_DESENHO.camera <= 5000;
     if (info && info._s === 'Mapa_Sanemanento') return ALTURA_DESENHO.camera <= 10000; // 1.68: redes de esgoto e água abaixo de 10 km // 1.67: aparece com 5 km de altura ou menos
     const escala = ESCALA_N0 / 2 ** nivel;
@@ -289,7 +286,6 @@ export class ProvedorTema {
       // Meio Ambiente (1.42): árvores, plantios e tocos só de perto (nível 16+, ~1,5 km), com ícone próprio do tamanho
       // da copa, para não cobrirem o mapa nem aparecerem fora do lugar ao afastar.
       const historica = info._s === 'Mapa_PatrimonioHistorico' && Number(info._id) === 3; // árvores históricas: ícone de árvore
-      const patrimonio = info._s === 'Mapa_PatrimonioHistorico' || (info._s === 'Mapa_PontosNotaveis' && Number(info._id) === 3);
       const proprio = info._s === 'Mapa_MeioAmbiente' && Number(info._id) === 1 ? 'nascente' : info._s === 'Mapa_Energia' && Number(info._id) === 5 ? 'subestacao' : null;
       const arvore = historica || (info._s === 'Mapa_MeioAmbiente' && [3, 4, 5].includes(Number(info._id)));
       if (arvore && !historica && nivel < 14) continue;
@@ -363,11 +359,6 @@ export class ProvedorTema {
         }
         if (tipo === 'ponto') { for (let k = p0; k < p1; k++) for (let a = ini(k); a < partes[k]; a++) desenharMarcador(g, sim, pxX(xy[a * 2]), pxY(xy[a * 2 + 1]), alfa); continue; }
         if (tipo === 'area') {
-          if (patrimonio) { // 1.90: de longe, o imóvel tombado (menor que 5 px) vira um quadro visível; a árvore histórica, o ícone
-            const px = pxX((e0 + e2) / 2), py = pxY((e1 + e3) / 2);
-            if (historica) { const t = nivel >= 17 ? 22 : 16; marcasProprias.push([iconeArvore(3), px - t / 2, py - t / 2, t]); continue; }
-            if (Math.max(pxX(e2) - pxX(e0), pxY(e1) - pxY(e3)) < 5) { g.fillStyle = corCss(sim.color || [230, 76, 0, 255]); g.strokeStyle = '#000000'; g.lineWidth = 0.8; g.beginPath(); g.rect(px - 2.5, py - 2.5, 5, 5); g.fill(); g.stroke(); continue; }
-          }
           g.beginPath();
           for (let k = p0; k < p1; k++) {
             const a0 = ini(k), a1 = partes[k];
