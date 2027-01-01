@@ -128,6 +128,9 @@ async function iniciar() {
   // Guarda no aparelho o banco local e os dados (abre de imediato nas próximas vezes).
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   conferirVersaoNova();
+  const sessao = window.bussolaSessao || { login: 'anonimo', nome: '' };
+  // Usuário removido ou com senha trocada perde o acesso também nos aparelhos já conectados. Conferido já na abertura, sem esperar o mapa.
+  sessaoAindaValida(sessao).then((ok) => { if (!ok) { encerrarSessao(); location.replace('index.html'); } });
   estadoAbertura('Abrindo o banco de dados local…');
   // Dados do Mapa Fácil guardados no próprio site: o sistema deixa de depender do servidor da Prefeitura.
   const banco = await iniciarBanco();
@@ -266,7 +269,6 @@ async function iniciar() {
   const poligonos = new Poligonos(globo, identificar, $('#painel-marcadores'));
   marcadores.poligonos = poligonos;
   identificar.acoes.editarPoligono = (dados) => poligonos.doLote(dados);
-  const sessao = window.bussolaSessao || { login: 'anonimo', nome: '' };
   const lotes = new Lotes({ globo, bairros: bairros.bairros, raiz: $('#painel-lotes') });
   const levantamento = new Levantamento({ globo, identificar, raiz: $('#painel-levantamento'), sessao });
   lotes.edificios = edificios;
@@ -753,12 +755,10 @@ async function iniciar() {
     const b = bairros.bairros.find((x) => x.id === id);
     if (b) edificios.definirBairro(id, b.n, true).catch(() => {});
   }
-  // Usuário removido ou com senha trocada perde o acesso também nos aparelhos já conectados.
   // Abertura com sessão lembrada (sem passar pelo login): um registro por sessão do navegador.
   try {
     if (!sessionStorage.getItem('bussola:registrado')) { sessionStorage.setItem('bussola:registrado', '1'); registrarAcesso(sessao, 'abertura'); }
   } catch { /* sem armazenamento */ }
-  sessaoAindaValida(sessao).then((ok) => { if (!ok) { encerrarSessao(); location.replace('index.html'); } });
   if (!memoria.ler('bussola:visto', false)) {
     aviso('Clique em qualquer ponto de Goiânia para ver lote, quadra, bairro e cadastro.', 'info', 7000);
     memoria.gravar('bussola:visto', true);
