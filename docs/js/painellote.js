@@ -258,7 +258,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     caixa.textContent = ''; caixa.classList.remove('editando');
     if (m.fachada) desenharFachada(m); else desenharQuadra(m);
     if (m.r.obs) caixa.append(el('p', { class: 'nota' }, m.r.obs));
-    if (m.salvo?.em) caixa.append(el('small', { class: 'cl-rodape' }, `Atualizado em ${new Date(m.salvo.em).toLocaleDateString('pt-BR')}. ${cadastro.situacaoDrive}`));
+    if (m.salvo?.em) caixa.append(el('small', { class: 'cl-rodape' }, `Atualizado em ${new Date(m.salvo.em).toLocaleDateString('pt-BR')}. ${cadastro.situacaoDe(chave)}`));
     caixa.dataset.modo = m.fachada ? 'fachada' : 'quadra';
     if (foco) caixa.querySelector(foco)?.focus({ preventScroll: true });
   };

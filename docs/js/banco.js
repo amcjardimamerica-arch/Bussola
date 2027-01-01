@@ -178,6 +178,7 @@ export async function abrirCofre(senha) {
   await definirChave(chave);
   await chaveParaWorkers(chave);
   try { localStorage.setItem(chaveGuardada(), JSON.stringify({ k: btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('raw', chave)))), ate: Date.now() + 24 * 3600e3 })); } catch { /* sem armazenamento */ }
+  dispatchEvent(new Event('bussola:cofre'));
   return true;
 }
 
@@ -185,6 +186,7 @@ export function fecharCofre() {
   definirChave(null);
   chaveParaWorkers(null).catch(() => {});
   try { localStorage.removeItem(chaveGuardada()); sessionStorage.removeItem('bussola:cofre'); } catch { /* */ }
+  dispatchEvent(new Event('bussola:cofre'));
 }
 
 /** Até quando os dados complementares estão liberados para este usuário (ou null). */
@@ -195,7 +197,7 @@ export function cofreLiberadoAte() {
 async function restaurarCofre() {
   try {
     const g = JSON.parse(localStorage.getItem(chaveGuardada()) || 'null');
-    if (g && g.ate > Date.now() && estado.manifesto?.cofre) await definirChave(b64(g.k));
+    if (g && g.ate > Date.now() && estado.manifesto?.cofre) { await definirChave(b64(g.k)); dispatchEvent(new Event('bussola:cofre')); }
     else if (g) localStorage.removeItem(chaveGuardada()); // venceram as 24 horas
   } catch { estado.chave = null; }
 }

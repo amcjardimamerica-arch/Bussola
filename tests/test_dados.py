@@ -366,16 +366,14 @@ def test_postes_dos_bairros():
 
 
 def test_nenhum_fluxo_automatico_consulta_o_mapa_facil():
-    """O único fluxo do GitHub é o de testes: nada roda sozinho nem consulta o Mapa Fácil ou grava os dados."""
-    from pathlib import Path
+    """Nada roda sozinho para consultar o Mapa Fácil. Além dos testes, só a rotina pedida pelo titular (1.102), que leva ao banco os cadastros das contas."""
     pasta = Path(__file__).resolve().parent.parent / ".github" / "workflows"
     fluxos = sorted(p.name for p in pasta.glob("*.y*ml"))
-    assert fluxos == ["bussola-testes.yml"], fluxos
-    texto = (pasta / "bussola-testes.yml").read_text(encoding="utf-8")
-    assert "schedule" not in texto and "cron" not in texto
-    assert "portalmapa" not in texto and "extrair_dados" not in texto and "extrair_mapafacil" not in texto
-    raiz = Path(__file__).resolve().parent.parent
-    assert not (raiz / "TRIGGER_EXPORT.txt").exists() and not (raiz / "TRIGGER_STATS.txt").exists()
+    assert fluxos == ["bussola-cadastros.yml", "bussola-testes.yml"], fluxos
+    testes, cadastros = ((pasta / n).read_text(encoding="utf-8") for n in ("bussola-testes.yml", "bussola-cadastros.yml"))
+    assert "schedule" not in testes and "cron" not in testes
+    assert all(t not in testes + cadastros for t in ("portalmapa", "extrair_dados", "extrair_mapafacil"))
+    assert [l.strip() for l in cadastros.splitlines() if "git add" in l] == ["git add docs/data/bairros/cadastros"]
 
 
 def test_banco_gravavel_chave_cifrada_e_nenhum_segredo_no_site():
@@ -420,6 +418,31 @@ def test_segmentos_da_associacao_em_dia():
     salvo = ler("associacao/segmentos.json")
     assert json.loads(json.dumps(segmentos_associacao.gerar())) == salvo
     assert len(salvo["segmentos"]) == 25 and salvo["comerciais"] == 18 and len(salvo["lotes"]) > 4000
+
+
+def test_script_do_drive_so_apaga_o_que_ja_esta_no_site():
+    if not shutil.which("node"): pytest.skip("sem Node")
+    r = subprocess.run(["node", str(Path(__file__).parent / "cadastro_associacao_gs.mjs")], capture_output=True, text=True)
+    assert r.returncode == 0 and "ok" in r.stdout, r.stderr[-1500:]
+
+
+def test_cadastros_recebidos_entram_no_banco(tmp_path):
+    """Só contas ativas e registros cifrados; em cada lote vale o mais recente, e a chave do cofre da conta não muda."""
+    import receber_cadastros as rc
+    em = lambda n: f"2027-01-01T10:00:0{n}.000Z"
+    conta = lambda lotes, k="k" * 100: {"chave_cofre": k, "lotes": lotes}
+    fila = {"ana": conta({"X|1|1": {"em": em(2), "c": "a" * 30}, "X|1|2": {"em": em(1), "c": "nome aberto"}, "ruim": {"em": em(1), "c": "a" * 30}}), "../fora": conta({"X|1|1": {"em": em(1), "c": "a" * 30}}), "saiu": conta({"X|1|1": {"em": em(1), "c": "a" * 30}})}
+    assert rc.receber(fila, tmp_path, {"ana", "../fora"}) == 1
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["ana.json", "indice.json"]
+    assert rc.receber({"ana": conta({"X|1|1": {"em": em(1), "c": "v" * 30}})}, tmp_path, {"ana"}) == 0
+    assert rc.receber({"ana": conta({"X|1|1": {"em": em(3), "c": "n" * 30}}, "z" * 100)}, tmp_path, {"ana"}) == 1
+    assert rc.receber({"ana": conta({"X|1|1": {"em": em(3), "c": "m" * 30}})}, tmp_path, {"ana"}) == 1  # o mesmo, cifrado de novo
+    d = json.loads((tmp_path / "ana.json").read_text(encoding="utf-8"))
+    assert d["lotes"] == {"X|1|1": {"em": em(3), "c": "m" * 30}} and d["chave_cofre"] == "k" * 100
+    sem = {"rui": {"chave_cofre": "", "lotes": {"X|1|1": {"em": em(1), "c": "a" * 30}}}}
+    assert rc.receber(sem, tmp_path, {"rui"}) == 1 and rc.receber({"rui": conta({})}, tmp_path, {"rui"}) == 1 and rc.receber({"rui": conta({})}, tmp_path, {"rui"}) == 0  # a chave chega depois
+    assert json.loads((tmp_path / "indice.json").read_text(encoding="utf-8")) == {"contas": ["ana", "rui"]}
+    assert rc.endereco().endswith("/exec")
 
 
 def test_banco_dos_bairros():

@@ -1172,33 +1172,40 @@ def test_transito_no_painel_camadas(mapa):
     assert r["semaforos"] and r["desligado"], r
 
 
-def test_cadastro_do_lote_no_google_drive(mapa):
-    """1.95: com o Drive ligado, o cadastro salvo vai para lá sem senha, inclusive o salvo durante a leitura, e volta noutro aparelho."""
+def test_cadastro_do_lote_entra_no_banco(mapa):
+    """1.102: o cadastro sai cifrado, passa pelo Drive, entra no banco e volta noutro aparelho; sem resposta, fica no aparelho e vai depois."""
     r = mapa.evaluate("""async () => {
       const { CadastroAssociacao } = await import('./js/cadastrolote.js'), { quadroDoLote } = await import('./js/painellote.js'), { CFG } = await import('./js/config.js');
       const limpa = () => { for (const k of Object.keys(localStorage)) if (/^bussola:cadastro-(lotes|drive):teste$/.test(k)) localStorage.removeItem(k); }; limpa();
-      const antes = [CFG.cadastroAssociacao, window.fetch, window.bussolaSessao], drive = {}, pedidos = []; let falha = false;
+      const antes = [CFG.cadastroAssociacao, window.fetch, window.bussolaSessao], enviados = [], pedidos = []; let falha = false, fila = {}, banco = null, chave = '', antigos = { 'X|1|1': { uso: 'vago', em: '2026-12-31T00:00:00.000Z' } };
+      const K = btoa('k'.repeat(32)).replace(/=+$/, '');
+      const passar = () => { banco = { chave_cofre: chave, lotes: { ...banco?.lotes, ...fila } }; fila = {}; antigos = {}; }; // o que receber_cadastros.py e a limpeza do Drive fazem
       CFG.cadastroAssociacao = { url: '' }; const semDrive = new CadastroAssociacao('teste').situacaoDrive;
       CFG.cadastroAssociacao = { url: 'https://drive.teste/exec' }; window.bussolaSessao = { ...antes[2], chaveCadastro: 'a'.repeat(64) };
-      window.fetch = async (u, o) => { if (u !== 'https://drive.teste/exec') return antes[1](u, o);
-        const p = JSON.parse(o.body); pedidos.push(p.acao); await new Promise((ok) => setTimeout(ok, 20));
-        if (falha) return new Response('{"erro":"fora do ar"}'); if (p.lote === 'X|9|9') return new Response('{"erro":"grande demais"}'); if (p.acao === 'gravar') drive[p.lote] = p.dados;
-        return new Response(JSON.stringify({ ok: true, lotes: p.acao === 'ler' ? { ...drive } : undefined })); };
+      window.fetch = async (u, o) => {
+        if (String(u).startsWith('data/bairros/cadastros/')) return new Response(JSON.stringify(u.endsWith('indice.json') ? { contas: banco ? ['teste'] : [] } : banco));
+        if (u !== 'https://drive.teste/exec') return antes[1](u, o);
+        const p = JSON.parse(o.body); pedidos.push(p.acao); enviados.push(o.body); await new Promise((ok) => setTimeout(ok, 20));
+        if (falha) return new Response('{"erro":"fora do ar"}');
+        if (p.acao === 'ler') return new Response(JSON.stringify({ ok: true, chave: K, fila, antigos }));
+        chave ||= p.chave_cofre || ''; const recusados = {}; for (const { lote, em, c } of p.itens) if (lote === 'X|9|9') recusados[lote] = 'grande demais'; else fila[lote] = { em, c };
+        return new Response(JSON.stringify({ ok: true, recusados, mais_novos: {} })); };
       try {
         const c = new CadastroAssociacao('teste'); // já começa lendo
-        await c.salvar('X|1|2', { uso: 'comercial', org: 'individual', ocupantes: [{ tipo: 'comercial', loja: 'Loja A' }] });
-        const durante = { ...drive['X|1|2'] }; falha = true; await c.salvar('X|1|3', { uso: 'vago' }); const erro = c.situacaoDrive, local = !!c.de('X|1|3');
-        const temporizador = !!c._denovo && c._espera === 60000;
-        falha = false; dispatchEvent(new Event('online')); await c._indoDrive; const reenviou = !!drive['X|1|3'] && temporizador && !c._espera, n = pedidos.length; await c.sincronizarDrive(); const semRepetir = pedidos.length - n;
-        const nota = quadroDoLote({ cadastro: c, chave: 'X|1|2', extra: {} }).querySelector('.cl-rodape').textContent;
-        await c.salvar('X|9|9', { uso: 'vago' }); await c.salvar('X|1|4', { uso: 'vago' }); const recusa = c.situacaoDrive, seguiu = !!drive['X|1|4']; clearTimeout(c._denovo);
-        limpa(); const outro = new CadastroAssociacao('teste'); await outro.sincronizarDrive();
-        return { semDrive, durante: durante.uso, erro, local, reenviou, semRepetir, nota, recusa, seguiu, outro: Object.keys(outro.lotes).sort() };
+        await c.salvar('X|1|2', { uso: 'comercial', org: 'individual', ocupantes: [{ tipo: 'comercial', nome: 'Fulana Açaí', assoc: true }] });
+        const durante = !!fila['X|1|2'] && !!fila['X|1|1'], aberto = enviados.some((t) => /Fulana|comercial/.test(t)), caminho = c.situacaoDe('X|1|2');
+        falha = true; await c.salvar('X|1|3', { uso: 'vago' }); const erro = c.situacaoDrive, local = !!c.de('X|1|3'), temporizador = !!c._denovo && c._espera === 60000;
+        falha = false; dispatchEvent(new Event('online')); await c._indoDrive; const reenviou = !!fila['X|1|3'] && temporizador && !c._espera;
+        passar(); const n = pedidos.length; await c.sincronizarDrive(); const semRepetir = pedidos.length - n, comChave = chave.length > 100; const nota = quadroDoLote({ cadastro: c, chave: 'X|1|2', extra: {} }).querySelector('.cl-rodape').textContent, soBanco = !Object.keys(fila).length;
+        await c.salvar('X|9|9', { uso: 'vago' }); await c.salvar('X|1|4', { uso: 'vago' }); const recusa = c.situacaoDrive, seguiu = !!fila['X|1|4']; clearTimeout(c._denovo);
+        limpa(); const outro = new CadastroAssociacao('teste'); await outro.sincronizarDrive(); clearTimeout(outro._denovo);
+        return { semDrive, durante, aberto, caminho, erro, local, reenviou, semRepetir, comChave, nota, soBanco, recusa, seguiu, outro: Object.keys(outro.lotes).sort(), volta: outro.de('X|1|2')?.ocupantes };
       } finally { [CFG.cadastroAssociacao, window.fetch, window.bussolaSessao] = antes; limpa(); }
     }""")
-    assert "ainda não ligado" in r["semDrive"] and r["durante"] == "comercial", r
+    assert "neste aparelho" in r["semDrive"] and r["durante"] and not r["aberto"] and "alguns minutos" in r["caminho"], r
     assert "fora do ar" in r["erro"] and r["local"] and r["reenviou"] and r["semRepetir"] == 1, r
-    assert "Guardado no Google Drive" in r["nota"] and r["outro"] == ["X|1|2", "X|1|3", "X|1|4"], r
+    assert "Guardado no banco da Bússola" in r["nota"] and r["soBanco"] and r["comChave"], r
+    assert r["outro"] == ["X|1|1", "X|1|2", "X|1|3", "X|1|4"] and r["volta"] == [{"tipo": "comercial", "nome": "Fulana Açaí", "assoc": True}], r
     assert "9/9 (grande demais)" in r["recusa"] and r["seguiu"], r
 
 
@@ -1348,6 +1355,16 @@ def test_codigo_de_gravacao_do_cofre(navegador, servidor):
     envio = list(cifrar(codigo, dados))
     lido = p.evaluate("""async ([b, c]) => (await import('./js/cofre-chave.js')).abrirArquivo(new Uint8Array(b), c)""", [envio, codigo])
     assert lido == dados
+    # 1.102: a chave do cadastro de cada conta vai cifrada para o cofre; com ele aberto, o cadastro de outra conta aparece
+    r = p.evaluate("""async (codigo) => {
+      const { chaveParaCofre, cifrarRegistro } = await import('./js/cadastro-cifra.js'), { CadastroAssociacao } = await import('./js/cadastrolote.js'), { fecharCofre } = await import('./js/banco.js');
+      const k = btoa('q'.repeat(32)).replace(/=+$/, ''), em = '2027-01-01T10:00:00.000Z', antes = window.fetch;
+      const ana = { chave_cofre: await chaveParaCofre(k, codigo), lotes: { 'X|1|1': { em, c: await cifrarRegistro(k, 'ana', 'X|1|1', { uso: 'vago', em, por: 'ana' }) }, 'X|1|2': { em, c: await cifrarRegistro(k, 'ana', 'X|1|1', { uso: 'vago', em }) } } };
+      window.fetch = async (u, o) => (String(u).includes('cofre-bairros.json') ? new Response(JSON.stringify({ codigo })) : String(u).endsWith('cadastros/indice.json') ? new Response('{"contas":["ana"]}') : String(u).endsWith('cadastros/ana.json') ? new Response(JSON.stringify(ana)) : antes(u, o));
+      const c = new CadastroAssociacao('outra'); await c._lerOutras(); const aberto = c.de('X|1|1')?.por, trocado = c.de('X|1|2'), nota = c.situacaoDe('X|1|1');
+      fecharCofre(); await new Promise((ok) => setTimeout(ok, 50)); window.fetch = antes; return { aberto, trocado, nota, fechado: c.de('X|1|1') };
+    }""", codigo)
+    assert r == {"aberto": "ana", "trocado": None, "nota": "Cadastro da conta ana.", "fechado": None}, r
     ctx.close()
 
 
