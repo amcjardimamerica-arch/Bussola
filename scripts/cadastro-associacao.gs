@@ -1,5 +1,5 @@
 /**
- * Passagem do cadastro dos lotes: painel da Bússola -> Google Drive -> banco da Bússola (versão 1.101).
+ * Passagem do cadastro dos lotes: painel da Bússola -> Google Drive -> banco da Bússola (versão 1.102).
  *
  * O registro chega aqui já cifrado pelo navegador de quem o preencheu e espera na aba "passagem". De tempos em tempos o
  * sistema o grava no banco da Bússola (scripts/receber_cadastros.py); este script só o apaga depois de ler, no site, o mesmo
@@ -168,7 +168,7 @@ function doGet(e) {
     return { ok: true, contas };
   });
   if (acao === 'limpar') return comTrava_(() => ({ ok: true, apagados: limpar_() }));
-  return ContentService.createTextOutput('Bússola: cadastro dos lotes ligado (1.101).');
+  return ContentService.createTextOutput('Bússola: cadastro dos lotes ligado (1.102).');
 }
 
 /** Executar uma vez, para autorizar e criar a planilha. */

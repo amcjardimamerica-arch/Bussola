@@ -1149,7 +1149,7 @@ def test_transito_no_painel_camadas(mapa):
 
 
 def test_cadastro_do_lote_entra_no_banco(mapa):
-    """1.101: o cadastro sai cifrado, passa pelo Drive, entra no banco e volta noutro aparelho; sem resposta, fica no aparelho e vai depois."""
+    """1.102: o cadastro sai cifrado, passa pelo Drive, entra no banco e volta noutro aparelho; sem resposta, fica no aparelho e vai depois."""
     r = mapa.evaluate("""async () => {
       const { CadastroAssociacao } = await import('./js/cadastrolote.js'), { quadroDoLote } = await import('./js/painellote.js'), { CFG } = await import('./js/config.js');
       const limpa = () => { for (const k of Object.keys(localStorage)) if (/^bussola:cadastro-(lotes|drive):teste$/.test(k)) localStorage.removeItem(k); }; limpa();
@@ -1331,7 +1331,7 @@ def test_codigo_de_gravacao_do_cofre(navegador, servidor):
     envio = list(cifrar(codigo, dados))
     lido = p.evaluate("""async ([b, c]) => (await import('./js/cofre-chave.js')).abrirArquivo(new Uint8Array(b), c)""", [envio, codigo])
     assert lido == dados
-    # 1.101: a chave do cadastro de cada conta vai cifrada para o cofre; com ele aberto, o cadastro de outra conta aparece
+    # 1.102: a chave do cadastro de cada conta vai cifrada para o cofre; com ele aberto, o cadastro de outra conta aparece
     r = p.evaluate("""async (codigo) => {
       const { chaveParaCofre, cifrarRegistro } = await import('./js/cadastro-cifra.js'), { CadastroAssociacao } = await import('./js/cadastrolote.js'), { fecharCofre } = await import('./js/banco.js');
       const k = btoa('q'.repeat(32)).replace(/=+$/, ''), em = '2027-01-01T10:00:00.000Z', antes = window.fetch;

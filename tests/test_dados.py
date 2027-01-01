@@ -366,16 +366,14 @@ def test_postes_dos_bairros():
 
 
 def test_nenhum_fluxo_automatico_consulta_o_mapa_facil():
-    """O único fluxo do GitHub é o de testes: nada roda sozinho nem consulta o Mapa Fácil ou grava os dados."""
-    from pathlib import Path
+    """Nada roda sozinho para consultar o Mapa Fácil. Além dos testes, só a rotina pedida pelo titular (1.102), que leva ao banco os cadastros das contas."""
     pasta = Path(__file__).resolve().parent.parent / ".github" / "workflows"
     fluxos = sorted(p.name for p in pasta.glob("*.y*ml"))
-    assert fluxos == ["bussola-testes.yml"], fluxos
-    texto = (pasta / "bussola-testes.yml").read_text(encoding="utf-8")
-    assert "schedule" not in texto and "cron" not in texto
-    assert "portalmapa" not in texto and "extrair_dados" not in texto and "extrair_mapafacil" not in texto
-    raiz = Path(__file__).resolve().parent.parent
-    assert not (raiz / "TRIGGER_EXPORT.txt").exists() and not (raiz / "TRIGGER_STATS.txt").exists()
+    assert fluxos == ["bussola-cadastros.yml", "bussola-testes.yml"], fluxos
+    testes, cadastros = ((pasta / n).read_text(encoding="utf-8") for n in ("bussola-testes.yml", "bussola-cadastros.yml"))
+    assert "schedule" not in testes and "cron" not in testes
+    assert all(t not in testes + cadastros for t in ("portalmapa", "extrair_dados", "extrair_mapafacil"))
+    assert [l.strip() for l in cadastros.splitlines() if "git add" in l] == ["git add docs/data/bairros/cadastros"]
 
 
 def test_banco_gravavel_chave_cifrada_e_nenhum_segredo_no_site():

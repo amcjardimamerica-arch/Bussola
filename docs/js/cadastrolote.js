@@ -2,7 +2,7 @@
 //
 // Aberto, sem a senha do cofre, para a conta que o preencheu; cada login tem o seu cadastro, separado dos outros.
 // Guardado na hora no aparelho e, com a gravação do sistema liberada, no banco privado (associacao/<login>/lotes.json).
-// Entra sozinho no banco da Bússola (1.101), sempre cifrado (cadastro-cifra.js), com o Google Drive só de passagem.
+// Entra sozinho no banco da Bússola (1.102), sempre cifrado (cadastro-cifra.js), com o Google Drive só de passagem.
 // São nomes e contatos de moradores: nunca vão abertos para o repositório.
 import { CFG } from './config.js';
 import { el, aviso, baixarArquivo } from './util.js';
