@@ -295,7 +295,7 @@ def test_painel_do_lote_quadra_e_fachada(mapa):
       no.querySelector('.cl-acoes .destaque').click(); await new Promise((o) => setTimeout(o, 50));
       const o = cad.lotes.k.ocupantes, marcas = [...no.querySelectorAll('.pl-marca')].map((x) => x.textContent); no.remove();
       // administração: o ocupante geral já salvo volta para edição, sem formulário em branco
-      cad.lotes.g = { uso: '', org: 'condominio', obs: '', ocupantes: [{ tipo: 'residencial', un: '', nome: 'Síndico Y', tel: '', vinc: '' }] };
+      cad.lotes.g = { uso: '', org: 'condominio', obs: '', ocupantes: [{ tipo: 'residencial', un: '', nome: 'Síndico Y', tel: '', vinc: '' }, { tipo: 'residencial', un: un(predio)[0].nome, nome: '', tel: '', vinc: '' }] };
       const ng = quadroDoLote({ cadastro: cad, chave: 'g', extra: lv.extraDeIndice(predio.i), unidades: un(predio), condominio: true }); document.body.append(ng); ng.editar();
       const geral = [...ng.querySelectorAll('.cl-form input')].filter((x) => x.value === 'Síndico Y').length; ng.querySelector('.cl-acoes .destaque').click(); await new Promise((o) => setTimeout(o, 50)); const gravados = cad.lotes.g.ocupantes.length; ng.remove(); bussola.identificar.fechar(); lv.mostrar = false; lv.redesenhar();
       return { geral, gravados, le, P, C, Q, andar, botoes, icones, o, org: cad.lotes.k.org, marcas };
@@ -306,7 +306,7 @@ def test_painel_do_lote_quadra_e_fachada(mapa):
     assert r["P"]["largura"] == r["C"]["largura"] == 348 and not any(r[k]["aviso"] for k in "PCQ"), r
     assert r["botoes"] == ["Proprietário", "Inquilino", "Morador", "Comerciante", "Misto"] and r["icones"] == 5, r
     assert len(r["o"]) == 1 and r["o"][0]["vinc"] == "inquilino" and r["o"][0]["tipo"] == "misto" and r["org"] == "condominio" and r["marcas"] == ["Misto", "Inquilino"], r
-    assert r["geral"] == r["gravados"] == 1, r
+    assert r["geral"] == 1 and r["gravados"] == 2, r  # a unidade só com o número continua no cadastro
 
 
 def test_lote_de_camadas_abre_o_painel_do_lote(mapa):

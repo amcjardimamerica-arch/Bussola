@@ -291,8 +291,8 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     const doLote = [botoes('Ocupação do lote', USOS, r, 'uso', { livre: true, muda: montar }), botoes('Organização', ORGS, r, 'org', { livre: true, muda: montar })];
     caixa.append(...(foco ? [] : doLote), lista, ...(foco ? [el('details', { class: 'pl-linha' }, el('summary', {}, el('span', {}, 'Dados do lote inteiro')), el('div', { class: 'secao-corpo' }, ...doLote, texto(r, 'obs', 'Observações do lote')))] : [texto(r, 'obs', 'Observações do lote')]),
       el('div', { class: 'linha-botoes cl-acoes' }, el('button', { class: 'botao destaque', type: 'button', onclick: async () => {
-        const ocup = r.ocupantes.map(({ _zap, ...o }) => ({ ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])), tel: so(o.tel) }))
-          .filter((o) => o.nome || o.loja || o.tel || (o.un && !(foco && u.geral)));
+        const ocup = r.ocupantes.filter((o) => !(foco?.has(o) && u.geral) || o.nome || o.loja || o.tel).map(({ _zap, ...o }) => ({ ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])), tel: so(o.tel) }))
+          .filter((o) => o.nome || o.loja || o.tel || o.un);
         // ocupação do lote em branco: vem dos ocupantes (moradores e comerciantes juntos = misto)
         const tipos = new Set(ocup.map((o) => o.tipo || 'residencial')), uso = r.uso || (!ocup.length ? '' : tipos.size > 1 ? 'misto' : [...tipos][0]);
         const limpo = { uso, org: r.org, obs: r.obs.trim(), ci: String(ci || ''), endereco: extra?.endereco || '', ocupantes: ocup };
