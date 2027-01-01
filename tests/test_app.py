@@ -540,7 +540,7 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
       infra.historico = document.querySelectorAll('#ficha-corpo .poste-historico input[type=text]').length === lv.postes.historicoDe(p0).length;
       lv.opcoes.bocas = false; lv.opcoes.postes = false; bussola.identificar.fechar(); lv.redesenhar();
       // Grupos de finalidade
-      infra.grupos = [...document.querySelectorAll('.lv-grupo-fin > label strong, .lv-grupo-fin > .lv-linha strong')].map((x) => x.textContent);
+      infra.grupos = [...document.querySelectorAll('.mu-ficha')].map((x) => x.dataset.ficha).concat([...document.querySelectorAll('.mu-bloco > span')].map((x) => x.textContent));
       // Escolas e cursos: públicas, particulares por nível e aulas diversas, como marcadores.
       lv.opcoes.escolas = true; lv.redesenhar();
       infra.escolas = lv.escolas.contagem();
@@ -579,7 +579,8 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
     assert r["infra"]["escalas"] == [1, 1, 4.25, 6], r["infra"]["escalas"]
     assert r["infra"]["corPedido"] == "#ff00ff", r["infra"]
     assert r["infra"]["altura"] == 13.5 and r["infra"]["cores"] == {"quadrado": "#9e9e9e", "madeira": "#8d6e63", "trafo": "#ff0000"}, r["infra"]
-    assert r["infra"]["grupos"] == ["Residencial", "Comercial", "Misto", "Público", "Religioso", "Lote vago", "Não identificado", "Escolas e cursos", "Regiões de visita"], r["infra"]["grupos"]  # 1.89
+    assert [g for g in r["infra"]["grupos"] if g != "Abandonado"] == ["Comercial", "Residencial", "Misto", "Público", "Religioso", "Lote vago", "Não identificado",
+        "Ruas e avenidas", "Imóveis públicos", "Praças e áreas verdes", "Bocas de lobo", "Postes", "Edificações em 3D", "Escolas e cursos", "Regiões de visita"], r["infra"]["grupos"]  # mural, 1.99
     assert "Pedir manutenção (LT-" in r["ficha"], r["ficha"][:200]
     assert r["hash"], r
 
@@ -1235,3 +1236,41 @@ def test_vizinhanca_lida_com_o_mapa_parado(navegador, servidor):
     ctx.close()
     assert r["repetidos"] == 0, r
     assert r["parou"], r
+
+
+def test_mural_da_associacao(mapa):
+    """1.99: cada finalidade é uma ficha com o seu mapa; segmento, especialidade e religião filtram os lotes do mapa."""
+    r = mapa.evaluate("""async () => {
+      const lv = bussola.levantamento, m = lv.mural, $ = (s) => document.querySelector(`#painel-levantamento ${s}`);
+      if (document.querySelector('[data-secao=levantamento]').hidden) bussola.abrirPainel('levantamento');
+      await lv.mostrarBairros(); await m._seg;
+      const visiveis = () => lv._lotesVisiveis(), nomes = (ls) => [...new Set(ls.map((l) => l.f))].sort(), r = {};
+      m.todos(true);
+      r.todos = [visiveis().length, lv.dados.lotes.length, $('#mu-total').textContent];
+      r.fichas = document.querySelectorAll('.mu-ficha').length; r.mapas = document.querySelectorAll('.mu-ficha canvas').length;
+      m.segAberto = null; $('.mu-seg li button').click(); // abre o segmento
+      $('.mu-seg li:nth-child(2) button').click(); // primeira especialidade
+      r.esp = [visiveis().length, nomes(visiveis()), lv.camadaLotes.imageryProvider.lotes.length, +$('.mu-seg li:nth-child(2) b').textContent];
+      r.etiqueta = $('.mu-tags button').textContent; $('.mu-tags .limpar').click();
+      r.limpo = visiveis().length;
+      $('[data-k="a:Religioso"]').click(); $('.mu-seg li button').click(); $('.mu-seg li button').click(); // abre a religião e marca "Todos"
+      r.rel = [visiveis().length, nomes(visiveis())]; m.tags.clear();
+      $('[data-k="g:Público:so"]').click(); r.so = nomes(visiveis()); $('[data-k="g:Público:so"]').click(); r.volta = visiveis().length;
+      m.todos(false); r.nenhum = visiveis().length;
+      // marcar liga só para cima: o tipo liga os lotes no mapa e não mexe nos outros tipos
+      lv.opcoes.lotes = false; m.grande = 'Misto'; m.atualizar(); $('[data-k="t:Condomínio misto"]').click();
+      r.sobe = [lv.opcoes.lotes, nomes(visiveis())];
+      // finalidade nova nos dados ganha ficha própria, antes de "Não identificado"
+      lv.dados.finalidades.push({ nome: 'Abandonado', cor: '#6D4C41', n: 0 }); m.atualizar();
+      r.ordem = [...document.querySelectorAll('.mu-ficha')].map((x) => x.dataset.ficha).slice(-2); lv.dados.finalidades.pop();
+      m.grande = 'Comercial'; m.todos(true); bussola.abrirPainel('levantamento'); lv.mostrar = false; lv.redesenhar();
+      return r;
+    }""")
+    assert r["todos"][0] == r["todos"][1] and r["todos"][2].replace(".", "") == str(r["todos"][1]), r
+    assert r["fichas"] >= 7 and r["mapas"] == r["fichas"], r
+    comercio = {"Comercial", "Condomínio comercial", "Misto", "Condomínio misto"}
+    assert 0 < r["esp"][0] == r["esp"][2] == r["esp"][3] and set(r["esp"][1]) <= comercio and "›" in r["etiqueta"], r
+    assert r["limpo"] == r["todos"][0] == r["volta"] and r["rel"][0] > 0 and r["rel"][1] == ["Religioso"], r
+    assert r["so"] == ["Institucional / Público"] and r["nenhum"] == 0, r
+    assert r["sobe"] == [True, ["Condomínio misto"]], r
+    assert r["ordem"] == ["Abandonado", "Não identificado"], r

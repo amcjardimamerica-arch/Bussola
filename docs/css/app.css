@@ -703,3 +703,98 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
 .cl-zap { display: flex; align-items: center; gap: 7px; height: 36px; font-size: 13px; cursor: pointer; }
 .cl-zap input { width: 16px; height: 16px; accent-color: var(--acento); }
 .cl-par.tel { grid-template-columns: 1fr auto; }
+
+/* ------------------------------------------------ mural de mapas: painel da Associação (1.99) */
+#painel:has(> [data-secao="levantamento"]:not([hidden])) { width: 432px; background: #14171a; }
+#painel > [data-secao="levantamento"] { padding: 0; overflow: hidden; }
+.mural { --cond: 'Barlow Condensed', 'Arial Narrow', var(--fonte); flex: 1; min-height: 0; gap: 0; font-family: var(--cond); font-size: 16px; line-height: 1.2; }
+.mural > .nota { padding: 14px 16px; font-family: var(--fonte); }
+.mural button { border: 0; background: none; padding: 0; font: inherit; color: inherit; }
+.mu-ic { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mu-cresce { flex: 1; }
+.mu-bairros { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 12px 0; }
+.mu-bairros button { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 4px 6px 7px; border-bottom: 3px solid #4b535c; text-align: left; color: #aab2bb; }
+.mu-bairros button[aria-pressed="true"] { border-color: var(--acento); color: var(--texto); }
+.mu-bairros canvas { flex: none; }
+.mu-bairros strong { display: block; font-size: 18px; font-weight: 700; line-height: 1.1; }
+.mu-bairros small { font-size: 14px; font-weight: 500; color: #c3c9d0; }
+.mu-rol { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px; }
+.mu-estado:empty { display: none; }
+.mu-estado, .mural .nota, .mural .lv-legenda, .mural .lv-resultados, .mural .linha-botoes { font-family: var(--fonte); }
+.mural .lv-resultados { max-height: none; }
+.mural .lv-resultados:not(:empty) ~ .mu-corpo { display: none; }
+.mural .lv-resultado { padding: 7px 8px; }
+.mu-corpo { display: flex; flex-direction: column; gap: 8px; }
+.mu-corpo .linha-botoes .botao { padding: 6px 14px; border: 1px solid var(--linha); background: var(--fundo-3); font-size: 14px; }
+.mu-corpo .linha-botoes .botao-texto { padding: 6px 10px; font-size: 14px; color: var(--acento); }
+.mu-fichas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mu-ficha { display: flex; flex-direction: column; min-width: 0; padding: 8px; border-radius: 4px; background: #20252a; }
+.mu-mapa { display: block; flex: none; }
+.mu-ficha.apagada .mu-mapa { opacity: .4; }
+.mu-ficha.apagada strong { color: #9aa3ad; }
+.mu-abre { display: flex; gap: 8px; flex: 1; text-align: left; }
+.mu-abre > span { display: flex; flex-direction: column; min-width: 0; }
+.mu-nome, .mu-grande h3 { font-size: 18px; font-weight: 600; line-height: 1.05; }
+.mu-abre strong { font-size: 31px; font-weight: 700; line-height: 1.1; }
+.mu-ficha small { font-size: 13.5px; font-weight: 500; color: #c3c9d0; }
+.mu-ficha:not(.mu-grande):hover { background: #272d33; }
+.mu-acoes, .mu-linha { display: flex; align-items: center; gap: 4px; }
+.mu-acoes { margin-top: 4px; }
+.mu-so, .mu-pisca { display: grid; place-items: center; min-width: 32px; height: 30px; border-radius: 4px; font-weight: 600; }
+.mural .mu-so { font-size: 16px; }
+.mural .mu-so:hover, .mural .mu-pisca:hover { background: #3a4148; }
+.mural .mu-so[aria-pressed="true"], .mural .mu-pisca[aria-pressed="true"] { background: var(--acento); color: #1d1a10; }
+.mu-marca { appearance: none; flex: none; width: 24px; height: 24px; margin: 3px; border: 2px solid #7d8690; border-radius: 5px; background: none center / 18px no-repeat; cursor: pointer; }
+.mu-marca:checked, .mu-marca:indeterminate { border-color: var(--c); background-color: var(--c); }
+.mu-marca.escura:checked, .mu-marca.escura:indeterminate { border-color: #fff; }
+.mu-marca:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' stroke='%23fff' stroke-width='6'/%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' stroke='%23111' stroke-width='3'/%3E%3C/svg%3E"); }
+.mu-marca:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke-linecap='round'%3E%3Cpath d='M6 12h12' stroke='%23fff' stroke-width='6'/%3E%3Cpath d='M6 12h12' stroke='%23111' stroke-width='3'/%3E%3C/svg%3E"); }
+.mu-grande { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; padding: 10px; }
+.mu-esq p { display: flex; justify-content: space-between; gap: 8px; margin-top: 5px; font-size: 15px; font-weight: 500; color: #c3c9d0; }
+.mu-esq b { color: var(--texto); font-weight: 600; }
+.mu-dir { min-width: 0; }
+.mu-grande h3 { flex: 1; font-size: 21px; }
+.mu-n { display: block; margin-bottom: 4px; font-size: 42px; font-weight: 700; line-height: 1; }
+.mu-seg li button { display: flex; align-items: center; gap: 8px; width: 100%; height: 23px; padding: 0 4px; border-radius: 3px; text-align: left; font-size: 15px; font-weight: 500; }
+.mu-seg li button:hover { background: #343b42; }
+.mu-seg li span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mu-seg li i { flex: none; height: 8px; background: #e60000; }
+.mu-seg li b { min-width: 26px; font-weight: 600; text-align: right; }
+[data-ficha="Misto"] .mu-seg i { background: #ffa500; }
+[data-ficha="Religioso"] .mu-seg i { background: #b84fd0; }
+.mu-seg li button[aria-pressed="true"], .mu-seg li button.tem { background: var(--acento); color: #1d1a10; }
+.mu-seg li button[aria-pressed="true"] i, .mu-seg li button.tem i { background: #1d1a10; }
+.mural .mu-mais { min-height: 28px; padding: 0 4px; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.mu-seg > small { display: block; padding: 4px; }
+.mural .mu-volta { display: flex; align-items: center; gap: 6px; min-height: 32px; font-size: 18px; font-weight: 600; }
+.mural .mu-seg .mu-volta { font-size: 16px; }
+.mu-tipos { grid-column: 1 / -1; border-top: 1px solid #3a4148; padding-top: 4px; }
+.mu-tipos label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; cursor: pointer; font-size: 16px; font-weight: 500; }
+.mu-tipos label span { flex: 1; }
+.mu-tipos .mu-marca { width: 20px; height: 20px; background-size: 15px; }
+.mu-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.mural .mu-tags button { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border-radius: 4px; background: var(--acento); color: #1d1a10; font-weight: 600; }
+.mural .mu-tags .limpar { background: none; color: var(--texto); text-decoration: underline; text-underline-offset: 3px; }
+.mu-blocos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mural .mu-bloco { position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; height: 70px; padding: 7px 8px; border: 1.5px solid #454d56; border-radius: 4px; text-align: left; font-size: 15px; font-weight: 600; line-height: 1; }
+.mu-bloco b { position: absolute; right: 7px; top: 8px; font-weight: 500; color: #c3c9d0; }
+.mural .mu-bloco:hover { background: #272d33; }
+.mural .mu-bloco[aria-pressed="true"] { border-color: var(--acento); background: var(--acento); color: #1d1a10; }
+.mu-bloco[aria-pressed="true"] b { color: #1d1a10; }
+.mu-pe { padding: 8px 12px 10px; border-top: 1px solid #3a4148; }
+.mu-busca { display: flex; gap: 8px; }
+.mu-busca .campo { flex: 1; min-width: 0; height: 42px; border: 0; border-radius: 4px; background: #fff; color: #1f2226; font: 500 17px var(--cond); }
+.mu-busca .campo::placeholder { color: #59616a; opacity: 1; }
+.mural .mu-cadastro { display: flex; align-items: center; gap: 7px; padding: 0 14px; border-radius: 4px; background: var(--acento); color: #1d1a10; font-size: 17px; font-weight: 600; }
+.mural .mu-cadastro[aria-pressed="true"] { background: #fff; }
+.mu-total { display: flex; align-items: center; gap: 12px; margin-top: 8px; font-size: 17px; font-weight: 500; }
+.mu-total strong { font-size: 22px; font-weight: 700; }
+.mural .mu-total button { min-height: 30px; padding: 0 2px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 760px) {
+  #painel:has(> [data-secao="levantamento"]:not([hidden])) { width: auto; top: auto; height: 62vh; max-height: 62vh; }
+  .mu-seg li button { height: 32px; }
+  .mu-grande { grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; }
+  .mu-esq p { font-size: 14px; }
+  body:has(#painel > [data-secao="levantamento"]:not([hidden])):has(#painel:not([hidden])) .botao-sair { display: none; }
+  .mu-so, .mu-pisca { min-width: 38px; height: 36px; }
+}

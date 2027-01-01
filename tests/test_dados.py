@@ -412,3 +412,11 @@ def test_banco_leve_igual_ao_completo():
     assert r.returncode == 0, r.stderr[-800:]
     d = json.loads(r.stdout)
     assert d["comparadas"] > 100000 and not d["erros"], d["erros"][:5]
+
+
+def test_segmentos_da_associacao_em_dia():
+    """segmentos.json é gerado do levantamento: rode scripts/segmentos_associacao.py quando os dados mudarem."""
+    import segmentos_associacao
+    salvo = ler("associacao/segmentos.json")
+    assert json.loads(json.dumps(segmentos_associacao.gerar())) == salvo
+    assert len(salvo["segmentos"]) == 25 and salvo["comerciais"] == 18 and len(salvo["lotes"]) > 4000
