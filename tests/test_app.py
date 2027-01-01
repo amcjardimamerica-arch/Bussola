@@ -297,8 +297,13 @@ def test_painel_do_lote_quadra_e_fachada(mapa):
       // administração: o ocupante geral já salvo volta para edição, sem formulário em branco
       cad.lotes.g = { uso: '', org: 'condominio', obs: '', ocupantes: [{ tipo: 'residencial', un: '', nome: 'Síndico Y', tel: '', vinc: '' }, { tipo: 'residencial', un: un(predio)[0].nome, nome: '', tel: '', vinc: '' }] };
       const ng = quadroDoLote({ cadastro: cad, chave: 'g', extra: lv.extraDeIndice(predio.i), unidades: un(predio), condominio: true }); document.body.append(ng); ng.editar();
-      const geral = [...ng.querySelectorAll('.cl-form input')].filter((x) => x.value === 'Síndico Y').length; ng.querySelector('.cl-acoes .destaque').click(); await new Promise((o) => setTimeout(o, 50)); const gravados = cad.lotes.g.ocupantes.length; ng.remove(); bussola.identificar.fechar(); lv.mostrar = false; lv.redesenhar();
-      return { geral, gravados, le, P, C, Q, andar, botoes, icones, o, org: cad.lotes.k.org, marcas };
+      const geral = [...ng.querySelectorAll('.cl-form input')].filter((x) => x.value === 'Síndico Y').length; ng.querySelector('.cl-acoes .destaque').click(); await new Promise((o) => setTimeout(o, 50)); const gravados = cad.lotes.g.ocupantes.length; ng.remove();
+      // duas unidades com o mesmo nome no lote: o cadastro fica na inscrição escolhida
+      const iguais = [...Array(5)].map((_, k) => ({ ...lerUnidade(k < 2 ? 'Apartamento 201' : `Apartamento 30${k}`), insc: `9${k}`, area: 50, cnpjs: [] }));
+      const nd = quadroDoLote({ cadastro: cad, chave: 'd', extra: null, unidades: iguais, condominio: true }); document.body.append(nd); nd.editar({ ...iguais[1], ocup: [] });
+      const nm = [...nd.querySelectorAll('.cl-campo')].find((x) => /morador/.test(x.textContent)).querySelector('input'); nm.value = 'D'; nm.dispatchEvent(new Event('input')); nd.querySelector('.cl-acoes .destaque').click(); await new Promise((o) => setTimeout(o, 50));
+      const insc = cad.lotes.d.ocupantes.map((o) => o.insc); nd.editar({ ...iguais[0], ocup: [] }); const outra = [...nd.querySelectorAll('.cl-form input')].some((x) => x.value === 'D'); nd.remove(); bussola.identificar.fechar(); lv.mostrar = false; lv.redesenhar();
+      return { insc, outra, geral, gravados, le, P, C, Q, andar, botoes, icones, o, org: cad.lotes.k.org, marcas };
     }""")
     assert r["le"] == [["Apartamento", "1204", 12, ""], ["Apartamento", "101", 1, "B"], ["Apartamento", "101", 1, ""], ["Apartamento", "2A2", None, ""], ["Sala", "03", None, ""]], r["le"]
     assert r["P"]["modo"] == "fachada" and r["P"]["janelas"] == 32 and r["andar"], r
@@ -306,6 +311,7 @@ def test_painel_do_lote_quadra_e_fachada(mapa):
     assert r["P"]["largura"] == r["C"]["largura"] == 348 and not any(r[k]["aviso"] for k in "PCQ"), r
     assert r["botoes"] == ["Proprietário", "Inquilino", "Morador", "Comerciante", "Misto"] and r["icones"] == 5, r
     assert len(r["o"]) == 1 and r["o"][0]["vinc"] == "inquilino" and r["o"][0]["tipo"] == "misto" and r["org"] == "condominio" and r["marcas"] == ["Misto", "Inquilino"], r
+    assert r["insc"] == ["91"] and not r["outra"], r
     assert r["geral"] == 1 and r["gravados"] == 2, r  # a unidade só com o número continua no cadastro
 
 

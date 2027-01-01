@@ -57,6 +57,7 @@ export function lerUnidade(nome, complemento = '', tipo = '') {
   return { nome: t(nome), tipo, num, letra: m?.[2] || '', bloco: b?.[1] || '', torre: /TORRE|TR[\s.:-]*\d/.test(`${s} ${c}`), andar, rot: final ? final[1] : m ? m[1] + (m[2] || '') : t(nome).replace(/^\D{3,}\s/, '').slice(0, 6) };
 }
 const mesma = (u, o) => { // o ocupante é desta unidade?
+  if (o.insc && u.insc) return t(o.insc) === t(u.insc); // duas unidades podem ter o mesmo nome no lote
   if (!t(o.un)) return false;
   if (maiusc(o.un) === maiusc(u.nome)) return true;
   const v = lerUnidade(o.un);
@@ -239,15 +240,15 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     if (m.fachada && !u) u = escolhida || { nome: 'Administração', ocup: m.gerais, geral: true };
     const base = structuredClone(m.salvo || { ...sugestao(extra), ...(m.fachada ? { ocupantes: [] } : {}) });
     const r = { uso: base.uso || '', org: base.org || (m.fachada ? 'condominio' : ''), obs: base.obs || '', ocupantes: base.ocupantes || [] };
-    const nova = (un = '') => ({ tipo: r.uso === 'comercial' ? 'comercial' : r.uso === 'misto' && !u ? 'misto' : 'residencial', un, nome: '', tel: '', zap: true, vinc: '' });
+    const nova = (un = '', insc = '') => ({ ...(insc ? { insc } : {}), tipo: r.uso === 'comercial' ? 'comercial' : r.uso === 'misto' && !u ? 'misto' : 'residencial', un, nome: '', tel: '', zap: true, vinc: '' });
     let foco = null;
     if (u && (m.fachada || !r.ocupantes.some((o) => mesma(u, o)))) {
       const daqui = r.ocupantes.filter((o) => (u.geral ? !m.un.some((x) => mesma(x, o)) : mesma(u, o))); // administração: quem não é de nenhuma unidade
       if (m.fachada) {
         foco = new Set(daqui);
-        if (!foco.size) for (const o of u.ocup.filter((x) => !u.geral && x.cnpj).slice(0, 10)) { const { email, cnpj, ...limpo } = o; const c = { ...limpo, un: u.nome }; r.ocupantes.push(c); foco.add(c); }
+        if (!foco.size) for (const o of u.ocup.filter((x) => !u.geral && x.cnpj).slice(0, 10)) { const { email, cnpj, ...limpo } = o; const c = { ...limpo, un: u.nome, ...(u.insc ? { insc: u.insc } : {}) }; r.ocupantes.push(c); foco.add(c); }
       }
-      if (!daqui.length && !foco?.size) { const o = { ...nova(u.nome), ...(u.tipo === 'Sala' || u.tipo === 'Loja' ? { tipo: 'comercial' } : {}) }; r.ocupantes.push(o); foco?.add(o); }
+      if (!daqui.length && !foco?.size) { const o = { ...nova(u.nome, u.insc), ...(u.tipo === 'Sala' || u.tipo === 'Loja' ? { tipo: 'comercial' } : {}) }; r.ocupantes.push(o); foco?.add(o); }
     }
     caixa.classList.add('editando'); caixa.textContent = '';
     /** Botões com ícone colorido; clicar no marcado desmarca quando `livre`. */
@@ -275,7 +276,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
           el('button', { class: 'botao-texto', type: 'button', onclick: () => { r.ocupantes.splice(r.ocupantes.indexOf(o), 1); foco?.delete(o); montar(); } }, 'Remover')),
         botoes('O ocupante é', VINCULOS, o, 'vinc', { livre: true }),
         botoes('Ocupa como', PERFIS, o, 'tipo', { muda: montar, padrao: 'residencial' }),
-        foco ? null : texto(o, 'un', 'Unidade', { placeholder: 'Casa 2, Sala 101…' }),
+        foco ? null : texto(o, 'un', 'Unidade', { placeholder: 'Casa 2, Sala 101…', oninput: (e) => { o.un = e.target.value; delete o.insc; } }),
         com ? texto(o, 'loja', 'Nome do estabelecimento') : null,
         texto(o, 'nome', com ? (o.tipo === 'misto' ? 'Nome do morador ou responsável' : 'Nome do responsável') : 'Nome do morador'),
         el('div', { class: 'cl-par tel' }, el('label', { class: 'cl-campo' }, el('span', {}, 'Contato'), tel), el('label', { class: 'cl-zap' }, zap, el('span', {}, 'É WhatsApp'))),
@@ -284,9 +285,9 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
         texto(o, 'obs', 'Observações')));
       });
       const faltam = foco ? [] : unidades.filter((x) => !r.ocupantes.some((o) => mesma(x, o)));
-      lista.append(el('div', { class: 'linha-botoes' }, el('button', { class: 'botao-texto', type: 'button', onclick: () => { const o = nova(foco ? u.nome : ''); r.ocupantes.push(o); foco?.add(o); montar(); } }, '+ Incluir ocupante'),
+      lista.append(el('div', { class: 'linha-botoes' }, el('button', { class: 'botao-texto', type: 'button', onclick: () => { const o = nova(foco ? u.nome : '', foco ? u.insc : ''); r.ocupantes.push(o); foco?.add(o); montar(); } }, '+ Incluir ocupante'),
         faltam.length && r.org !== 'individual' ? el('button', { class: 'botao-texto', type: 'button', onclick: () => {
-          r.ocupantes = r.ocupantes.filter((o) => o.nome || o.loja || o.tel || o.un); r.ocupantes.push(...faltam.map((x) => ({ ...nova(), un: x.nome }))); montar(); } }, `Trazer as ${faltam.length} unidades do cadastro`) : null));
+          r.ocupantes = r.ocupantes.filter((o) => o.nome || o.loja || o.tel || o.un); r.ocupantes.push(...faltam.map((x) => nova(x.nome, x.insc))); montar(); } }, `Trazer as ${faltam.length} unidades do cadastro`) : null));
     };
     const doLote = [botoes('Ocupação do lote', USOS, r, 'uso', { livre: true, muda: montar }), botoes('Organização', ORGS, r, 'org', { livre: true, muda: montar })];
     caixa.append(...(foco ? [] : doLote), lista, ...(foco ? [el('details', { class: 'pl-linha' }, el('summary', {}, el('span', {}, 'Dados do lote inteiro')), el('div', { class: 'secao-corpo' }, ...doLote, texto(r, 'obs', 'Observações do lote')))] : [texto(r, 'obs', 'Observações do lote')]),
