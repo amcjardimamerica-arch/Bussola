@@ -682,7 +682,9 @@ def test_login_errado_e_certo(navegador, servidor):
 
 
 def test_usuario_removido_perde_o_acesso(navegador, servidor):
+    """A conferência do acesso não espera a animação de chegada: vale mesmo com o desenho do mapa parado."""
     ctx = navegador.new_context(bypass_csp=True)
+    ctx.add_init_script("if (location.pathname.endsWith('sistema.html')) window.requestAnimationFrame = () => 0")
     ctx.route("**/acesso/usuarios.json", lambda r: r.fulfill(status=200, content_type="application/json", body='{"usuarios": []}'))
     ctx.add_init_script("if (location.pathname.endsWith('sistema.html')) "
                         f"localStorage.setItem('bussola:sessao', JSON.stringify({json.dumps(SESSAO_TESTE)}))")
