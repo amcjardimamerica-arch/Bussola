@@ -11,7 +11,8 @@ import { fichaLote, lerClassificacao } from './fichalote.js';
 import { Ruas } from './ruas.js';
 import { Escolas, NIVEIS, AULAS } from './escolas.js';
 import { CadastroAssociacao, finalidadeDe } from './cadastrolote.js';
-import { botaoManutencao, manutencao, relatorioCSV, relatorioImpressao } from './manutencao.js';
+import { botaoManutencao, manutencao } from './manutencao.js';
+import { Mural } from './mural.js';
 
 const Cesium = window.Cesium;
 const R = 6378137;
@@ -61,6 +62,7 @@ export class Levantamento {
     globo.viewer.dataSources.add(this.fonte);
     const salvo = memoria.ler('bussola:levantamento', {});
     this.opcoes = { limites: true, oficiais: false, lotes: true, imoveis: false, verdes: false, escolas: false, ruas: false, edificacoes: false, eleicao: '', grupos: {}, bocas: false, postes: false, bairros: [true, true], ...salvo.opcoes };
+    this.opcoes.escolasFiltro ||= { publica: true, particular: true, infantil: true, fundamental: true, medio: true, superior: true, aulas: true };
     this.ocultas = new Set(salvo.ocultas || []);
     this.piscam = new Set(salvo.piscam || []); // finalidades com a cor intermitente (1.91)
     this.aoMudar = () => {};
@@ -167,6 +169,7 @@ export class Levantamento {
       lerClassificacao().then((c) => this.aplicarClassificacao(c));
       // Bases dos prédios (predios.json): a torre de cada lote, nunca o terreno inteiro.
       this.basesDoLote = new Map();
+      this.bairroDosPredios = ((await predios)?.predios || []).map((p) => p.b);
       for (const p of (await predios)?.predios || []) {
         const k = `${p.b}|${p.q}|${p.l}`;
         if (!this.basesDoLote.has(k)) this.basesDoLote.set(k, []);
@@ -229,126 +232,41 @@ export class Levantamento {
   _gravar() { memoria.gravar('bussola:levantamento', { opcoes: this.opcoes, ocultas: [...this.ocultas], piscam: [...this.piscam] }); }
 
   // ------------------------------------------------------------------- painel
-  _montar() {
-    const chave = (id, titulo, sub) => {
-      const caixa = el('input', { type: 'checkbox', id: `lv-${id}`, checked: !!this.opcoes[id],
-        onchange: (e) => { this.opcoes[id] = e.target.checked; this._gravar(); if (id === 'edificacoes') this._edificacoes(); else this.redesenhar(); } });
-      return el('label', { class: 'linha-chave' }, el('span', {}, el('strong', {}, titulo), sub ? el('small', {}, sub) : null),
-        el('span', { class: 'interruptor' }, caixa, el('span', {})));
-    };
-    this.estado = el('p', { class: 'nota' }, 'Lotes, áreas públicas e locais de votação do levantamento da Associação.');
-    this.caixaBairros = el('div', { class: 'lv-bairros' });
-    this.legenda = el('ul', { class: 'lv-legenda', 'aria-label': 'Finalidades dos lotes' });
-    this.campo = el('input', { class: 'campo', type: 'search', id: 'lv-busca', autocomplete: 'off', spellcheck: 'false',
-      placeholder: 'Rua, empresa, prédio, “qd 12 lt 5”…', 'aria-label': 'Buscar no levantamento',
-      oninput: () => { clearTimeout(this._t); this._t = setTimeout(() => this._buscar(), 200); } });
-    this.resultados = el('ul', { class: 'lv-resultados', 'aria-label': 'Resultados no levantamento' });
-    this.raiz.append(
-      this.estado,
-      this.caixaBairros,
-      chave('lotes', 'Lotes por finalidade'),
-      this.legenda,
-      chave('ruas', 'Ruas e avenidas', 'cinza, cada rua com extensão, início e fim'),
-      chave('imoveis', 'Imóveis públicos'),
-      chave('verdes', 'Praças e áreas verdes'),
-      chave('bocas', 'Bocas de lobo'),
-      chave('postes', 'Postes'),
-      this._chaveEdificacoes = chave('edificacoes', 'Edificações em 3D nestes bairros'),
-      el('h3', { class: 'subtitulo' }, 'Pedidos de manutenção'),
-      this.caixaManut = el('p', { class: 'nota' }),
-      el('div', { class: 'linha-botoes' },
-        el('button', { class: 'botao', onclick: () => relatorioImpressao() }, 'Relatório para imprimir'),
-        el('button', { class: 'botao-texto', onclick: () => relatorioCSV() }, 'Baixar planilha (CSV)')),
-      el('h3', { class: 'subtitulo' }, 'Cadastro dos lotes desta conta'),
-      el('div', { class: 'linha-botoes' },
-        el('button', { class: 'botao', onclick: () => this.cadastro.baixarPlanilha() }, 'Planilha'),
-        el('button', { class: 'botao-texto', onclick: () => this.cadastro.baixar() }, 'Baixar cópia'),
-        el('label', { class: 'botao-texto cl-importar' }, 'Trazer cópia', el('input', { type: 'file', accept: '.json,application/json', onchange: async (e) => {
-          const a = e.target.files[0]; e.target.value = ''; if (!a) return;
-          try { aviso(`${fmtNum(await this.cadastro.importar(a))} lotes trazidos.`); } catch (x) { aviso(`Não foi possível trazer a cópia: ${x.message}`, 'alerta'); } } }))),
-      el('h3', { class: 'subtitulo' }, 'Buscar no levantamento'),
-      this.campo, this.resultados);
-  }
+  _montar() { this.mural = new Mural(this); this.mural.montar(); } // mural de mapas (mural.js, 1.99)
 
   _montarFiltros() {
-    const d = this.dados;
-    this.caixaBairros.textContent = '';
-    d.limites.forEach((lim, i) => {
-      const nome = d.bairros[i] || lim.nome;
-      this.caixaBairros.append(el('label', { class: 'lv-bairro' },
-        el('input', { type: 'checkbox', checked: this.opcoes.bairros[i] !== false,
-          onchange: (e) => { this.opcoes.bairros[i] = e.target.checked; this._gravar(); this.redesenhar(); } }),
-        el('span', { class: 'lv-cor', style: `background:${CORES_LIMITE[i % 2]}` }),
-        el('strong', {}, nome), el('small', {}, `${fmtNum(lim.lotes)} lotes`)));
-    });
-    this._montarLegenda();
-    this.estado.textContent = `${fmtNum(d.lotes.length)} lotes, ${fmtNum(d.contagem?.empresas ?? (d.empresas.linhas.length + (d.empresas_sem_lote?.linhas.length || 0)))} empresas, ` +
-      `${fmtNum(d.areas.length)} áreas públicas e ${fmtNum(d.eleitoral.pontos.length)} locais de votação.`;
+    this.mural.preparar();
     this._contarPedidos();
     if (this.caixaEleitoral) this._montarEleitoral();
     if (this.opcoes.edificacoes) this._edificacoes();
   }
 
-  /**
-   * Lotes por finalidade em grupos: Residencial (com os condomínios residencial e horizontal), Comercial (com o
-   * condomínio comercial), Misto (com o condomínio misto), Público, Religioso, Lote vago e Não identificado.
-   */
-  _montarLegenda() {
-    const d = this.dados, porNome = Object.fromEntries(d.finalidades.map((f) => [f.nome, f]));
-    const GRUPOS = [
-      ['Residencial', ['Residencial', 'Condomínio residencial', 'Condomínio horizontal (casas)']],
-      ['Comercial', ['Comercial', 'Condomínio comercial']],
-      ['Misto', ['Misto', 'Condomínio misto']], ['Público', ['Institucional / Público']],
-      ['Religioso', ['Religioso']], ['Lote vago', ['Lote vago']], ['Não identificado', ['Não identificado']],
-    ];
-    const usados = new Set(GRUPOS.flatMap(([, i]) => i));
-    for (const f of d.finalidades) if (!usados.has(f.nome)) GRUPOS.push([f.nome, [f.nome]]); // finalidade nova não se perde
-    const alternar = (nomes, ver) => { for (const n of nomes) (ver ? this.ocultas.delete(n) : this.ocultas.add(n)); this._gravar(); this._montarLegenda(); this.redesenhar(); };
-    const piscar = (nomes, sim) => { for (const n of nomes) (sim ? this.piscam.add(n) : this.piscam.delete(n)); this._gravar(); this._montarLegenda(); this.redesenhar(); };
-    // linha: marcar · cor · nome · lotes · piscar (1.91)
-    const linha = (nome, cor, n, itens, forte) => {
-      const nomes = itens.map((f) => f.nome), vistos = nomes.filter((x) => !this.ocultas.has(x)).length, pisca = nomes.filter((x) => this.piscam.has(x)).length;
-      const cx = el('input', { type: 'checkbox', checked: vistos === nomes.length, onchange: (e) => alternar(nomes, e.target.checked) }); cx.indeterminate = vistos > 0 && vistos < nomes.length;
-      const cp = el('input', { type: 'checkbox', checked: pisca === nomes.length, 'aria-label': `Piscar ${nome}`, title: 'Piscar a cor no mapa', onchange: (e) => piscar(nomes, e.target.checked) }); cp.indeterminate = pisca > 0 && pisca < nomes.length;
-      return el('div', { class: 'lv-linha' }, el('label', {}, cx, el('span', { class: 'lv-cor', style: `background:${cor}` }), el('span', {}, forte ? el('strong', {}, nome) : nome), el('small', {}, fmtNum(n))), cp);
-    };
-    this.legenda.textContent = '';
-    this.legenda.append(el('li', { class: 'lv-cabeca' }, el('span', {}, 'Finalidade'), el('span', {}, 'Lotes'), el('span', {}, 'Piscar')));
-    for (const [grupo, nomes] of GRUPOS) {
-      const itens = nomes.map((n) => porNome[n]).filter(Boolean);
-      if (!itens.length) continue;
-      const li = el('li', { class: 'lv-grupo-fin' }, linha(grupo, itens[0].cor, itens.reduce((t, f) => t + f.n, 0), itens, true));
-      if (itens.length > 1) li.append(el('ul', { class: 'lv-sub' }, itens.map((f) => el('li', {}, linha(f.nome, f.cor, f.n, [f], false)))));
-      this.legenda.append(li);
-    }
-    this._legendaEscolas(alternar);
-  }
+  get ehAreaVerde() { return ehAreaVerde; }
 
   /**
-   * Escolas e cursos dentro de "Lotes por finalidade": o lote (ou a área pública) da escola é pintado como as demais
-   * finalidades, com um marcador pequeno e o nome em cima ("Infantil - Público - Nome"). Subitens: públicas,
-   * particulares, cada nível de ensino e os cursos.
+   * Escolas e cursos: o lote (ou a área pública) da escola é pintado como as demais finalidades, com um marcador
+   * pequeno e o nome em cima ("Infantil - Público - Nome"). Subitens: públicas, particulares, cada nível e os cursos.
+   * Marcar um subitem liga o título; o título não muda os subitens.
    */
-  _legendaEscolas() {
+  _legendaEscolas(caixaLegenda) {
     this.escolas.preparar(this);
-    const f = (this.opcoes.escolasFiltro ||= { publica: true, particular: true, infantil: true, fundamental: true, medio: true, superior: true, aulas: true });
+    const f = this.opcoes.escolasFiltro;
     const conta = this.escolas.contagem();
     const porNivel = (id) => this.escolas.itens.filter((i) => i.tipo !== 'aulas' && i.niveis.includes(id)).length;
+    const caixa = el('input', { type: 'checkbox', checked: !!this.opcoes.escolas, onchange: (e) => { this.opcoes.escolas = e.target.checked; mudar(); } });
     const mudar = () => { this._gravar(); this.redesenhar(); };
     const sub = (id, nome, cor, n, cor2) => el('li', {}, el('label', {},
-      el('input', { type: 'checkbox', checked: f[id] !== false, onchange: (e) => { f[id] = e.target.checked; mudar(); } }),
+      el('input', { type: 'checkbox', checked: f[id] !== false, onchange: (e) => { f[id] = e.target.checked; if (f[id]) { this.opcoes.escolas = true; caixa.checked = true; } mudar(); } }),
       el('span', { class: 'lv-cores' }, el('span', { class: 'lv-cor', style: `background:${cor}` }), cor2 ? el('span', { class: 'lv-cor', style: `background:${cor2}` }) : null),
       el('span', {}, nome), el('small', {}, fmtNum(n))));
-    const caixa = el('input', { type: 'checkbox', id: 'lv-escolas', checked: !!this.opcoes.escolas, onchange: (e) => { this.opcoes.escolas = e.target.checked; mudar(); } });
-    this.legenda.append(el('li', { class: 'lv-grupo-fin' }, el('label', {}, caixa,
-      el('span', { class: 'lv-cor', style: 'background:#2e7d32' }), el('span', {}, el('strong', {}, 'Escolas e cursos')),
+    caixaLegenda.append(el('li', { class: 'lv-grupo-fin' }, el('label', {}, caixa,
+      el('span', { class: 'lv-cor', style: 'background:#2e7d32' }), el('span', {}, el('strong', {}, 'Mostrar no mapa')),
       el('small', {}, fmtNum(this.escolas.itens.length))),
     el('ul', { class: 'lv-sub' },
       sub('publica', 'Públicas (verde escuro)', '#2e7d32', conta.publica),
       sub('particular', 'Particulares (verde claro)', '#8de0a0', conta.particular),
       ...NIVEIS.map((n) => sub(n.id, n.nome, n.cor, porNivel(n.id), n.corPublica)),
-      sub('aulas', `Cursos (idiomas, lutas, dança, música e outros)`, AULAS.cor, conta.aulas))));
-    this.regioes?.montarEm(this.legenda); // Regiões de visita (1.89)
+      sub('aulas', 'Cursos (idiomas, lutas, dança, música e outros)', AULAS.cor, conta.aulas))));
   }
 
   /** Liga/desliga as edificações em 3D só nos dois bairros (mesmo motor das Edificações da cidade). */
@@ -427,7 +345,7 @@ export class Levantamento {
   }
 
   _lotesVisiveis() {
-    return this.dados.lotes.filter((l) => this.opcoes.bairros[l.b] !== false && !this.ocultas.has(l.f));
+    return this.dados.lotes.filter((l) => this.opcoes.bairros[l.b] !== false && !this.ocultas.has(l.f) && this.mural.passa(l));
   }
 
   // ------------------------------------------------------------------ desenho
@@ -466,14 +384,14 @@ export class Levantamento {
       const nova = mapa[`${d.bairros[l.b]}|${l.q}|${l.l}`];
       if (nova && this.cor?.[nova] && l.f !== nova) { l.f = nova; l.fBase = nova; mudou = true; }
     }
-    if (mudou) this.aplicarCadastro();
+    if (mudou) this.aplicarCadastro(true);
     if (mudou && this.mostrar) this.redesenhar();
   }
 
   /** Cadastro da conta (cadastrolote.js) sobre a classificação de base: muda a finalidade, a cor e a contagem do lote. */
-  aplicarCadastro() {
+  aplicarCadastro(mudouBase = false) {
     const d = this.dados; if (!d?.lotes || !this.cor) return;
-    let mudou = false;
+    let mudou = mudouBase;
     for (const l of d.lotes) {
       l.fBase ??= l.f;
       const f = finalidadeDe(this.cadastro.de(`${d.bairros[l.b]}|${l.q}|${l.l}`)), nova = f && this.cor[f] ? f : l.fBase;
@@ -483,7 +401,7 @@ export class Levantamento {
     const n = {}; for (const l of d.lotes) n[l.f] = (n[l.f] || 0) + 1;
     for (const f of d.finalidades) f.n = n[f.nome] || 0;
     this._versaoLotes = (this._versaoLotes || 0) + 1;
-    if (this.legenda.children.length) this._montarLegenda();
+    this.mural.atualizar();
     if (this.mostrar) this.redesenhar();
   }
 
@@ -500,7 +418,7 @@ export class Levantamento {
     const escolas = this.mostrar && this.opcoes.escolas && this.escolas.itens ? this.escolas.visiveis(this.opcoes.escolasFiltro || {}, bairroVisivel) : [];
     const sinal = this.opcoes.bairros.map((b) => (b === false ? 0 : 1)).join('');
     const assinaturaLotes = this.mostrar && (this.opcoes.lotes || escolas.length)
-      ? `${sinal}|${this.globo.chaveBase === 'mapa' ? 'm' : 's'}|${this.opcoes.lotes ? [...this.ocultas].sort().join(',') : '-'}|${[...this.piscam].sort().join(',')}|${this._versaoLotes || 0}|${escolas.map((e) => `${e.i.lote?.i ?? e.i.nome}:${e.cor}`).join(',')}` : '';
+      ? `${sinal}|${this.globo.chaveBase === 'mapa' ? 'm' : 's'}|${this.opcoes.lotes ? [...this.ocultas].sort().join(',') : '-'}|${this.mural.assinatura}|${[...this.piscam].sort().join(',')}|${this._versaoLotes || 0}|${escolas.map((e) => `${e.i.lote?.i ?? e.i.nome}:${e.cor}`).join(',')}` : '';
     if (assinaturaLotes !== this._assinaturaLotes) {
       this._assinaturaLotes = assinaturaLotes;
       const anterior = this.camadaLotes; this.camadaLotes = null; // 1.93.0: fica na tela até o desenho novo chegar
