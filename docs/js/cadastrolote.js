@@ -133,16 +133,18 @@ export class CadastroAssociacao {
         this.k = d.chave; this.fila = versoes(d.fila);
         await this._receber(banco?.lotes); await this._receber(d.fila);
         this.lotes = CadastroAssociacao.juntar(this.lotes, d.antigos); this._local(); // gravados pelo script da 1.95, ainda sem cifra
-        const codigo = banco?.chave_cofre ? null : await codigoCadastrado(), chave_cofre = codigo ? await chaveParaCofre(this.k, codigo) : undefined;
+        const codigo = banco && !banco.chave_cofre && Object.keys(this.lotes).length ? await codigoCadastrado() : null;
+        let chave_cofre = codigo ? await chaveParaCofre(this.k, codigo) : undefined;
         const recusados = {}; let motivo = ''; // um lote recusado não segura os outros; sem resposta, para e tenta depois
         const pendentes = () => this._esperando().filter((k) => this.fila[k] !== this.lotes[k].em && recusados[k] !== this.lotes[k].em);
         for (let falta = pendentes(); falta.length; falta = pendentes()) {
           const itens = await Promise.all(falta.slice(0, 40).map(async (lote) => { const dados = this.lotes[lote]; return { lote, em: dados.em, c: await cifrarRegistro(this.k, this.login, lote, dados) }; }));
-          const r = await this._pedirDrive('gravar', { itens, chave_cofre });
+          const r = await this._pedirDrive('gravar', { itens, chave_cofre }); chave_cofre = undefined;
           for (const { lote, em } of itens) if (r.recusados?.[lote]) { recusados[lote] = em; motivo = r.recusados[lote]; } else this.fila[lote] = em;
           for (const [lote, x] of Object.entries(r.mais_novos || {})) this.fila[lote] = x.em; // outro aparelho salvou depois: vale o dele
           await this._receber(r.mais_novos); this._local();
         }
+        if (chave_cofre) await this._pedirDrive('gravar', { itens: [], chave_cofre }); // registros já enviados, mas sem a chave para o cofre
         const quais = Object.keys(recusados).map((k) => k.split('|').slice(1).join('/'));
         this.erroDrive = quais.length ? `Guardado neste aparelho; não entrou ${quais.length === 1 ? 'o lote' : 'os lotes'} ${quais.slice(0, 5).join(', ')} (${motivo}).` : '';
       } catch (e) { this.erroDrive = `Guardado neste aparelho; o envio ainda não foi possível (${e.message}).`; }

@@ -436,7 +436,10 @@ def test_cadastros_recebidos_entram_no_banco(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["ana.json", "indice.json"]
     assert rc.receber({"ana": conta({"X|1|1": {"em": em(1), "c": "v" * 30}})}, tmp_path, {"ana"}) == 0
     assert rc.receber({"ana": conta({"X|1|1": {"em": em(3), "c": "n" * 30}}, "z" * 100)}, tmp_path, {"ana"}) == 1
+    assert rc.receber({"ana": conta({"X|1|1": {"em": em(3), "c": "m" * 30}})}, tmp_path, {"ana"}) == 1  # o mesmo, cifrado de novo
     d = json.loads((tmp_path / "ana.json").read_text(encoding="utf-8"))
-    assert d["lotes"] == {"X|1|1": {"em": em(3), "c": "n" * 30}} and d["chave_cofre"] == "k" * 100
-    assert json.loads((tmp_path / "indice.json").read_text(encoding="utf-8")) == {"contas": ["ana"]}
+    assert d["lotes"] == {"X|1|1": {"em": em(3), "c": "m" * 30}} and d["chave_cofre"] == "k" * 100
+    sem = {"rui": {"chave_cofre": "", "lotes": {"X|1|1": {"em": em(1), "c": "a" * 30}}}}
+    assert rc.receber(sem, tmp_path, {"rui"}) == 1 and rc.receber({"rui": conta({})}, tmp_path, {"rui"}) == 1 and rc.receber({"rui": conta({})}, tmp_path, {"rui"}) == 0  # a chave chega depois
+    assert json.loads((tmp_path / "indice.json").read_text(encoding="utf-8")) == {"contas": ["ana", "rui"]}
     assert rc.endereco().endswith("/exec")

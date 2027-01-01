@@ -113,7 +113,7 @@ function antigos_(login) {
   return lotes;
 }
 
-/** Apaga daqui só o que já está no site, igual: mesma conta, mesmo lote, mesma data e mesmo texto cifrado. */
+/** Apaga daqui só o que já está no site: o mesmo registro (conta, lote, data e texto cifrado) ou um mais antigo que o de lá. */
 function limpar_() {
   const fila = fila_(), pl = planilha_(), antigas = ['lotes', 'ocupantes'].map((n) => pl.getSheetByName(n)).filter((a) => a);
   const contas = new Set(Object.keys(fila));
@@ -131,7 +131,7 @@ function limpar_() {
     }
     return n;
   };
-  let n = apagar(aba_('passagem'), (l, x) => x.em === String(l[2]) && '.' + x.c === String(l[3]));
+  let n = apagar(aba_('passagem'), (l, x) => x.em > String(l[2]) || (x.em === String(l[2]) && '.' + x.c === String(l[3])));
   for (const a of antigas) {
     const quando = a.getName() === 'lotes' ? 2 : 18; // coluna "atualizado_em" de cada aba da 1.95
     n += apagar(a, (l, x) => !!String(l[quando]) && x.em >= String(l[quando]));
@@ -164,6 +164,7 @@ function doGet(e) {
   const acao = e && e.parameter && e.parameter.acao;
   if (acao === 'fila') return comTrava_(() => {
     const p = PropertiesService.getScriptProperties().getProperties(), contas = {};
+    for (const n of Object.keys(p)) if (n.startsWith('C_')) contas[n.slice(2)] = { chave_cofre: p[n], lotes: {} };
     for (const [login, lotes] of Object.entries(fila_())) contas[login] = { chave_cofre: p['C_' + login] || '', lotes };
     return { ok: true, contas };
   });

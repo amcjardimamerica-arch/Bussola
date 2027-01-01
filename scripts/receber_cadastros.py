@@ -41,7 +41,8 @@ def juntar(atual: dict | None, login: str, conta: dict) -> tuple[dict, int]:
     for lote, r in (conta.get("lotes") or {}).items():
         em, c = str(r.get("em")), str(r.get("c"))
         if lote.count("|") != 2 or len(lote) > 120 or not EM.fullmatch(em) or not CIFRA.fullmatch(c): continue
-        if em > arq["lotes"].get(lote, {}).get("em", ""): arq["lotes"][lote] = {"em": em, "c": c}; n += 1
+        la = arq["lotes"].get(lote, {})  # mesma data e outro texto: o aparelho cifrou e enviou de novo o mesmo registro
+        if em > la.get("em", "") or (em == la.get("em") and c != la["c"]): arq["lotes"][lote] = {"em": em, "c": c}; n += 1
     arq["lotes"] = dict(sorted(arq["lotes"].items()))
     return arq, n
 
@@ -51,7 +52,10 @@ def receber(contas: dict, destino: Path, ativos: set[str]) -> int:
     for login, conta in sorted(contas.items()):
         if not LOGIN.fullmatch(login) or login == "indice" or login not in ativos: continue
         arq = destino / f"{login}.json"
-        novo, n = juntar(json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else None, login, conta)
+        atual = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else None
+        tinha = bool(atual and atual.get("chave_cofre"))
+        novo, n = juntar(atual, login, conta)
+        n += bool(atual and not tinha and novo["chave_cofre"])  # só a chave para o cofre, que faltava
         if not n: continue
         destino.mkdir(parents=True, exist_ok=True)
         arq.write_text(json.dumps(novo, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
@@ -76,7 +80,7 @@ if __name__ == "__main__":
         except RuntimeError as e: r = {"erro": str(e)}
         if "contas" not in r: print("Drive:", r.get("erro"), "; 0 na fila"); raise SystemExit  # script ainda não atualizado ou fora do ar: fica para a próxima
         ativos = {u["login"] for u in json.loads((RAIZ / "docs/acesso/usuarios.json").read_text(encoding="utf-8"))["usuarios"] if u.get("ativo", True)}
-        print(receber(r["contas"], DESTINO, ativos), "registros novos;", sum(len(c["lotes"]) for c in r["contas"].values()), "na fila")
+        print(receber(r["contas"], DESTINO, ativos), "novidades;", sum(len(c["lotes"]) for c in r["contas"].values()), "na fila")
     elif sys.argv[1:] == ["limpar"]:
         for _ in range(20):
             if no_site(): break

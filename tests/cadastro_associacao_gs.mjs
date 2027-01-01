@@ -43,9 +43,11 @@ assert.equal(get('limpar').apagados, 0);
 // o site tem o lote 1 e a versão anterior do lote 2: só o 1 sai (e as linhas dele da 1.95)
 site['a.b'] = { lotes: { 'X|1|1': { em: em(1), c: c('a') }, 'X|1|2': { em: em(2), c: c('v') } } };
 assert.equal(get('limpar').apagados, 3); assert(!abas.lotes && !abas.ocupantes);
+post({ ...A, acao: 'gravar', itens: [{ lote: 'X|1|1', em: em(0), c: c('q') }] }); assert.equal(get('limpar').apagados, 1); // mais antigo que o do site
 assert.deepEqual(Object.keys(get('fila').contas['a.b'].lotes), ['X|1|2']); assert.equal(get('fila').contas.c.lotes['X|1|2'].c, c('o'));
 // mesma data e texto diferente: não é o mesmo registro
 site['a.b'].lotes['X|1|2'] = { em: em(3), c: c('v') }; assert.equal(get('limpar').apagados, 0);
-site['a.b'].lotes['X|1|2'].c = c('b'); assert.equal(get('limpar').apagados, 1); assert.equal(get('fila').contas['a.b'], undefined);
+site['a.b'].lotes['X|1|2'].c = c('b'); assert.equal(get('limpar').apagados, 1); assert.deepEqual(get('fila').contas['a.b'], { chave_cofre: c('k').repeat(5), lotes: {} });
+post({ ...B, acao: 'gravar', chave_cofre: c('w').repeat(5), itens: [] }); assert.equal(get('fila').contas.c.chave_cofre, c('w').repeat(5)); // só a chave
 assert.match(post({ ...A, acao: 'gravar', lote: 'X|1|1', dados: {} }).erro, /recarregue/); // página da 1.95 ainda aberta
 console.log('ok');

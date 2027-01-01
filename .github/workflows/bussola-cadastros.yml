@@ -32,7 +32,7 @@ jobs:
         id: fila
         run: |
           python3 scripts/receber_cadastros.py receber | tee /tmp/fila.txt
-          grep -q '; 0 na fila' /tmp/fila.txt && echo "vazia=sim" >> "$GITHUB_OUTPUT" || echo "vazia=nao" >> "$GITHUB_OUTPUT"
+          grep -q '^0 novidades; 0 na fila\|^Drive' /tmp/fila.txt && echo "vazia=sim" >> "$GITHUB_OUTPUT" || echo "vazia=nao" >> "$GITHUB_OUTPUT"
       - name: Gravar no banco
         if: steps.fila.outputs.vazia == 'nao'
         env:
