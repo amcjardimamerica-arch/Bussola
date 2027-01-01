@@ -88,7 +88,7 @@ function gravar_(login, chaveLote, d) {
   folga_(o, (d.ocupantes || []).length);
   for (let k = atuais.length - 1; k > 0; k--) if (atuais[k][0] === login && String(atuais[k][1]) === lote) o.deleteRow(k + 1);
   const novas = (d.ocupantes || []).map((x) => [login, lote, ...local, txt_(d.ci), uso, org, txt_(x.un), txt_(x.vinc), txt_(x.nome),
-    x.tipo === 'comercial' ? 'SIM' : '', txt_(x.loja), txt_(x.area), txt_(x.sub), txt_(x.tel), x.tel && x.zap ? 'SIM' : '', txt_(x.obs), em]);
+    x.tipo === 'comercial' || x.tipo === 'misto' ? 'SIM' : '', txt_(x.loja), txt_(x.area), txt_(x.sub), txt_(x.tel), x.tel && x.zap ? 'SIM' : '', txt_(x.obs), em]);
   if (novas.length) o.getRange(o.getLastRow() + 1, 1, novas.length, novas[0].length).setNumberFormat('@').setValues(novas);
   // o lote por último: se algo falhar antes, a versão não fica registrada e o sistema envia de novo
   folga_(a, 1);

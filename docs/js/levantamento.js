@@ -938,9 +938,11 @@ export class Levantamento {
     fichaLote(id, {
       lote: { attributes: { ci, nm_lot: String(l.l) }, geometry: { rings: l.aneis.map((r) => r.map(([lo, la]) => [mx(lo), my(la)])) } },
       quadra: { nm_qdr: String(l.q) }, bairro: d.bairros[l.b], ponto, extra: this.extraDeIndice(l.i),
+      aoEditarPoligono: id.acoes.editarPoligono ? () => id.acoes.editarPoligono({ aneis: l.aneis, quadra: l.q, lote: l.l, bairro: d.bairros[l.b], ci,
+        id: String(l.v[cl.indexOf('ID do lote (Mapa Fácil)')] || '') }) : null,
     }).then(() => {
       const m = this._manutencao(l.v[cl.indexOf('Código para manutenção')]);
-      if (m) id.corpo.insertBefore(el('div', { class: 'linha-botoes' }, m), id.corpo.querySelector('.coordenadas.fim'));
+      if (m) id.corpo.insertBefore(el('div', { class: 'linha-botoes' }, m), id.corpo.querySelector('.pl-rodape'));
     });
     if (voar) this.globo.voarPara({ lon: c[0], lat: c[1], distancia: 350, inclinacao: -60 });
   }

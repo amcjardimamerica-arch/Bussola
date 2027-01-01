@@ -5,7 +5,7 @@ import { BASE } from './mapavetorial.js';
 import { fichaLote } from './fichalote.js';
 import { CFG, ROTULOS_CAMPOS, CAMPOS_OCULTOS, CAMPOS_SIM_NAO } from './config.js';
 import { $, el, pedirJSON, mercX, mercY, deMercator, paraUTM, fmtNum, fmtGraus, aviso, extensaoDe, nomeBairro } from './util.js';
-import { cofreDisponivel, cofreAberto, abrirCofre, camposPessoais, consultarOuServidor, identificarOuServidor, servicoDe } from './banco.js';
+import { consultarOuServidor, identificarOuServidor, servicoDe } from './banco.js';
 
 const Cesium = window.Cesium;
 const AMARELO = () => Cesium.Color.fromCssColorString(CFG.cores.destaque);
@@ -64,6 +64,9 @@ async function empresaDaReceita(a) {
   const r = lista.sort((x, y) => nota(y) - nota(x))[0];
   return { cnpj: r[1].replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'), qsa: r[12] || '' };
 }
+
+/** Camadas do painel Camadas em que cada objeto é um lote. */
+const CAMADAS_DE_LOTE = { Mapa_Tributario_Web: [0], Mapa_Documentacao: [0, 1], Mapa_UsoDoSoloNew: [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 16] };
 
 export class Identificar {
   constructor(globo, camadas, territorio) {
@@ -166,6 +169,7 @@ export class Identificar {
   // --------------------------------------------------------------------- ficha
   abrir({ titulo, subtitulo, ponto }) {
     this.caixa.hidden = false;
+    this.caixa.querySelector('.pl-tag')?.remove();
     $('#ficha-titulo').textContent = titulo;
     $('#ficha-subtitulo').textContent = subtitulo || '';
     this.corpo.textContent = '';
@@ -173,6 +177,7 @@ export class Identificar {
   }
 
   titulo(titulo, subtitulo) {
+    this.caixa.querySelector('.pl-tag')?.remove(); // etiqueta do tipo do lote: só na ficha do lote (painellote.js)
     $('#ficha-titulo').textContent = titulo;
     if (subtitulo !== undefined) $('#ficha-subtitulo').textContent = subtitulo;
   }
@@ -251,6 +256,10 @@ export class Identificar {
         .then((r) => ({ tema, res: r.results || [] })).catch(() => ({ tema, res: [] }))))).filter((x) => x.res.length);
       if (n !== this.pedido) return;
       if (achados.length) {
+        // 1.98: o objeto é um lote (cadastro tributário, documentos do lote): abre o painel do lote, com os dados da camada no fim
+        if (achados.some((a) => a.res.some((r) => CAMADAS_DE_LOTE[a.tema.chave]?.includes(r.layerId)))
+          && await this.lote(ponto, () => { for (const a of achados) this._mostrarTema(a.tema, a.res); }, n)) return;
+        if (n !== this.pedido) return;
         estado.remove();
         const r0 = achados[0].res[0];
         const nome = !vazio(r0.value) && r0.value !== r0.attributes.OBJECTID ? String(r0.value).trim() : '';
@@ -306,17 +315,32 @@ export class Identificar {
   }
 
   /**
+   * Painel do lote que contém o ponto, em qualquer altura (1.98): o mesmo para os lotes escolhidos em Camadas.
+   * `depois` acrescenta o que a camada sabe. Devolve false se não há lote no ponto.
+   */
+  async lote(ponto, depois = null, n = ++this.pedido) {
+    const base = this.camadas.consultaBase();
+    if (!base) return false;
+    const r = await this._identify(base.tema.url, 'all', [0, 1, 2], ponto, 1).then((x) => x.results || []).catch(() => []);
+    if (n !== this.pedido) return true; // outra seleção começou: nada mais a fazer aqui
+    if (!r.some((x) => x.layerId === 0)) return false;
+    const aberta = this._mostrarBase(r, ponto, true), m = this.pedido;
+    aberta.then(() => { if (m === this.pedido) depois?.(); });
+    return true;
+  }
+
+  /**
    * O que o clique seleciona depende da altura da câmera (a mesma do rodapé): acima de 5 km, o bairro inteiro;
    * de 5 km a 2,5 km, a quadra; de 2,5 km para baixo, o lote.
    */
   static alvoPelaAltura(h) { return h > 5000 ? 'bairro' : h > 2500 ? 'quadra' : 'lote'; }
 
-  _mostrarBase(resultados, ponto) {
+  _mostrarBase(resultados, ponto, soLote = false) {
     const por = (id) => resultados.find((r) => r.layerId === id);
     const lote = por(0), quadra = por(1), bairro = por(2);
     const nomeDoBairro = nomeBairro(bairro?.attributes.nm || bairro?.attributes.nm1 || '') || undefined;
     const outros = resultados.filter((r) => ![0, 1, 2].includes(r.layerId));
-    const modo = Identificar.alvoPelaAltura(this.globo.camera.positionCartographic.height);
+    const modo = soLote ? 'lote' : Identificar.alvoPelaAltura(this.globo.camera.positionCartographic.height);
     if (modo === 'bairro' && bairro) { this.fichaBairro(bairro); return; }
     if (modo === 'quadra' && quadra) {
       this.destacar(quadra.geometry);
@@ -340,9 +364,8 @@ export class Identificar {
         aneis: lote.geometry.rings.map((r) => r.map(([x, y]) => deMercator(x, y))),
         quadra: String(qd || '').trim(), lote: String(a.nm_lot || '').trim(), bairro: nomeDoBairro || '',
         ci: String(a.ci || '').trim(), id: String(a.id || '').trim() }) : null;
-      fichaLote(this, { lote, quadra: quadra?.attributes, bairro: nomeDoBairro, ponto, aoEditarPoligono: editar })
+      return fichaLote(this, { lote, quadra: quadra?.attributes, bairro: nomeDoBairro, ponto, aoEditarPoligono: editar })
         .then(() => { if (outros.length) this._mostrarTema({ titulo: 'Base Cadastral' }, outros); });
-      return;
     }
     this.titulo(nomeDoBairro || 'Local em Goiânia', nomeDoBairro ? 'Bairro · Goiânia' : 'Goiânia');
     if (bairro) this.secao('Bairro', { aberto: true }).append(
@@ -439,7 +462,6 @@ export class Identificar {
         el('div', { class: 'resultado-topo' }, el('strong', {}, r.layerName), nome ? el('span', {}, nome) : null,
           r.geometry ? el('button', { class: 'botao-texto', onclick: () => this.destacar(r.geometry, { cor: Cesium.Color.CYAN }) }, 'Ver') : null),
         this.tabela(atributosLegiveis(r.attributes)),
-        !cofreAberto() && tema.chave && camposPessoais(tema.chave, r.layerId).length ? this._cadeados(camposPessoais(tema.chave, r.layerId)) : null,
         // árvore: editar dados, mudar de local e excluir o ponto (1.63)
         tema.chave === 'Mapa_MeioAmbiente' && [3, 4].includes(r.layerId) && r.geometry?.x != null && this.arvores ? this.arvores.botoes(r.geometry.x, r.geometry.y) : null));
     }
@@ -462,94 +484,21 @@ export class Identificar {
     } catch (e) { /* sem anexos no banco */ }
   }
 
-  /** Cadastro imobiliário e dados complementares do lote, já abertos na ficha (sem botão). */
-  cadastroNaFicha(ci, ponto) {
-    const alvo = this.secao('Cadastro imobiliário e dados complementares', { aberto: true });
-    this._cadastro(ci, alvo, ponto);
-  }
-
-  /** Campos pessoais com cadeado e sem valor (cofre fechado). */
-  _cadeados(campos, titulo = 'Dados complementares') {
-    const ROTULO = { PROPRIETAR: 'Proprietário', CPF_CNPJ: 'CPF/CNPJ', RG: 'RG', TELEFONE: 'Telefone', DT_NASCIME: 'Data de nascimento',
-      ESTADO_CIV: 'Estado civil', dtnascimen: 'Data de nascimento', NOME_CONTA: 'Contador', NUMR_CPFCN: 'CPF/CNPJ do contador', INFO_CPFCN: 'CPF/CNPJ' };
-    const lista = el('dl', { class: 'atributos cadeados' });
-    for (const c of campos) lista.append(el('dt', {}, `🔒 ${ROTULO[c] || c}`), el('dd', {}, ''));
-    return el('div', {}, el('h4', { class: 'subtitulo' }, `🔒 ${titulo}`), lista);
-  }
-
-  /** Formulário da senha do cofre (dados pessoais cifrados no banco local). */
-  _formCofre(depois) {
-    const campo = el('input', { type: 'password', class: 'campo', placeholder: 'Senha do cofre', autocomplete: 'off', 'aria-label': 'Senha do cofre' });
-    const msg = el('p', { class: 'nota' }, 'Nome do proprietário, CPF/CNPJ, RG, telefone e demais dados pessoais estão cifrados no banco. Informe a senha do cofre para ver.');
-    const abrir = async () => {
-      try { await abrirCofre(campo.value); depois(); }
-      catch (e) { msg.textContent = e.message; msg.classList.add('erro'); }
-    };
-    campo.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrir(); });
-    return el('div', { class: 'cofre' }, msg, campo, el('button', { class: 'botao', onclick: abrir }, 'Abrir dados pessoais'));
-  }
-
-  /** Proprietário e dados do bem no cadastro tributário (Mapa_Tributario_Web), pelo ponto do lote. */
-  async _proprietario(ponto, alvo) {
-    try {
-      const r = await consultarOuServidor('Mapa_Tributario_Web', 0, {
-        f: 'json', geometry: `${ponto.lon},${ponto.lat}`, geometryType: 'esriGeometryPoint', inSR: '4326',
-        spatialRel: 'esriSpatialRelIntersects', outFields: '*', returnGeometry: 'false' });
-      const fs = r.features || [];
-      if (!fs.length) return;
-      const corpo = el('div', {});
-      for (const f of fs.slice(0, 20)) corpo.append(this.tabela(atributosLegiveis(f.attributes)));
-      alvo.append(el('h4', { class: 'subtitulo' }, `Cadastro tributário — proprietário e imóvel (${fs.length})`), corpo);
-    } catch (e) { /* tema tributário fora do banco */ }
-  }
-
-  async _cadastro(ci, alvo, ponto) {
-    alvo.append(el('p', { class: 'nota carregando' }, 'Consultando o Cadastro Imobiliário…'));
-    try {
-      const r = await consultarOuServidor('Feature_Base', 3, {
-        f: 'json', where: `ci = '${ci.replace(/'/g, '')}'`, returnGeometry: 'false', orderByFields: 'nrinscr',
-        outFields: 'nrinscr,tplogradou,nmlogradou,nrimovel,incompl,nrquadra,nrlote,nmbairro,areaterr,areaedif,areattedif,nrpaviment,nmedificio,vlvenal',
-      });
-      const us = (r.features || []).map((f) => f.attributes);
-      alvo.textContent = '';
-      if (!us.length) { alvo.append(el('p', { class: 'nota' }, 'Nenhuma inscrição cadastrada para este lote.')); return; }
-      const t = (v) => String(v ?? '').trim();
-      const u0 = us[0];
-      alvo.append(this.tabela([
-        ['Inscrições no lote', fmtNum(us.length)],
-        ['Edifício', t(u0.nmedificio)],
-        ['Endereço', [t(u0.nmlogradou), t(u0.nrimovel)].filter(Boolean).join(', ')],
-        ['Quadra / lote', `${t(u0.nrquadra)} / ${t(u0.nrlote)}`],
-        ['Bairro', nomeBairro(t(u0.nmbairro))],
-        ['Área do terreno', u0.areaterr ? `${fmtNum(u0.areaterr, 2)} m²` : ''],
-        ['Área total edificada', u0.areattedif ? `${fmtNum(u0.areattedif, 2)} m²` : ''],
-        ['Pavimentos', u0.nrpaviment || ''],
-      ].filter(([, v]) => !vazio(v))));
-      // Cada inscrição em bloco vertical, no mesmo plano da ficha (sem barra de rolagem lateral).
-      const blocos = us.slice(0, 200).map((u) => el('dl', { class: 'atributos unidade-vertical' },
-        el('dt', {}, 'Inscrição'), el('dd', {}, t(u.nrinscr)),
-        el('dt', {}, 'Complemento'), el('dd', {}, t(u.incompl) || '—'),
-        el('dt', {}, 'Área edificada'), el('dd', {}, u.areaedif ? `${fmtNum(u.areaedif, 2)} m²` : '—'),
-        el('dt', {}, 'Valor venal'), el('dd', {}, u.vlvenal ? `R$ ${fmtNum(u.vlvenal, 2)}` : '—')));
-      alvo.append(...blocos);
-      if (us.length > 200) alvo.append(el('p', { class: 'nota' }, `Exibidas 200 de ${us.length} inscrições.`));
-      if (ponto && cofreDisponivel()) {
-        if (cofreAberto()) this._proprietario(ponto, alvo);
-        else alvo.append(this._cadeados(['PROPRIETAR', 'CPF_CNPJ', 'RG', 'TELEFONE', 'DT_NASCIME', 'ESTADO_CIV'], 'Proprietário (cadastro tributário)'));
-      }
-    } catch (e) {
-      alvo.textContent = '';
-      alvo.append(el('p', { class: 'nota erro' }, `Cadastro indisponível: ${e.message}`));
-    }
-  }
-
-  /** Ficha de um edifício do modelo 3D. */
-  edificio(e, mpp) {
+  /** Edifício do modelo 3D: o painel do lote, com os dados do prédio no fim (1.98); sem lote na base, só o prédio. */
+  async edificio(e, mpp) {
+    const n = ++this.pedido, ponto = { lon: e.c[0], lat: e.c[1], alt: NaN };
     this.fonte.entities.removeAll();
+    this.abrir({ titulo: e.n, subtitulo: 'Goiânia' });
+    this.corpo.append(el('p', { class: 'nota carregando' }, 'Reunindo os dados do lote…'));
+    if (await this.lote(ponto, () => this._predio(e, mpp, this.secao('Prédio no mapa em 3D')), n) || n !== this.pedido) return;
     this.abrir({ titulo: e.n, subtitulo: e.lv ? `${e.tipo} · ${e.b}` : 'Edifício em altura · Goiânia', ponto: { lon: e.c[0], lat: e.c[1], alt: NaN } });
+    this._predio(e, mpp, this.corpo);
+  }
+
+  _predio(e, mpp, alvo) {
     if (e.lv) {
       const fontes = Object.entries(e.fontes || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(' · ');
-      this.corpo.append(this.tabela([
+      alvo.append(this.tabela([
         ['Andares', e.uso === 'horizontal' ? `${e.andares} nas casas (no 3D, 1 andar)` : `${e.p}`],
         ['Uso', { horizontal: 'Condomínio horizontal (casas)', residencial: 'Residencial', comercial: 'Comercial', misto: 'Misto', indefinido: 'Não diferenciado' }[e.uso] || '—'],
         ['Andares: de onde veio', e.base || '—'],
@@ -561,16 +510,14 @@ export class Identificar {
         ['Google Maps', e.google ? `${e.google} — ${e.google_end || ''}` : 'não consultado ou não encontrado'],
       ]));
     }
-    this.corpo.append(this.tabela([
+    alvo.append(this.tabela([
       ['Pavimentos', e.p || 'não informado'],
       ['Altura estimada', `${fmtNum(Math.max(e.p, 1) * mpp)} m (${fmtNum(mpp, 1)} m por pavimento)`],
       ['Apartamentos', e.a || '—'],
       ['Área do terreno', e.t ? `${fmtNum(e.t)} m²` : '—'],
       ['Ano de averbação', e.ano || '—'],
       ['Inscrição cadastral (CI)', e.ci || '—'],
-    ]), el('button', { class: 'botao', onclick: () => this.emPonto({ lon: e.c[0], lat: e.c[1], alt: NaN }) },
-      'Ver lote e cadastro'),
-    el('p', { class: 'nota' }, e.lv ? 'Prédio conferido pelo IPTU do lote: a altura vem do maior número de andares entre as fontes. A base é o desenho do cadastro municipal quando ele já tinha o prédio; nos novos, a construção vista na imagem de satélite (só a torre, sem o estacionamento).'
+    ]), el('p', { class: 'nota' }, e.lv ? 'Prédio conferido pelo IPTU do lote: a altura vem do maior número de andares entre as fontes. A base é o desenho do cadastro municipal quando ele já tinha o prédio; nos novos, a construção vista na imagem de satélite (só a torre, sem o estacionamento).'
       : 'Volume esquemático: a base é aproximada a partir do lote e a altura vem do número de pavimentos do cadastro.'));
   }
 }
