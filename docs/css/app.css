@@ -721,6 +721,7 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
 .pl-bloco .pl-un { font-weight: 600; min-height: 1.3em; }
 .pl-bloco strong { margin-top: 8px; font-size: 15px; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .pl-bloco .pl-pe { font-weight: 600; font-variant-numeric: tabular-nums; min-height: 1.3em; align-self: end; }
+.pl-ver { display: inline-block; padding: 1px 7px; border-radius: 5px; background: #8d949b; color: #101418; font-weight: 600; }
 .pl-bloco.vazio { background: none; border: 1.5px dashed #7d858d; color: var(--texto-2); }
 .pl-bloco.vazio strong { color: var(--texto); }
 .pl-bloco.vazio .pl-pe { font-size: 20px; line-height: 1; font-weight: 400; }

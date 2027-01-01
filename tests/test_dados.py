@@ -434,3 +434,27 @@ def test_banco_dos_bairros():
     assert all(l["f"] == l["v"][c["Finalidade"]] for l in d["lotes"])
     desenhos = [json.dumps(l["g"]) for l in d["lotes"]]
     assert len(set(desenhos)) == len(desenhos)
+
+
+def test_um_registro_por_lote():
+    """Cada lote tem nome e identificador só dele, desenho sem invadir o vizinho, e cada empresa e inscrição fica num lote só."""
+    pytest.importorskip("shapely")
+    import lote_unico
+    d = ler("levantamento.json"); c = d["colunas_lote"]
+    assert len({(l["b"], l["q"], l["l"]) for l in d["lotes"]}) == len(d["lotes"]) == len({l["v"][c.index("ID do lote (Mapa Fácil)")] for l in d["lotes"]})
+    assert not lote_unico.sobreposicoes(d, 1.0)[0]
+    e, s, u = d["empresas"], d["empresas_sem_lote"], d["unidades"]
+    lote = {x["v"][e["colunas"].index("CNPJ")]: x["lote"] for x in e["linhas"]}
+    assert len(lote) == len(e["linhas"]) and not set(lote) & {v[s["colunas"].index("CNPJ")] for v in s["linhas"]}
+    vistas = set()
+    for i, us in u["por_lote"].items():
+        for x in us:
+            insc = x[u["colunas"].index("Inscrição de IPTU da unidade")]
+            assert not insc or insc not in vistas; vistas.add(insc)
+            assert all(lote[z] == int(i) for z in (x[u["colunas"].index("CNPJs ativos")] or "").split("; ") if z)
+    n = {}
+    for x in e["linhas"]: n[x["lote"]] = n.get(x["lote"], 0) + 1
+    assert all((l["v"][c.index("CNPJs ativos no lote")] or 0) == n.get(i, 0) for i, l in enumerate(d["lotes"]))
+    assert lote_unico.quadra_e_lotes("QUADRA 31;LOTE 12;CASA 03") == ("31", ["12"])
+    assert lote_unico.quadra_e_lotes("QD.14-A LT.05 SL.03") == ("14A", ["5"])
+    assert lote_unico.quadra_e_lotes("QUADRA605 LOTE 01 E 02") == ("605", ["1", "2"])

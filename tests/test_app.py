@@ -1404,3 +1404,21 @@ def test_cofre_dos_bairros_na_ficha(navegador, servidor):
     p.evaluate("async () => (await import('./js/banco.js')).fecharCofre()")
     assert p.evaluate(ver, alvo) == fechado
     ctx.close()
+
+
+def test_proprietario_ou_inquilino_so_com_prova(mapa):
+    """Vínculo do ocupante: proprietário só com o mesmo documento ou nome do cadastro; sem prova, cinza e "verificar"."""
+    r = mapa.evaluate("""async () => {
+      const { vinculoComProva: v } = await import('./js/cadastrolote.js'), { quadroDoLote } = await import('./js/painellote.js');
+      const dono = { INSCRICAO: '11111111111111', PROPRIETAR: 'FULANO INVENTADO DE TAL', CPF_CNPJ: '11222333000144' }, com = { tipo: 'comercial', loja: 'LOJA X', nome: 'FULANO INVENTADO DE TAL' };
+      const emp = (x) => ({ CNPJ: '99.888.777/0001-66', 'Razão social': 'LOJA X LTDA', ...x });
+      const quadro = (o, donos) => quadroDoLote({ extra: null, ocupantes: [o], donos }).querySelector('.pl-marcas');
+      const q = quadro({ tipo: 'residencial', nome: 'Beltrana' }, [dono]), s = quadro({ tipo: 'residencial', nome: 'Fulano Inventado de Tál' }, [dono]);
+      return { cnpj: v(com, { donos: [dono], empresa: emp({ CNPJ: '11.222.333/0001-44' }) }).vinc, nome: v({ tipo: 'residencial', nome: 'Fulano Inventado de Tal' }, { donos: [dono] }).vinc,
+        socio: v(com, { donos: [dono], empresa: emp({ 'Sócios (Receita Federal)': 'FULANO INVENTADO DE TAL (Sócio-Administrador)' }) }),
+        outraUnidade: v({ tipo: 'residencial', nome: 'Fulano Inventado de Tal' }, { donos: [dono], insc: '2' }).vinc, varios: v({ tipo: 'residencial', nome: 'Fulano Inventado de Tal' }, { donos: [dono], imoveis: 3 }).vinc,
+        cadastrado: v({ vinc: 'inquilino', nome: 'Fulano Inventado de Tal' }, { donos: [dono] }).vinc, verificar: q.textContent, cor: q.lastChild.querySelector('i').style.background, igual: s.textContent };
+    }""")
+    assert r["cnpj"] == r["nome"] == "proprietario" and r["cadastrado"] == "inquilino"
+    assert r["socio"]["vinc"] == "" and "sócio" in r["socio"]["prova"] and r["outraUnidade"] == r["varios"] == ""
+    assert r["verificar"] == "Moradorverificar" and r["cor"] == "rgb(141, 148, 155)" and r["igual"] == "MoradorProprietário"

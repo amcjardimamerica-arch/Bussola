@@ -24,6 +24,7 @@ from shapely.geometry import Point, Polygon
 from shapely.strtree import STRtree
 
 import dividir_levantamento
+import lote_unico
 from imoveis_lotes import BANCO, RAIZ, camada
 
 FONTE = RAIZ / "scripts/dados/levantamento.json"
@@ -165,6 +166,29 @@ def main(completo, saida_pessoas):
         for i in arv.query(g):
             if g.contains(poli[int(i)].representative_point()): cond[int(i)] = limpo(c["n"])
 
+    # 2b. cada empresa num lote só; quem ficou sem a empresa que justificava a finalidade volta ao uso do IPTU
+    por_lote, juntos, unico_res = lote_unico.uma_empresa_um_lote(d, npo); mudou_fin = collections.Counter()
+    for i, l in enumerate(lotes):
+        v = l["v"]; b = [x.strip() for x in re.split(r"[,;] ", limpo(v[kv["Base da classificação"]])) if x.strip()]
+        fica = [x for x in b if not x.startswith(("Receita Federal", "CNPJ de condomínio"))]
+        if por_lote.get(i) or len(fica) == len(b): continue
+        usos = {int(num(u["uso"])) for u in imob.get(ciDe[i], []) if ciDe[i] not in rep}
+        if not fica and l["f"] != "Lote vago":
+            novo = ("Misto", "Residência e comércio no mesmo lote") if usos >= {1, 2} else ("Residencial", "Residência") if 1 in usos else ("Comercial", "Comércio / serviços") if 2 in usos else None
+            vago = not novo and imob.get(ciDe[i]) and not any(num(u["areattedif"]) or num(u["areaedif"]) for u in imob[ciDe[i]])
+            if i in juntos: l_ = lotes[juntos[i]]; fica = [f"endereço de empresa do lote {l_['l']} (Receita Federal)"]
+            elif novo or vago:
+                if vago: novo = ("Lote vago", "Sem edificação no cadastro")
+                mudou_fin[(l["f"], novo[0])] += l["f"] != novo[0]
+                if l["f"].startswith("Condomínio"):  # o CNPJ do condomínio era de outro lote
+                    d["unidades"]["por_lote"].pop(str(i), None); d["condominios"]["linhas"] = [r for r in d["condominios"]["linhas"] if r["lote"] != i]
+                    for x in ("Tipo de condomínio", "Indícios de condomínio"): v[kv[x]] = None
+                l["f"], v[kv["Subtipo"]] = novo; v[kv["Finalidade"]] = novo[0]; fica = ["cadastro imobiliário (não edificado)" if vago else "cadastro imobiliário (uso do IPTU)"]
+            else: print("sem outra base:", i, l["q"], l["l"], l["f"]); fica = b
+        v[kv["Base da classificação"]] = ", ".join(fica) or None
+    print("empresas:", unico_res, "| finalidade:", dict(mudou_fin))
+    print("desenhos com mais de 1 m² sobre o vizinho", len(lote_unico.sobreposicoes(d)[0]), "| aparados", [lote_unico.aparar(d) for _ in range(3)])
+
     # 3. situação de quem não tem cadastro nenhum, pela foto aérea
     fotos = json.load(open(FOTOS, encoding="utf-8")); cont = collections.Counter()
     for i, l in enumerate(lotes):
@@ -193,7 +217,7 @@ def main(completo, saida_pessoas):
             "Atividades no cadastro municipal": "; ".join(sorted(ativ[i])) if i in ativ else None,
             "Condomínio oficial (2024-2025)": cond.get(i) or None,
             "Foto aérea": foto[1] if foto else None,
-            "Base da situação": (f'{"só cadastro tributário" if com else "sem cadastro de imóvel, contribuinte ou empresa"}; fotos aéreas de 2011, 2016 e {fotos["foto_atual"][8:]}/{fotos["foto_atual"][5:7]}/{fotos["foto_atual"][:4]}' if foto
+            "Base da situação": (f'{"só cadastro tributário" if com else "sem cadastro de imóvel, contribuinte ou empresa"}; {"foto aérea de" if len(foto) > 2 else "fotos aéreas de 2011, 2016 e"} {fotos["foto_atual"][8:]}/{fotos["foto_atual"][5:7]}/{fotos["foto_atual"][:4]}' if foto
                                  else v[kv["Base da classificação"]]),
         }
         v += [extra[c] for c in NOVAS]
@@ -219,6 +243,7 @@ def main(completo, saida_pessoas):
         else: ks = len(c); c.append(SOCIOS)
         for e in d[tab]["linhas"]:
             v = linha(e); v += [None] * (ks + 1 - len(v)); v[ks] = qsa.get(re.sub(r"\D", "", str(v[k] or "")))
+    print("lotes com nome próprio", lote_unico.nomes_unicos(d))
     d["gerado_em"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     pessoas = separar(d)
     Path(saida_pessoas).write_text(json.dumps(pessoas, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

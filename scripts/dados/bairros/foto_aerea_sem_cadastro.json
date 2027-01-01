@@ -1,5 +1,5 @@
 {
- "nota": "Lotes do Jardim América e do Nova Suíça sem nenhum cadastro, conferidos um a um nas ortofotos de 2011 e 2016 e no satélite de 06/09/2025. Chave: ID do lote no Mapa Fácil. A = abandonado (sem construção, cultivo, pátio ou outro uso visível em 2025); N = não identificado (há sinal de uso, ou a foto não permite dizer). V = vago: tem cadastro tributário, mas a construção foi demolida.",
+ "nota": "Lotes do Jardim América e do Nova Suíça sem nenhum cadastro, conferidos um a um nas ortofotos de 2011 e 2016 e no satélite de 06/09/2025. Chave: ID do lote no Mapa Fácil. A = abandonado (sem construção, cultivo, pátio ou outro uso visível em 2025); N = não identificado (há sinal de uso, ou a foto não permite dizer). V = vago: tem cadastro tributário, mas a construção foi demolida. Com \"2025\" no fim, conferido só na foto atual.",
  "foto_atual": "2025-09-06",
  "lotes": {
   "000101344853": [
@@ -233,6 +233,16 @@
   "000101371716": [
    "V",
    "Telheiros e veículos de 2016 não aparecem mais; terreno murado com mato"
+  ],
+  "000101242671": [
+   "N",
+   "Casa construída",
+   "2025"
+  ],
+  "000100045411": [
+   "N",
+   "Casa construída na esquina",
+   "2025"
   ]
  }
 }

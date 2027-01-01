@@ -365,14 +365,20 @@ export class Levantamento {
     const d = this.dados, l = d.lotes[i], cl = d.colunas_lote;
     const ce = d.empresas?.colunas || [];
     const emp = this.empresasDoLote.get(i) || [];
-    return { colunas: cl, valores: l.v, quadra: l.q, lote: l.l, chave: `${d.bairros[l.b]}|${l.q}|${l.l}`, finalidade: l.fBase || l.f, endereco: l.v[cl.indexOf('Endereço (cadastro)')],
+    return { colunas: cl, valores: l.v, quadra: l.q, lote: l.l, chave: `${d.bairros[l.b]}|${l.q}|${l.l}`, numero: String(l.v[cl.indexOf('Lote')] ?? ''), repetida: this._repetidas().has(String(l.v[cl.indexOf('Inscrição do lote (CI)')])), finalidade: l.fBase || l.f, endereco: l.v[cl.indexOf('Endereço (cadastro)')],
       empresas: emp.map((e) => Object.fromEntries(ce.map((k, j) => [k, e[j]]))), empresasCols: ce, empresasLinhas: emp,
       unidades: { colunas: d.unidades?.colunas || [], linhas: this.unidadesDoLote[i] || [] },
       google: { colunas: d.google?.colunas || [], linhas: this.googleDoLote.get(i) || [] },
       condominio: { colunas: d.condominios?.colunas || [], linhas: this.condominioDoLote.get(i) || [] } };
   }
 
-  async extraDoLote({ ci, bairro, quadra, lote }) {
+  /** Inscrições (CI) que a Prefeitura usa em mais de um lote. */
+  _repetidas() {
+    if (!this._ciRep) { const k = this.ix['Inscrição do lote (CI)'], v = new Set(); this._ciRep = new Set(this.dados.lotes.map((l) => String(l.v?.[k])).filter((c) => v.has(c) || !v.add(c))); }
+    return this._ciRep;
+  }
+
+  async extraDoLote({ id, ci, bairro, quadra, lote }) {
     await this.carregar();
     const d = this.dados;
     if (!d?.bairros?.some((b) => b === bairro) && !ci) return null;
@@ -381,7 +387,9 @@ export class Levantamento {
     if (!this.detalhesProntos) return null;
     const cl = d.colunas_lote, kci = cl.indexOf('Inscrição do lote (CI)');
     const ciN = String(ci || '').replace(/\D/g, '');
-    let i = ciN ? d.lotes.findIndex((l) => String(l.v?.[kci] || '').replace(/\D/g, '') === ciN) : -1;
+    const kid = cl.indexOf('ID do lote (Mapa Fácil)');
+    let i = id ? d.lotes.findIndex((l) => String(l.v?.[kid]) === String(id)) : -1; // o ID é único; a inscrição e o número do lote, não
+    if (i < 0) i = ciN ? d.lotes.findIndex((l) => String(l.v?.[kci] || '').replace(/\D/g, '') === ciN) : -1;
     if (i < 0 && bairro) i = d.lotes.findIndex((l) => d.bairros[l.b] === bairro && String(l.q) === String(quadra) && String(l.l) === String(lote));
     return i < 0 ? null : this.extraDeIndice(i);
   }
