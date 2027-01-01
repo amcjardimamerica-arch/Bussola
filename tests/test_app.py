@@ -315,6 +315,30 @@ def test_painel_do_lote_quadra_e_fachada(mapa):
     assert r["geral"] == 1 and r["gravados"] == 2, r  # a unidade só com o número continua no cadastro
 
 
+def test_associado_acende_a_estrela_do_lote(mapa):
+    """1.101: "Associado" no painel grava no cadastro da conta e põe a estrela no mapa; outro clique tira; desligar a Associação limpa."""
+    r = mapa.evaluate("""async () => {
+      const { unidadesDoLote } = await import('./js/painellote.js'), lv = bussola.levantamento, espera = (f) => new Promise((ok) => { let n = 0; const v = () => (f() || n++ > 100 ? ok() : setTimeout(v, 100)); v(); });
+      const antes = structuredClone(lv.cadastro.lotes), nos = () => document.querySelectorAll('#estrelas .estrela').length, out = {};
+      await lv.mostrarBairros(); await lv.detalhes();
+      const un = (l) => unidadesDoLote(lv.extraDeIndice(l.i)), todos = lv.dados.lotes, emp = (l) => lv.extraDeIndice(l.i).empresas.length;
+      const casos = { casa: todos.find((l) => l.f === 'Residencial' && !emp(l)), vago: todos.find((l) => l.f === 'Lote vago' && !emp(l)), loja: todos.find((l) => l.f === 'Comercial' && emp(l) === 3), predio: todos.find((l) => l.f === 'Condomínio residencial' && un(l).length === 32) };
+      for (const [k, l] of Object.entries(casos)) {
+        document.querySelector('#ficha-corpo').textContent = ''; lv.abrirLote(l); await espera(() => document.querySelector('#ficha-corpo .pl-rodape'));
+        const chave = lv.extraDeIndice(l.i).chave, cor = l.f, q = document.querySelector('#ficha .pl-quadro'), nomes = q.querySelectorAll('.pl-bloco').length;
+        if (k === 'predio') q.querySelector('.pl-janela').click();
+        const b = () => q.querySelector('.pl-assoc'); b().click(); await espera(() => nos() === 1);
+        const reg = lv.cadastro.de(chave); out[k] = { aceso: nos(), marcado: b().getAttribute('aria-pressed'), n: reg.ocupantes.filter((o) => o.assoc).length, mesmaCor: l.f === cor, blocos: q.querySelectorAll('.pl-bloco').length === nomes };
+        if (k === 'predio') out[k].insc = !!reg.ocupantes[0].insc;
+        if (k === 'casa') { lv.mostrar = false; lv.redesenhar(); out.desligada = nos(); lv.mostrar = true; lv.redesenhar(); }
+        b().click(); await espera(() => nos() === 0); out[k].apagado = nos() === 0 && !lv.cadastro.de(chave).ocupantes.some((o) => o.assoc);
+      }
+      lv.cadastro.lotes = antes; lv.cadastro._local(); lv.aplicarCadastro(); bussola.identificar.fechar(); lv.mostrar = false; lv.redesenhar(); return out;
+    }""")
+    ok = {"aceso": 1, "marcado": "true", "n": 1, "mesmaCor": True, "blocos": True, "apagado": True}
+    assert r == {"casa": ok, "vago": ok, "loja": ok, "predio": {**ok, "insc": True}, "desligada": 0}, r
+
+
 def test_lote_de_camadas_abre_o_painel_do_lote(mapa):
     """1.98: cadastro tributário ligado em Camadas abre o mesmo painel do lote, com os dados da camada no fim."""
     r = mapa.evaluate("""async () => {
@@ -1148,33 +1172,40 @@ def test_transito_no_painel_camadas(mapa):
     assert r["semaforos"] and r["desligado"], r
 
 
-def test_cadastro_do_lote_no_google_drive(mapa):
-    """1.95: com o Drive ligado, o cadastro salvo vai para lá sem senha, inclusive o salvo durante a leitura, e volta noutro aparelho."""
+def test_cadastro_do_lote_entra_no_banco(mapa):
+    """1.102: o cadastro sai cifrado, passa pelo Drive, entra no banco e volta noutro aparelho; sem resposta, fica no aparelho e vai depois."""
     r = mapa.evaluate("""async () => {
       const { CadastroAssociacao } = await import('./js/cadastrolote.js'), { quadroDoLote } = await import('./js/painellote.js'), { CFG } = await import('./js/config.js');
       const limpa = () => { for (const k of Object.keys(localStorage)) if (/^bussola:cadastro-(lotes|drive):teste$/.test(k)) localStorage.removeItem(k); }; limpa();
-      const antes = [CFG.cadastroAssociacao, window.fetch, window.bussolaSessao], drive = {}, pedidos = []; let falha = false;
+      const antes = [CFG.cadastroAssociacao, window.fetch, window.bussolaSessao], enviados = [], pedidos = []; let falha = false, fila = {}, banco = null, chave = '', antigos = { 'X|1|1': { uso: 'vago', em: '2026-12-31T00:00:00.000Z' } };
+      const K = btoa('k'.repeat(32)).replace(/=+$/, '');
+      const passar = () => { banco = { chave_cofre: chave, lotes: { ...banco?.lotes, ...fila } }; fila = {}; antigos = {}; }; // o que receber_cadastros.py e a limpeza do Drive fazem
       CFG.cadastroAssociacao = { url: '' }; const semDrive = new CadastroAssociacao('teste').situacaoDrive;
       CFG.cadastroAssociacao = { url: 'https://drive.teste/exec' }; window.bussolaSessao = { ...antes[2], chaveCadastro: 'a'.repeat(64) };
-      window.fetch = async (u, o) => { if (u !== 'https://drive.teste/exec') return antes[1](u, o);
-        const p = JSON.parse(o.body); pedidos.push(p.acao); await new Promise((ok) => setTimeout(ok, 20));
-        if (falha) return new Response('{"erro":"fora do ar"}'); if (p.lote === 'X|9|9') return new Response('{"erro":"grande demais"}'); if (p.acao === 'gravar') drive[p.lote] = p.dados;
-        return new Response(JSON.stringify({ ok: true, lotes: p.acao === 'ler' ? { ...drive } : undefined })); };
+      window.fetch = async (u, o) => {
+        if (String(u).startsWith('data/bairros/cadastros/')) return new Response(JSON.stringify(u.endsWith('indice.json') ? { contas: banco ? ['teste'] : [] } : banco));
+        if (u !== 'https://drive.teste/exec') return antes[1](u, o);
+        const p = JSON.parse(o.body); pedidos.push(p.acao); enviados.push(o.body); await new Promise((ok) => setTimeout(ok, 20));
+        if (falha) return new Response('{"erro":"fora do ar"}');
+        if (p.acao === 'ler') return new Response(JSON.stringify({ ok: true, chave: K, fila, antigos }));
+        chave ||= p.chave_cofre || ''; const recusados = {}; for (const { lote, em, c } of p.itens) if (lote === 'X|9|9') recusados[lote] = 'grande demais'; else fila[lote] = { em, c };
+        return new Response(JSON.stringify({ ok: true, recusados, mais_novos: {} })); };
       try {
         const c = new CadastroAssociacao('teste'); // já começa lendo
-        await c.salvar('X|1|2', { uso: 'comercial', org: 'individual', ocupantes: [{ tipo: 'comercial', loja: 'Loja A' }] });
-        const durante = { ...drive['X|1|2'] }; falha = true; await c.salvar('X|1|3', { uso: 'vago' }); const erro = c.situacaoDrive, local = !!c.de('X|1|3');
-        const temporizador = !!c._denovo && c._espera === 60000;
-        falha = false; dispatchEvent(new Event('online')); await c._indoDrive; const reenviou = !!drive['X|1|3'] && temporizador && !c._espera, n = pedidos.length; await c.sincronizarDrive(); const semRepetir = pedidos.length - n;
-        const nota = quadroDoLote({ cadastro: c, chave: 'X|1|2', extra: {} }).querySelector('.cl-rodape').textContent;
-        await c.salvar('X|9|9', { uso: 'vago' }); await c.salvar('X|1|4', { uso: 'vago' }); const recusa = c.situacaoDrive, seguiu = !!drive['X|1|4']; clearTimeout(c._denovo);
-        limpa(); const outro = new CadastroAssociacao('teste'); await outro.sincronizarDrive();
-        return { semDrive, durante: durante.uso, erro, local, reenviou, semRepetir, nota, recusa, seguiu, outro: Object.keys(outro.lotes).sort() };
+        await c.salvar('X|1|2', { uso: 'comercial', org: 'individual', ocupantes: [{ tipo: 'comercial', nome: 'Fulana Açaí', assoc: true }] });
+        const durante = !!fila['X|1|2'] && !!fila['X|1|1'], aberto = enviados.some((t) => /Fulana|comercial/.test(t)), caminho = c.situacaoDe('X|1|2');
+        falha = true; await c.salvar('X|1|3', { uso: 'vago' }); const erro = c.situacaoDrive, local = !!c.de('X|1|3'), temporizador = !!c._denovo && c._espera === 60000;
+        falha = false; dispatchEvent(new Event('online')); await c._indoDrive; const reenviou = !!fila['X|1|3'] && temporizador && !c._espera;
+        passar(); const n = pedidos.length; await c.sincronizarDrive(); const semRepetir = pedidos.length - n, comChave = chave.length > 100; const nota = quadroDoLote({ cadastro: c, chave: 'X|1|2', extra: {} }).querySelector('.cl-rodape').textContent, soBanco = !Object.keys(fila).length;
+        await c.salvar('X|9|9', { uso: 'vago' }); await c.salvar('X|1|4', { uso: 'vago' }); const recusa = c.situacaoDrive, seguiu = !!fila['X|1|4']; clearTimeout(c._denovo);
+        limpa(); const outro = new CadastroAssociacao('teste'); await outro.sincronizarDrive(); clearTimeout(outro._denovo);
+        return { semDrive, durante, aberto, caminho, erro, local, reenviou, semRepetir, comChave, nota, soBanco, recusa, seguiu, outro: Object.keys(outro.lotes).sort(), volta: outro.de('X|1|2')?.ocupantes };
       } finally { [CFG.cadastroAssociacao, window.fetch, window.bussolaSessao] = antes; limpa(); }
     }""")
-    assert "ainda não ligado" in r["semDrive"] and r["durante"] == "comercial", r
+    assert "neste aparelho" in r["semDrive"] and r["durante"] and not r["aberto"] and "alguns minutos" in r["caminho"], r
     assert "fora do ar" in r["erro"] and r["local"] and r["reenviou"] and r["semRepetir"] == 1, r
-    assert "Guardado no Google Drive" in r["nota"] and r["outro"] == ["X|1|2", "X|1|3", "X|1|4"], r
+    assert "Guardado no banco da Bússola" in r["nota"] and r["soBanco"] and r["comChave"], r
+    assert r["outro"] == ["X|1|1", "X|1|2", "X|1|3", "X|1|4"] and r["volta"] == [{"tipo": "comercial", "nome": "Fulana Açaí", "assoc": True}], r
     assert "9/9 (grande demais)" in r["recusa"] and r["seguiu"], r
 
 
@@ -1324,6 +1355,16 @@ def test_codigo_de_gravacao_do_cofre(navegador, servidor):
     envio = list(cifrar(codigo, dados))
     lido = p.evaluate("""async ([b, c]) => (await import('./js/cofre-chave.js')).abrirArquivo(new Uint8Array(b), c)""", [envio, codigo])
     assert lido == dados
+    # 1.102: a chave do cadastro de cada conta vai cifrada para o cofre; com ele aberto, o cadastro de outra conta aparece
+    r = p.evaluate("""async (codigo) => {
+      const { chaveParaCofre, cifrarRegistro } = await import('./js/cadastro-cifra.js'), { CadastroAssociacao } = await import('./js/cadastrolote.js'), { fecharCofre } = await import('./js/banco.js');
+      const k = btoa('q'.repeat(32)).replace(/=+$/, ''), em = '2027-01-01T10:00:00.000Z', antes = window.fetch;
+      const ana = { chave_cofre: await chaveParaCofre(k, codigo), lotes: { 'X|1|1': { em, c: await cifrarRegistro(k, 'ana', 'X|1|1', { uso: 'vago', em, por: 'ana' }) }, 'X|1|2': { em, c: await cifrarRegistro(k, 'ana', 'X|1|1', { uso: 'vago', em }) } } };
+      window.fetch = async (u, o) => (String(u).includes('cofre-bairros.json') ? new Response(JSON.stringify({ codigo })) : String(u).endsWith('cadastros/indice.json') ? new Response('{"contas":["ana"]}') : String(u).endsWith('cadastros/ana.json') ? new Response(JSON.stringify(ana)) : antes(u, o));
+      const c = new CadastroAssociacao('outra'); await c._lerOutras(); const aberto = c.de('X|1|1')?.por, trocado = c.de('X|1|2'), nota = c.situacaoDe('X|1|1');
+      fecharCofre(); await new Promise((ok) => setTimeout(ok, 50)); window.fetch = antes; return { aberto, trocado, nota, fechado: c.de('X|1|1') };
+    }""", codigo)
+    assert r == {"aberto": "ana", "trocado": None, "nota": "Cadastro da conta ana.", "fechado": None}, r
     ctx.close()
 
 
@@ -1365,8 +1406,71 @@ def test_mural_da_associacao(mapa):
     assert r["ordem"] == ["Abandonado", "Não identificado"], r
 
 
+def test_cofre_dos_bairros_na_ficha(navegador, servidor):
+    """Com o cofre aberto, os dados de pessoas entram nas colunas do levantamento; fechado, saem e nada é indicado."""
+    import base64
+    aes = pytest.importorskip("cryptography.hazmat.primitives.ciphers.aead")
+    from cofre_gravar import cifrar
+    senha, sal = "cofre-de-teste", b"s" * 16
+    chave = hashlib.pbkdf2_hmac("sha256", senha.encode(), sal, 1000)
+    man = json.loads((DOCS / "banco" / "manifesto.json").read_text(encoding="utf-8"))
+    man["cofre"].update(iteracoes=1000, sal=base64.b64encode(sal).decode(),
+                        teste=base64.b64encode(b"i" * 12 + aes.AESGCM(chave).encrypt(b"i" * 12, b"bussola-cofre", None)).decode())
+    det = json.loads((DOCS / "data" / "levantamento-detalhes.json").read_text(encoding="utf-8"))
+    ce = det["empresas"]["colunas"]
+    emp = next(e for e in det["empresas"]["linhas"] if isinstance(e["lote"], int))
+    dados = {"v": 1, "gerado_em": det["gerado_em"], "unidades": {},
+             "lotes": {str(emp["lote"]): {"Nomes no levantamento": "Fulana Inventada"}},
+             "empresas": {emp["v"][ce.index("CNPJ")]: {"Telefone": "(62) 0000-1234", "Sócios (Receita Federal)": "Beltrano Inventado"}}}
+    arquivos = {}
+    ctx = _contexto(navegador)
+    ctx.route("**/banco/manifesto.json*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(man)))
+    ctx.route("**/acesso/cofre-bairros.json*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"codigo": arquivos["codigo"]})) if arquivos else r.fulfill(status=404, body=""))
+    ctx.route("**/bairros/pessoas.cofre*", lambda r: r.fulfill(status=200, body=arquivos["pessoas"]) if arquivos else r.fulfill(status=404, body=""))
+    p = ctx.new_page()
+    p.goto(f"{servidor}/sistema.html")
+    p.wait_for_function("window.bussola?.levantamento", timeout=60000)
+    ver = """async ([i, cnpj]) => { const lv = bussola.levantamento; await lv.mostrarBairros(); await lv.detalhes();
+      const l = lv.dados.lotes[i], ce = lv.dados.empresas.colunas, e = lv.empresasDoLote.get(i).find((v) => v[ce.indexOf('CNPJ')] === cnpj);
+      return { pronto: lv.detalhesProntos, nomes: l.v[lv.ix['Nomes no levantamento']] ?? null, tel: e[ce.indexOf('Telefone')] ?? null,
+        socios: e[ce.indexOf('Sócios (Receita Federal)')] ?? null, acha: l.busca.includes('fulana inventada'), semLote: lv.semLote.length }; }"""
+    alvo = [emp["lote"], emp["v"][ce.index("CNPJ")]]
+    fechado = p.evaluate(ver, alvo)
+    assert fechado["pronto"] and [fechado[k] for k in ("nomes", "tel", "socios", "acha")] == [None, None, None, False]
+    # Cofre aberto com a rede falhando: os campos ficam vazios e a leitura é refeita depois da espera.
+    p.evaluate("async (s) => (await import('./js/banco.js')).abrirCofre(s)", senha)
+    assert p.evaluate(ver, alvo)["nomes"] is None and p.evaluate("bussola.levantamento.dados._cofreRefazer > Date.now()")
+    p.evaluate("bussola.levantamento.dados._cofreRefazer = 1")
+    arquivos["codigo"] = p.evaluate("""async (s) => { await (await import('./js/banco.js')).abrirCofre(s); return (await import('./js/cofre-chave.js')).criarCodigo(); }""", senha)
+    arquivos["pessoas"] = cifrar(arquivos["codigo"], dados)
+    aberto = p.evaluate(ver, alvo)
+    assert aberto["pronto"] and aberto["acha"] and aberto["nomes"] == "Fulana Inventada"
+    assert aberto["tel"] == "(62) 0000-1234" and aberto["socios"] == "Beltrano Inventado" and aberto["semLote"] == fechado["semLote"]
+    p.evaluate("async () => (await import('./js/banco.js')).fecharCofre()")
+    assert p.evaluate(ver, alvo) == fechado
+    ctx.close()
+
+
+def test_proprietario_ou_inquilino_so_com_prova(mapa):
+    """Vínculo do ocupante: proprietário só com o mesmo documento ou nome do cadastro; sem prova, cinza e "verificar"."""
+    r = mapa.evaluate("""async () => {
+      const { vinculoComProva: v } = await import('./js/cadastrolote.js'), { quadroDoLote } = await import('./js/painellote.js');
+      const dono = { INSCRICAO: '11111111111111', PROPRIETAR: 'FULANO INVENTADO DE TAL', CPF_CNPJ: '11222333000144' }, com = { tipo: 'comercial', loja: 'LOJA X', nome: 'FULANO INVENTADO DE TAL' };
+      const emp = (x) => ({ CNPJ: '99.888.777/0001-66', 'Razão social': 'LOJA X LTDA', ...x });
+      const quadro = (o, donos) => quadroDoLote({ extra: null, ocupantes: [o], donos }).querySelector('.pl-marcas');
+      const q = quadro({ tipo: 'residencial', nome: 'Beltrana' }, [dono]), s = quadro({ tipo: 'residencial', nome: 'Fulano Inventado de Tál' }, [dono]);
+      return { cnpj: v(com, { donos: [dono], empresa: emp({ CNPJ: '11.222.333/0001-44' }) }).vinc, nome: v({ tipo: 'residencial', nome: 'Fulano Inventado de Tal' }, { donos: [dono] }).vinc,
+        socio: v(com, { donos: [dono], empresa: emp({ 'Sócios (Receita Federal)': 'FULANO INVENTADO DE TAL (Sócio-Administrador)' }) }),
+        outraUnidade: v({ tipo: 'residencial', nome: 'Fulano Inventado de Tal' }, { donos: [dono], insc: '2' }).vinc, varios: v({ tipo: 'residencial', nome: 'Fulano Inventado de Tal' }, { donos: [dono], imoveis: 3 }).vinc,
+        cadastrado: v({ vinc: 'inquilino', nome: 'Fulano Inventado de Tal' }, { donos: [dono] }).vinc, verificar: q.textContent, cor: q.lastChild.querySelector('i').style.background, igual: s.textContent };
+    }""")
+    assert r["cnpj"] == r["nome"] == "proprietario" and r["cadastrado"] == "inquilino"
+    assert r["socio"]["vinc"] == "" and "sócio" in r["socio"]["prova"] and r["outraUnidade"] == r["varios"] == ""
+    assert r["verificar"] == "Moradorverificar" and r["cor"] == "rgb(141, 148, 155)" and r["igual"] == "MoradorProprietário"
+
+
 def test_imagem_da_chegada_pedida_antes(navegador, servidor):
-    """1.101.0: o satélite de onde a animação termina é pedido antes dela, e o relevo não faz a imagem recomeçar no fim."""
+    """1.103.0: o satélite de onde a animação termina é pedido antes dela, e o relevo não faz a imagem recomeçar no fim."""
     ctx = _contexto(navegador)
     p = ctx.new_page()
     p.set_default_timeout(180_000)

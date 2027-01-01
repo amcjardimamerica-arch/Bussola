@@ -78,7 +78,7 @@ export class Escolas {
     for (const g of grupos.values()) {
       const l = g.lote, anel = l.aneis[0];
       const c = anel.reduce((s, p) => [s[0] + p[0] / anel.length, s[1] + p[1] / anel.length], [0, 0]);
-      const nome = g.empresas[0][kN] || g.empresas[0][kR];
+      const nome = g.empresas[0][kN] || g.empresas[0][kR] || g.empresas[0][ce.indexOf('Descrição do CNAE')] || 'Sem nome';
       itens.push({ tipo: g.cat === 'aulas' ? 'aulas' : 'particular', niveis: [g.cat], nome: g.empresas.length > 1 ? `${nome} e mais ${g.empresas.length - 1}` : nome,
         lon: c[0], lat: c[1], lote: l, empresas: g.empresas, colunas: ce, bairro: d.bairros[l.b] });
     }
@@ -149,7 +149,7 @@ export class Escolas {
       id.abrir({ titulo: i.nome, subtitulo: `${i.tipo === 'aulas' ? 'Aulas diversas' : `Escola particular · ${NIVEIS.find((n) => n.id === i.niveis[0])?.nome}`} · ${i.bairro}`,
         ponto: { lon: i.lon, lat: i.lat, alt: NaN } });
       for (const e of i.empresas) {
-        const nome = e[i.colunas.indexOf('Nome fantasia')] || e[i.colunas.indexOf('Razão social')];
+        const nome = e[i.colunas.indexOf('Nome fantasia')] || e[i.colunas.indexOf('Razão social')] || i.nome;
         id.secao(nome, { aberto: i.empresas.length === 1 }).append(id.tabela(i.colunas.map((c, k) => [c, e[k]])
           .filter(([, v]) => v !== null && v !== undefined && v !== '').map(([c, v]) => [c, String(v)])));
       }

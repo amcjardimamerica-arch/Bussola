@@ -2,12 +2,14 @@
 //
 // Aberto, sem a senha do cofre, para a conta que o preencheu; cada login tem o seu cadastro, separado dos outros.
 // Guardado na hora no aparelho e, com a gravação do sistema liberada, no banco privado (associacao/<login>/lotes.json).
-// Com o Google Drive ligado (CFG.cadastroAssociacao.url, 1.95), vai também para a planilha da Associação, sem pedir senha.
-// Nunca vai para o repositório público: são nomes e contatos de moradores.
+// Entra sozinho no banco da Bússola (1.102), sempre cifrado (cadastro-cifra.js), com o Google Drive só de passagem.
+// São nomes e contatos de moradores: nunca vão abertos para o repositório.
 import { CFG } from './config.js';
 import { el, aviso, baixarArquivo } from './util.js';
 import { cofreDisponivel, cofreAberto } from './banco.js';
 import { gravacaoAberta, aoMudarGravacao, lerDado, gravarDado } from './gravacao.js';
+import { abrirArquivo, codigoCadastrado } from './cofre-chave.js';
+import { abrirRegistros, chaveParaCofre, cifrarRegistro, deB64 } from './cadastro-cifra.js';
 
 export const USOS = [['residencial', 'Residencial'], ['comercial', 'Comercial'], ['misto', 'Misto'], ['publico', 'Público'], ['vago', 'Vago'], ['abandonado', 'Abandonado']];
 export const ORGS = [['individual', 'Individual'], ['quitinete', 'Quitinete'], ['condominio', 'Condomínio']];
@@ -76,54 +78,102 @@ export class CadastroAssociacao {
     this.aoMudar = () => {};
     aoMudarGravacao((aberta) => { if (aberta) this.sincronizar().catch(() => {}); });
     if (gravacaoAberta()) this.sincronizar().catch(() => {});
-    this.chaveDrive = `bussola:cadastro-drive:${this.login}`; // lote -> versão que já está no Drive
-    try { this.noDrive = JSON.parse(localStorage.getItem(this.chaveDrive) || '{}'); } catch { this.noDrive = {}; }
-    this.erroDrive = '';
+    this.chaveDrive = `bussola:cadastro-drive:${this.login}`; // por lote, a versão que está na passagem (fila) e no banco
+    let g = null; try { g = JSON.parse(localStorage.getItem(this.chaveDrive) || 'null'); } catch { /* recomeça */ }
+    this.fila = g?.fila || {}; this.banco = g?.banco || {}; this.k = g?.k || ''; // k: chave da conta (cadastro-cifra.js)
+    this.erroDrive = ''; this.outras = {};
     addEventListener('online', () => { if (this.erroDrive) this.sincronizarDrive(); }); // a internet voltou: envia o que ficou só no aparelho
+    addEventListener('bussola:cofre', () => this._lerOutras().catch((e) => console.warn('cadastros das contas:', e.message)));
     this.sincronizarDrive();
+    this._lerOutras().catch(() => {});
   }
-  // ---- Google Drive (1.95): cada login lê e grava só o seu cadastro, por scripts/cadastro-associacao.gs
+  // ---- Banco da Bússola (data/bairros/cadastros/<login>.json), alimentado sozinho. O registro sai do aparelho cifrado, passa
+  // pelo Google Drive (scripts/cadastro-associacao.gs), entra no banco (scripts/receber_cadastros.py) e é apagado do Drive.
   get driveLigado() { return !!CFG.cadastroAssociacao?.url && !!window.bussolaSessao?.chaveCadastro; }
   get situacaoDrive() {
-    if (!CFG.cadastroAssociacao?.url) return 'Google Drive ainda não ligado: o cadastro fica neste aparelho.';
-    if (!window.bussolaSessao?.chaveCadastro) return 'Para guardar no Google Drive, saia e entre de novo.';
-    return this.erroDrive || 'Guardado no Google Drive.';
+    if (!CFG.cadastroAssociacao?.url) return 'O cadastro fica neste aparelho.';
+    if (!window.bussolaSessao?.chaveCadastro) return 'Para enviar ao banco da Bússola, saia e entre de novo.';
+    return this.erroDrive || (this._esperando().length ? 'Salvo. Entra no banco da Bússola em alguns minutos.' : 'Guardado no banco da Bússola.');
   }
+  /** Situação de um lote: no banco, a caminho ou só neste aparelho. */
+  situacaoDe(k) {
+    const r = this.lotes[k];
+    if (!r) return this.outras[k] ? `Cadastro da conta ${this.outras[k].por}.` : '';
+    if (this.banco[k] === r.em) return 'Guardado no banco da Bússola.';
+    if (this.fila[k] === r.em) return Date.now() - Date.parse(r.em) > 864e5 ? 'Salvo no Google Drive. A entrada no banco está demorando mais que o normal.' : 'Salvo. Entra no banco da Bússola em alguns minutos.';
+    return this.situacaoDrive;
+  }
+  _esperando() { return Object.keys(this.lotes).filter((k) => this.banco[k] !== this.lotes[k].em); }
   async _pedirDrive(acao, resto = {}) {
     // text/plain evita a consulta prévia de CORS, que o Apps Script não atende
     const r = await fetch(CFG.cadastroAssociacao.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ acao, login: this.login, chave: window.bussolaSessao.chaveCadastro, ...resto }) });
-    const d = await r.json(); if (d.erro) throw Object.assign(new Error(d.erro), { recusado: true }); return d;
+    const d = await r.json(); if (d.erro) throw new Error(d.erro); return d;
   }
-  _faltaNoDrive() { return Object.keys(this.lotes).filter((k) => this.noDrive[k] !== this.lotes[k].em); }
-  /** Envia o que falta e traz o que este login gravou em outros aparelhos; o que for salvo no meio do caminho também vai. */
+  async _pedirBanco(nome) {
+    const r = await fetch(`${CFG.dados}bairros/cadastros/${encodeURIComponent(nome)}.json`, { cache: 'no-cache' });
+    if (!r.ok) throw new Error(`banco respondeu ${r.status}`);
+    return r.json();
+  }
+  /** Cadastro desta conta no banco, ainda cifrado; {} se ela não tem nenhum. */
+  async _lerBanco() { return (await this._pedirBanco('indice')).contas.includes(this.login) ? this._pedirBanco(this.login) : {}; }
+  /** Junta registros cifrados aos do aparelho; só abre os mais novos. */
+  async _receber(lotes) {
+    const novos = Object.fromEntries(Object.entries(lotes || {}).filter(([k, x]) => String(x.em) > String(this.lotes[k]?.em || '')));
+    if (Object.keys(novos).length) this.lotes = CadastroAssociacao.juntar(this.lotes, await abrirRegistros(this.k, this.login, novos));
+  }
+  /** Traz o que esta conta gravou em outros aparelhos e envia o que falta; o que for salvo no meio do caminho também vai. */
   sincronizarDrive() {
     if (!this.driveLigado) return Promise.resolve(false);
     return (this._indoDrive ||= (async () => {
       try {
-        const { lotes = {} } = await this._pedirDrive('ler');
-        for (const [k, r] of Object.entries(lotes)) this.noDrive[k] = r.em;
-        this.lotes = CadastroAssociacao.juntar(this.lotes, lotes); this._local();
+        const banco = await this._lerBanco().catch(() => null), versoes = (l) => Object.fromEntries(Object.entries(l || {}).map(([k, x]) => [k, x.em]));
+        if (banco) { this.banco = versoes(banco.lotes); if (this.k) await this._receber(banco.lotes); }
+        const d = await this._pedirDrive('ler');
+        if (!d.chave) throw new Error('falta atualizar o script do Google Drive');
+        this.k = d.chave; this.fila = versoes(d.fila);
+        await this._receber(banco?.lotes); await this._receber(d.fila);
+        this.lotes = CadastroAssociacao.juntar(this.lotes, d.antigos); this._local(); // gravados pelo script da 1.95, ainda sem cifra
+        const codigo = banco && !banco.chave_cofre && Object.keys(this.lotes).length ? await codigoCadastrado() : null;
+        let chave_cofre = codigo ? await chaveParaCofre(this.k, codigo) : undefined;
         const recusados = {}; let motivo = ''; // um lote recusado não segura os outros; sem resposta, para e tenta depois
-        const pendentes = () => this._faltaNoDrive().filter((k) => recusados[k] !== this.lotes[k].em);
+        const pendentes = () => this._esperando().filter((k) => this.fila[k] !== this.lotes[k].em && recusados[k] !== this.lotes[k].em);
         for (let falta = pendentes(); falta.length; falta = pendentes()) {
-          for (const lote of falta) {
-            const dados = this.lotes[lote];
-            try { await this._pedirDrive('gravar', { lote, dados }); this.noDrive[lote] = dados.em; delete recusados[lote]; } catch (e) { if (!e.recusado) throw e; recusados[lote] = dados.em; motivo = e.message; }
-          }
+          const itens = await Promise.all(falta.slice(0, 40).map(async (lote) => { const dados = this.lotes[lote]; return { lote, em: dados.em, c: await cifrarRegistro(this.k, this.login, lote, dados) }; }));
+          const r = await this._pedirDrive('gravar', { itens, chave_cofre }); chave_cofre = undefined;
+          for (const { lote, em } of itens) if (r.recusados?.[lote]) { recusados[lote] = em; motivo = r.recusados[lote]; } else this.fila[lote] = em;
+          for (const [lote, x] of Object.entries(r.mais_novos || {})) this.fila[lote] = x.em; // outro aparelho salvou depois: vale o dele
+          await this._receber(r.mais_novos); this._local();
         }
+        if (chave_cofre) await this._pedirDrive('gravar', { itens: [], chave_cofre }); // registros já enviados, mas sem a chave para o cofre
         const quais = Object.keys(recusados).map((k) => k.split('|').slice(1).join('/'));
-        this.erroDrive = quais.length ? `Guardado neste aparelho; o Google Drive recusou ${quais.length === 1 ? 'o lote' : 'os lotes'} ${quais.slice(0, 5).join(', ')} (${motivo}).` : '';
-      } catch (e) { this.erroDrive = `Guardado neste aparelho; o Google Drive não respondeu (${e.message}).`; }
-      finally { this._indoDrive = null; try { localStorage.setItem(this.chaveDrive, JSON.stringify(this.noDrive)); } catch { /* sem espaço: reenvia depois */ } }
-      // sem resposta (ou login ainda não liberado), tenta de novo sozinho: 1, 2, 4… até de 15 em 15 minutos
+        this.erroDrive = quais.length ? `Guardado neste aparelho; não entrou ${quais.length === 1 ? 'o lote' : 'os lotes'} ${quais.slice(0, 5).join(', ')} (${motivo}).` : '';
+      } catch (e) { this.erroDrive = `Guardado neste aparelho; o envio ainda não foi possível (${e.message}).`; }
+      finally { this._indoDrive = null; this._local(); try { localStorage.setItem(this.chaveDrive, JSON.stringify({ k: this.k, fila: this.fila, banco: this.banco })); } catch { /* sem espaço: reenvia depois */ } }
+      // sem resposta (ou login ainda não liberado), tenta de novo sozinho: 1, 2, 4… até de 15 em 15 minutos; a caminho do banco, confere em 15
       clearTimeout(this._denovo); this._espera = this.erroDrive ? Math.min((this._espera || 30000) * 2, 900000) : 0;
-      if (this.erroDrive) this._denovo = setTimeout(() => this.sincronizarDrive(), this._espera);
+      if (this.erroDrive || this._esperando().length) this._denovo = setTimeout(() => this.sincronizarDrive(), this._espera || 900000);
       this.aoMudar();
       return !this.erroDrive;
     })());
   }
-  de(k) { const r = this.lotes[k]; return r && !r.apagado ? r : null; }
-  todos() { return Object.entries(this.lotes).filter(([, r]) => !r.apagado); }
+  /** Com o cofre aberto, lê também o cadastro das outras contas; com ele fechado, esquece. */
+  async _lerOutras() {
+    if (!cofreAberto()) { if (Object.keys(this.outras).length) { this.outras = {}; this.aoMudar(); } return; }
+    const [codigo, indice] = await Promise.all([codigoCadastrado(), this._pedirBanco('indice')]);
+    if (!codigo) return;
+    let outras = {};
+    for (const login of indice.contas.filter((x) => x !== this.login)) {
+      try {
+        const b = await this._pedirBanco(login); if (!b.chave_cofre) continue;
+        outras = CadastroAssociacao.juntar(outras, await abrirRegistros((await abrirArquivo(deB64(b.chave_cofre), codigo)).k, login, b.lotes));
+      } catch (e) { console.warn('cadastro da conta', login, e.message); }
+    }
+    if (!cofreAberto()) return;
+    this.outras = outras; this.aoMudar();
+  }
+  /** Registro do lote: o desta conta ou, com o cofre aberto, o de outra. */
+  de(k) { const r = this.lotes[k] || this.outras[k]; return r && !r.apagado ? r : null; }
+  todos() { return Object.entries({ ...this.outras, ...this.lotes }).filter(([, r]) => !r.apagado); }
   _local() { try { localStorage.setItem(this.chave, JSON.stringify(this.lotes)); return true; } catch { return false; } }
   /** Junta dois cadastros: em cada lote vale o registro mais recente. */
   static juntar(a, b) { const r = { ...(a || {}) }; for (const [k, v] of Object.entries(b || {})) if (!r[k] || String(v.em) > String(r[k].em)) r[k] = v; return r; }
@@ -175,11 +225,47 @@ export function finalidadeDe(r) {
 /** Telefones, e-mails e nomes do levantamento abrem com a senha do cofre; sem ela, o campo sai vazio, sem aviso. */
 export const contatosAbertos = () => !cofreDisponivel() || cofreAberto();
 
-/** Empresa do levantamento (Receita) como ocupante do lote. */
+/** Nome sem o número do CNPJ ou CPF que a Receita põe na razão social do empresário individual. */
+const semDoc = (t) => String(t || '').replace(/^\d{2}\.\d{3}\.\d{3}\s+/, '').replace(/\s+\d{11}$/, '').trim();
+const titular = (e) => /^\d{2}\.\d{3}\.\d{3}\s|\s\d{11}$/.test(String(e['Razão social'] || '').trim()) || /Titular/i.test(e['Sócios (Receita Federal)'] || '');
+
+/** Empresa do levantamento (Receita) como ocupante do lote. Responsável: o titular ou o primeiro administrador do quadro de sócios. */
 export function ocupanteDaEmpresa(e) {
   const tel = contatosAbertos() ? String(e.Telefone || '').split(/[;/]/)[0].trim() : '';
-  return { tipo: 'comercial', loja: e['Nome fantasia'] || e['Razão social'] || '', nome: '', tel, zap: ehCelular(tel),
+  const socios = contatosAbertos() ? String(e['Sócios (Receita Federal)'] || '').split(/;\s*/).filter(Boolean) : [];
+  const resp = semDoc((socios.find((s) => /Administrador|Titular|Presidente|Diretor/i.test(s)) || '').replace(/\s*\(.*$/, ''));
+  const loja = semDoc(e['Nome fantasia'] || e['Razão social']), nome = resp || (contatosAbertos() && titular(e) ? semDoc(e['Razão social']) : '');
+  return { tipo: 'comercial', loja, nome: nome.toUpperCase() === loja.toUpperCase() ? '' : nome, tel, zap: ehCelular(tel),
     un: (String(e.Complemento || '').match(/\b(sala|loja|apto?|apartamento|casa|box|bloco|andar|quiosque|galp[aã]o)\b\.?\s*[\w-]*/i) || [''])[0].trim(), ...palpiteArea(e['Descrição do CNAE']) };
+}
+
+/** Lote sem empresa, com um só nome e um só telefone no levantamento: esse é o ocupante. Com vários, não dá para saber quem é quem. */
+function ocupanteDoLevantamento(uso, col) {
+  if (!contatosAbertos() || !['residencial', 'comercial', 'misto'].includes(uso)) return [];
+  const so1 = (v, sep) => { const l = String(v || '').split(sep).map((x) => x.trim()).filter(Boolean); return l.length === 1 ? l[0] : l.length ? null : ''; };
+  const loja = uso === 'residencial' ? '' : so1(col('Nomes no levantamento'), ' / '), nome = so1(col('Contatos do levantamento'), ';'), tel = so1(col('Telefones do levantamento'), ';');
+  if (loja === null || nome === null || !(loja || nome)) return [];
+  return [{ tipo: uso, loja, nome: nome.toUpperCase() === loja.toUpperCase() ? '' : nome, tel: tel || '', zap: ehCelular(tel), un: '', area: '', sub: '' }];
+}
+
+const nomeIgual = (t) => semDoc(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+/**
+ * Proprietário ou inquilino: só o que tem prova. `donos` é o cadastro tributário (com o cofre aberto). Vale como prova de
+ * proprietário o mesmo CPF ou CNPJ, ou o mesmo nome completo, entre quem ocupa e o proprietário daquela inscrição. Ser sócio
+ * do ocupante não prova (a empresa é outra pessoa): vira só a dica. Inquilino nenhuma base traz: vem do cadastro da conta.
+ */
+export function vinculoComProva(o, { donos = [], insc = '', imoveis = 1, empresa = null } = {}) {
+  if (o.vinc) return { vinc: o.vinc };
+  const d = insc ? donos.filter((x) => so(x.INSCRICAO) === so(insc)) : donos.length === 1 && imoveis <= 1 ? donos : [];
+  for (const x of d) {
+    const doc = String(x.CPF_CNPJ || '').replace(/\D/g, ''), dono = nomeIgual(x.PROPRIETAR), completo = dono.split(' ').length > 1;
+    const docs = empresa ? [String(empresa.CNPJ || '').replace(/\D/g, ''), (String(empresa['Razão social'] || '').match(/\s(\d{11})$/) || [])[1]] : [];
+    if (doc.length >= 11 && docs.includes(doc)) return { vinc: 'proprietario', prova: 'mesmo CPF ou CNPJ do cadastro da Prefeitura' };
+    const nomes = empresa ? [empresa['Razão social'], titular(empresa) ? o.nome : ''] : [comercio(o) && o.loja ? '' : o.nome];
+    if (completo && nomes.some((n) => n && nomeIgual(n) === dono)) return { vinc: 'proprietario', prova: 'mesmo nome do proprietário no cadastro da Prefeitura' };
+    if (completo && empresa && String(empresa['Sócios (Receita Federal)'] || '').split(';').some((s) => nomeIgual(s.replace(/\(.*$/, '')) === dono)) return { vinc: '', prova: 'um sócio da empresa é o proprietário no cadastro da Prefeitura' };
+  }
+  return { vinc: '' };
 }
 
 /** O que o levantamento já sabe do lote, para o quadro não abrir vazio (a confirmar pela Associação). */
@@ -188,6 +274,6 @@ export function sugestao(extra) {
   const provavel = { morador: 'residencial', comerciante: 'comercial', misto: 'misto' }[String(col('Ocupação provável') || '').trim().toLowerCase()]; // base dos dois bairros
   const uso = /abandonad/i.test(f) ? 'abandonado' : /vago/i.test(f) ? 'vago' : /p[úu]blico/i.test(f) ? 'publico' : /misto/i.test(f) ? 'misto' : /comercial/i.test(f) ? 'comercial' : /residencial|casas/i.test(f) ? 'residencial' : provavel || '';
   const org = ['', 'vago', 'publico', 'abandonado'].includes(uso) ? '' : /condom/i.test(f) ? 'condominio' : (+col('Unid. residenciais') || 0) > 1 ? 'quitinete' : 'individual';
-  const ocupantes = (extra?.empresas || []).slice(0, 60).map(ocupanteDaEmpresa);
+  const daReceita = (extra?.empresas || []).slice(0, 60).map(ocupanteDaEmpresa), ocupantes = daReceita.length ? daReceita : ocupanteDoLevantamento(uso, col);
   return { uso, org, ocupantes };
 }

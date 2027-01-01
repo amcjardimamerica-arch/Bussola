@@ -6,7 +6,7 @@
 // O andar vem do número da unidade (1204 = 12º). Boxes e escaninhos não contam como imóvel.
 // Aqui ficam também o cartão de contato e o formulário do cadastro (proprietário ou inquilino; morador, comerciante ou misto).
 import { el, fmtNum, semAcento } from './util.js';
-import { USOS, ORGS, VINCULOS, PERFIS, AREAS_COMERCIO, comercio, contato, so, ehCelular, fmtTel, finalidadeDe, sugestao, ocupanteDaEmpresa, contatosAbertos } from './cadastrolote.js';
+import { USOS, ORGS, VINCULOS, PERFIS, AREAS_COMERCIO, comercio, contato, so, ehCelular, fmtTel, finalidadeDe, sugestao, ocupanteDaEmpresa, contatosAbertos, vinculoComProva } from './cadastrolote.js';
 
 const t = (v) => String(v ?? '').trim();
 const rotulo = (lista, k) => lista.find(([x]) => x === k)?.[1] || '';
@@ -16,17 +16,18 @@ const NS = 'http://www.w3.org/2000/svg';
 const CASA = 'M3 11.5 12 4l9 7.5M5.500 10v10h13V10M10 20v-6h4v6';
 const LOJA = 'M4 10v10h16V10M3 9.500 5 4h14l2 5.500a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM9 20v-5h6v5';
 const TRACOS = {
+  estrela: 'M12 3l2.700 5.900 6.300.700-4.700 4.300 1.300 6.300L12 17l-5.600 3.200 1.300-6.300L3 9.600l6.300-.700z',
   copiar: 'M9 9h11v11H9zM5 15H4V4h11v1', rua: 'M4 20 8 4M20 20 16 4M12 5v2M12 11v2M12 17v2', editar: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', poligono: 'M5 8l8-4 6 6-3 9-9 1z',
   residencial: CASA, comercial: LOJA, misto: 'M2.500 12 8 7l5.500 5M4 11v9h8v-9M15 20h6V5h-8v1.500M17 9h1M17 13h1M7 20v-4h2v4',
   publico: 'M3 9l9-5 9 5zM5 9v9M10 9v9M14 9v9M19 9v9M3 20h18', vago: 'M4 4h16v16H4zM4 20 20 4', abandonado: 'M3 11.500 12 4l9 7.500M5.500 10v10h13V10M9 12l6 6M15 12l-6 6',
-  proprietario: 'M14.500 9.500a4.500 4.500 0 1 0-3.300 4.300L13 15.600h2.500V18H18v2.500h3v-3.300l-6.700-6.700M9 8.500h.01', inquilino: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h4',
+  proprietario: 'M14.500 9.500a4.500 4.500 0 1 0-3.300 4.300L13 15.600h2.500V18H18v2.500h3v-3.300l-6.700-6.700M9 8.500h.01', inquilino: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h4', verificar: 'M8.500 9a3.500 3.500 0 1 1 5.300 3c-1.100.700-1.800 1.300-1.800 2.700M12 18.500h.01',
 };
 export function icone(nome, classe = 'pl-ic') {
   const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', classe); s.setAttribute('aria-hidden', 'true');
   const p = document.createElementNS(NS, 'path'); p.setAttribute('d', TRACOS[nome] || ''); s.append(p); return s;
 }
 /** Cores dos botões do cadastro: uso do imóvel nas cores do mapa; vínculo em azul (proprietário) e roxo (inquilino). */
-export const COR_CADASTRO = { residencial: '#53c800', comercial: '#e60000', misto: '#ffa500', publico: '#ffff00', vago: '#111315', abandonado: '#6d4c41', proprietario: '#2196f3', inquilino: '#b26bff' };
+export const COR_CADASTRO = { residencial: '#53c800', comercial: '#e60000', misto: '#ffa500', publico: '#ffff00', vago: '#111315', abandonado: '#6d4c41', proprietario: '#2196f3', inquilino: '#b26bff', verificar: '#8d949b' };
 const COR_BLOCO = { ...COR_CADASTRO, comercial: '#c40d0d' };
 /** Texto escuro ou claro, o que tiver mais contraste com o fundo. */
 export function textoSobre(cor) {
@@ -56,6 +57,7 @@ export function lerUnidade(nome, complemento = '', tipo = '') {
   const num = m ? +m[1] : null, andar = tipo !== 'Casa' && m && m[1].length >= 3 && num >= 100 && num < 6100 ? Math.floor(num / 100) : null;
   return { nome: t(nome), tipo, num, letra: m?.[2] || '', bloco: b?.[1] || '', torre: /TORRE|TR[\s.:-]*\d/.test(`${s} ${c}`), andar, rot: final ? final[1] : m ? m[1] + (m[2] || '') : t(nome).replace(/^\D{3,}\s/, '').slice(0, 6) };
 }
+const temDado = (o) => !!(o.nome || o.loja || o.tel || o.cnpj || o.assoc);
 const mesma = (u, o) => { // o ocupante é desta unidade?
   if (o.insc && u.insc) return t(o.insc) === t(u.insc); // duas unidades podem ter o mesmo nome no lote
   if (!t(o.un)) return false;
@@ -92,20 +94,23 @@ export function linhasDaFachada(unidades, porLinha = 5) {
  * unidades: unidadesDoLote(); condominio: o lote é condomínio pelos dados oficiais; finalidade e cor: as do mapa.
  * Devolve o elemento, com `.editar()` para abrir o formulário.
  */
-export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidades = [], condominio = false, nome = '', finalidade = '', cor = '#2196f3', ocupantes = null, ci = '', aoSalvar = () => {} }) {
+export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidades = [], condominio = false, nome = '', finalidade = '', cor = '#2196f3', ocupantes = null, donos = [], ci = '', aoSalvar = () => {} }) {
   const caixa = el('section', { class: 'pl-quadro', 'aria-label': 'Ocupação do lote' });
-  let escolhida = null, mostrarTodos = false, blocoAtual = null, busca = '';
+  let noAlvo = -1, escolhida = null, mostrarTodos = false, blocoAtual = null, busca = '';
   const lerRegistro = () => { const salvo = cadastro?.de(chave) || null; return { salvo, r: salvo || { ...sugestao(extra), ...(ocupantes ? { ocupantes } : {}) } }; };
 
   /** Imóveis e ocupantes do lote, com o que a conta cadastrou em primeiro lugar. */
   const modelo = () => {
     const { salvo, r } = lerRegistro(), empresas = extra?.empresas || [], ocup = [...(r.ocupantes || [])];
     const un = unidades.map((u) => ({ ...u, ocup: [] })), gerais = [];
-    for (const o of ocup) {
-      const i = salvo ? -1 : (extra ? ocup.indexOf(o) : -1), cnpj = i >= 0 ? empresas[i]?.CNPJ : '';
-      const dona = un.find((u) => (cnpj && u.cnpjs.includes(cnpj)) || mesma(u, o));
-      if (dona) dona.ocup.push({ ...o, email: i >= 0 ? mail(empresas[i]) : '', cnpj }); else gerais.push({ ...o, email: i >= 0 ? mail(empresas[i]) : '', cnpj });
-    }
+    ocup.forEach((o, pos) => {
+      // empresa da Receita: pela ordem da sugestão ou, no que a conta gravou, pelo CNPJ guardado no ocupante
+      const e = salvo ? (o.cnpj ? empresas.find((x) => x.CNPJ === o.cnpj) : null) : extra ? empresas[pos] : null, cnpj = e?.CNPJ || o.cnpj || '';
+      const x = { ...o, email: e ? mail(e) : '', cnpj, pos };
+      if (salvo && e && !o.nome && !o.loja) { const c = ocupanteDaEmpresa(e); Object.assign(x, { loja: c.loja, nome: c.nome, tel: o.tel || c.tel }); }
+      const dona = (salvo && un.find((u) => mesma(u, o))) || un.find((u) => (cnpj && u.cnpjs.includes(cnpj)) || mesma(u, o));
+      (dona ? dona.ocup : gerais).push(x);
+    });
     const ehCond = salvo?.org ? salvo.org === 'condominio' : condominio || un.length > 5;
     if (salvo && ehCond) for (const o of gerais.filter((x) => lerUnidade(x.un).num !== null)) { // unidade que só existe no cadastro da conta
       const u = un.find((x) => mesma(x, o)) || un[un.push({ ...lerUnidade(o.un), insc: '', area: 0, cnpjs: [], ocup: [] }) - 1]; u.ocup.push(o); gerais.splice(gerais.indexOf(o), 1);
@@ -116,14 +121,38 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
       for (const e of empresas) { if (!e.CNPJ || jaEm.has(e.CNPJ)) continue; const u = un.find((x) => x.cnpjs.includes(e.CNPJ)); const o = { ...ocupanteDaEmpresa(e), email: mail(e), cnpj: e.CNPJ };
         if (u) { if (!salvo || !(salvo.ocupantes || []).some((x) => mesma(u, x))) u.ocup.push(o); } else if (!gerais.some((g) => g.cnpj === e.CNPJ)) gerais.push(o); }
     }
+    // proprietário ou inquilino: só com prova; sem ela, "verificar"
+    const porCnpj = new Map(empresas.map((e) => [e.CNPJ, e]));
+    for (const u of [...un, { ocup: gerais, insc: '' }]) for (const o of u.ocup) Object.assign(o, (({ vinc, prova }) => ({ vinc, _prova: prova || '' }))(vinculoComProva(o, { donos, insc: u.insc || o.insc || '', imoveis: unidades.length, empresa: o.cnpj ? porCnpj.get(o.cnpj) || null : null })));
     return { salvo, r, un, gerais, fachada };
   };
+  const vinculo = (o) => (o.vinc ? marca(o.vinc, rotulo(VINCULOS, o.vinc)) : marca('verificar', 'verificar'));
 
   // ---------------------------------------------------------------- cartão de contato
   const nomeDe = (o) => (comercio(o) ? o.loja || o.nome : o.nome || o.loja) || 'Nome não informado';
-  const umOcupante = (o) => el('div', { class: 'pl-pessoa' },
-    el('strong', { class: 'pl-nome' }, nomeDe(o)),
-    el('div', { class: 'pl-marcas' }, marca(o.tipo || 'residencial', rotulo(PERFIS, o.tipo || 'residencial')), marca(o.vinc, rotulo(VINCULOS, o.vinc))),
+  /** Associado: marca a pessoa e acende a estrela do lote no mapa; outro clique apaga. */
+  const botaoAssociado = (o, u) => (cadastro ? el('button', { class: 'pl-assoc', type: 'button', 'aria-pressed': String(!!o?.assoc), title: o?.assoc ? 'Retirar a marca de associado' : 'Marcar como associado', onclick: () => associar(o, u) }, icone('estrela'), 'Associado') : null);
+  const associar = (o, u) => {
+    const m = modelo(), usa = m.salvo || !m.fachada; // na Fachada sem cadastro, as empresas da Receita não entram todas no registro
+    const base = structuredClone(m.salvo || { auto: true, obs: '', ocupantes: usa ? m.r.ocupantes || [] : [] });
+    if (!m.salvo && usa) base.ocupantes.forEach((x, i) => { const c = extra?.empresas?.[i]?.CNPJ; if (c) x.cnpj = c; });
+    const limpo = ({ email, pos, _prova, vinc, ...x }) => ({ ...x, vinc: _prova ? '' : vinc || '', // o vínculo por prova é recalculado, não gravado
+      ...(u && !u.geral ? { un: u.nome, ...(u.insc ? { insc: u.insc } : {}) } : {}) });
+    let alvo = o && usa && o.pos !== undefined ? base.ocupantes[o.pos] : null;
+    if (!alvo && o) { // empresa que a Receita registra nesta unidade: as vizinhas de sala entram junto, para não sumirem do cartão
+      const juntas = (u && !u.geral ? u.ocup.filter((x) => x.pos === undefined || !usa) : [o]).map((x) => [x, limpo(x)]);
+      base.ocupantes.push(...juntas.map(([, x]) => x)); alvo = juntas.find(([x]) => x === o)[1];
+    }
+    if (!alvo) { alvo = limpo({ tipo: u?.tipo === 'Sala' || u?.tipo === 'Loja' ? 'comercial' : 'residencial', un: '', nome: '', tel: '', zap: true, vinc: '', soEstrela: true }); base.ocupantes.push(alvo); }
+    if (alvo.assoc) { delete alvo.assoc; if (alvo.soEstrela && !alvo.nome && !alvo.loja && !alvo.tel && !alvo.obs && !alvo.vinc) base.ocupantes.splice(base.ocupantes.indexOf(alvo), 1); } else alvo.assoc = true;
+    const registro = { ...base, uso: base.uso || '', org: base.org || '', ci: String(ci || ''), endereco: extra?.endereco || '' };
+    cadastro.salvar(chave, registro); if (!m.fachada) noAlvo = base.ocupantes.indexOf(alvo);
+    ver(); aoSalvar(registro); caixa.querySelector(`.pl-assoc[aria-pressed=${!!alvo.assoc}]`)?.focus({ preventScroll: true });
+  };
+  const umOcupante = (o, u = null) => el('div', { class: 'pl-pessoa' },
+    el('strong', { class: 'pl-nome' }, nomeDe(o)), botaoAssociado(o, u),
+    el('div', { class: 'pl-marcas' }, marca(o.tipo || 'residencial', rotulo(PERFIS, o.tipo || 'residencial')), vinculo(o)),
+    o._prova ? el('span', { class: 'pl-sub' }, o._prova[0].toUpperCase() + o._prova.slice(1)) : null,
     comercio(o) && o.area ? el('span', { class: 'pl-sub' }, [o.area, o.sub].filter(Boolean).join(' · ')) : null,
     comercio(o) && o.loja && o.nome ? el('span', { class: 'pl-sub' }, `Responsável: ${o.nome}`) : null,
     o.cnpj ? el('span', { class: 'pl-sub' }, `CNPJ ${o.cnpj}`) : null,
@@ -132,10 +161,10 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     so(o.tel) ? el('div', { class: 'pl-fones' }, contato(o.tel, false), o.zap ? contato(o.tel, true, 'WhatsApp') : null) : null);
   const cartao = ({ papel, lista, u = null, vazio = 'Sem cadastro', outros = [] }) => el('section', { class: 'pl-cartao', 'aria-live': 'polite' },
     papel ? el('small', {}, papel) : null,
-    lista.length ? lista.slice(0, 40).map(umOcupante) : el('strong', { class: 'pl-nome' }, vazio),
+    lista.length ? lista.slice(0, 40).map((o) => umOcupante(o, u)) : [el('strong', { class: 'pl-nome' }, vazio), botaoAssociado(null, u)],
     lista.length > 40 ? el('small', {}, `e mais ${lista.length - 40}`) : null,
     u?.insc ? el('small', {}, `Inscrição de IPTU ${u.insc}`) : null,
-    outros.length ? el('details', { class: 'pl-outros' }, el('summary', {}, `${fmtNum(outros.length)} ${outros.length === 1 ? 'empresa' : 'empresas'} sem unidade identificada`), outros.slice(0, 200).map(umOcupante)) : null,
+    outros.length ? el('details', { class: 'pl-outros' }, el('summary', {}, `${fmtNum(outros.length)} ${outros.length === 1 ? 'empresa' : 'empresas'} sem unidade identificada`), outros.slice(0, 200).map((o) => umOcupante(o, u))) : null,
     cadastro && u ? el('button', { class: 'botao', type: 'button', onclick: () => editar(u) }, lista.length ? 'Editar cadastro' : 'Cadastrar ocupante') : null);
   const papelDe = (u) => [u.nome, u.andar !== null ? `${u.andar}º andar` : '', u.area ? `${fmtNum(Math.round(u.area))} m²` : ''].filter(Boolean).join(' · ');
 
@@ -143,14 +172,16 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
   const desenharQuadra = ({ salvo, r, un, gerais }) => {
     // os imóveis com ocupante primeiro; os que faltam cadastrar depois
     const blocos = [...un.flatMap((u) => (u.ocup.length ? u.ocup.map((o) => ({ u, o })) : [{ u, o: null }])), ...gerais.map((o) => ({ u: null, o }))].sort((a, b) => !a.o - !b.o);
-    if (!blocos.length) { // lote sem imóvel separado nem ocupante: um bloco só
+    const so1 = blocos.length === 1 && blocos[0].o, casca = so1 && so1.soEstrela && !un.length && !so1.nome && !so1.loja && !so1.tel ? so1 : null; // só a marca de associado
+    if (!blocos.length || casca) { // lote sem imóvel separado nem ocupante: um bloco só
       const fixo = ['vago', 'publico', 'abandonado'].includes(r.uso) || /vago|p[úu]blico|religioso|pra[çc]a|abandonad|n[ãa]o identificad/i.test(finalidade);
       const fundo = !fixo ? '' : salvo ? COR_BLOCO[r.uso] || cor : cor, tipo = (salvo && finalidadeDe(r)) || finalidade || rotulo(USOS, r.uso);
       caixa.append(el('div', { class: 'pl-quadra' }, el(cadastro ? 'button' : 'div', { type: cadastro ? 'button' : null, class: `pl-bloco unico${fixo ? '' : ' vazio'}`, style: fixo ? `background:${fundo};color:${textoSobre(fundo)}` : '', onclick: cadastro ? () => editar() : null },
         el('span', { class: 'pl-un' }, nome || (fixo ? '' : finalidade)), el('strong', {}, fixo ? tipo : 'Sem cadastro'),
-        cadastro ? el('span', {}, fixo ? 'Editar cadastro' : 'Cadastrar ocupante') : null, cadastro && !fixo ? el('span', { class: 'pl-pe', 'aria-hidden': 'true' }, '+') : null)));
+        cadastro ? el('span', {}, fixo ? 'Editar cadastro' : 'Cadastrar ocupante') : null, cadastro && !fixo ? el('span', { class: 'pl-pe', 'aria-hidden': 'true' }, '+') : null)), botaoAssociado(casca, null));
       return;
     }
+    if (noAlvo >= 0) { const i = blocos.findIndex((b) => b.o?.pos === noAlvo); noAlvo = -1; if (i >= 0) { escolhida = i; if (i > 3) mostrarTodos = true; } }
     if (escolhida === null || escolhida >= blocos.length) escolhida = Math.max(0, blocos.findIndex((b) => b.o));
     const limite = mostrarTodos ? blocos.length : blocos.length > 4 ? 4 : blocos.length;
     const grade = el('div', { class: 'pl-quadra' });
@@ -159,7 +190,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
       grade.append(el('button', { type: 'button', class: `pl-bloco${o ? '' : ' vazio'}${blocos.length === 1 ? ' unico' : ''}`, style: f ? `background:${f};color:${textoSobre(f)}` : '', 'aria-pressed': String(i === escolhida),
         onclick: () => { if (!o && cadastro) { editar(u); return; } escolhida = i; ver(`.pl-bloco:nth-child(${i + 1})`); } },
       el('span', { class: 'pl-un' }, u?.nome || o?.un || (o ? rotulo(PERFIS, uso) : '')), el('strong', {}, o ? nomeDe(o) : 'Sem cadastro'),
-      el('span', {}, o ? (comercio(o) && o.area ? [o.area, o.sub].filter(Boolean).join(' · ') : rotulo(VINCULOS, o.vinc)) : cadastro ? 'Cadastrar ocupante' : ''),
+      el('span', {}, o ? (comercio(o) && o.area ? [o.area, o.sub].filter(Boolean).join(' · ') : rotulo(VINCULOS, o.vinc) || el('span', { class: 'pl-ver' }, 'verificar')) : cadastro ? 'Cadastrar ocupante' : ''),
       o ? el('span', { class: 'pl-pe' }, so(o.tel) ? fmtTel(o.tel) : '') : cadastro ? el('span', { class: 'pl-pe', 'aria-hidden': 'true' }, '+') : null));
     });
     caixa.append(grade);
@@ -227,7 +258,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     caixa.textContent = ''; caixa.classList.remove('editando');
     if (m.fachada) desenharFachada(m); else desenharQuadra(m);
     if (m.r.obs) caixa.append(el('p', { class: 'nota' }, m.r.obs));
-    if (m.salvo?.em) caixa.append(el('small', { class: 'cl-rodape' }, `Atualizado em ${new Date(m.salvo.em).toLocaleDateString('pt-BR')}. ${cadastro.situacaoDrive}`));
+    if (m.salvo?.em) caixa.append(el('small', { class: 'cl-rodape' }, `Atualizado em ${new Date(m.salvo.em).toLocaleDateString('pt-BR')}. ${cadastro.situacaoDe(chave)}`));
     caixa.dataset.modo = m.fachada ? 'fachada' : 'quadra';
     if (foco) caixa.querySelector(foco)?.focus({ preventScroll: true });
   };
@@ -238,7 +269,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     if (!cadastro) return;
     const m = modelo();
     if (m.fachada && !u) u = escolhida || { nome: 'Administração', ocup: m.gerais, geral: true };
-    const base = structuredClone(m.salvo || { ...sugestao(extra), ...(m.fachada ? { ocupantes: [] } : {}) });
+    const base = structuredClone(m.salvo?.auto ? { ...m.salvo, ...(({ uso, org }) => ({ uso, org }))(sugestao(extra)) } : m.salvo || { ...sugestao(extra), ...(m.fachada ? { ocupantes: [] } : {}) });
     const r = { uso: base.uso || '', org: base.org || (m.fachada ? 'condominio' : ''), obs: base.obs || '', ocupantes: base.ocupantes || [] };
     const nova = (un = '', insc = '') => ({ ...(insc ? { insc } : {}), tipo: r.uso === 'comercial' ? 'comercial' : r.uso === 'misto' && !u ? 'misto' : 'residencial', un, nome: '', tel: '', zap: true, vinc: '' });
     let foco = null;
@@ -246,7 +277,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
       const daqui = r.ocupantes.filter((o) => (u.geral ? !m.un.some((x) => mesma(x, o)) : mesma(u, o))); // administração: quem não é de nenhuma unidade
       if (m.fachada) {
         foco = new Set(daqui);
-        if (!foco.size) for (const o of u.ocup.filter((x) => !u.geral && x.cnpj).slice(0, 10)) { const { email, cnpj, ...limpo } = o; const c = { ...limpo, un: u.nome, ...(u.insc ? { insc: u.insc } : {}) }; r.ocupantes.push(c); foco.add(c); }
+        if (!foco.size) for (const o of u.ocup.filter((x) => !u.geral && x.cnpj).slice(0, 10)) { const { email, pos, ...limpo } = o; const c = { ...limpo, un: u.nome, ...(u.insc ? { insc: u.insc } : {}) }; r.ocupantes.push(c); foco.add(c); }
       }
       if (!daqui.length && !foco?.size) { const o = { ...nova(u.nome, u.insc), ...(u.tipo === 'Sala' || u.tipo === 'Loja' ? { tipo: 'comercial' } : {}) }; r.ocupantes.push(o); foco?.add(o); }
     }
@@ -287,13 +318,13 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
       const faltam = foco ? [] : unidades.filter((x) => !r.ocupantes.some((o) => mesma(x, o)));
       lista.append(el('div', { class: 'linha-botoes' }, el('button', { class: 'botao-texto', type: 'button', onclick: () => { const o = nova(foco ? u.nome : '', foco ? u.insc : ''); r.ocupantes.push(o); foco?.add(o); montar(); } }, '+ Incluir ocupante'),
         faltam.length && r.org !== 'individual' ? el('button', { class: 'botao-texto', type: 'button', onclick: () => {
-          r.ocupantes = r.ocupantes.filter((o) => o.nome || o.loja || o.tel || o.un); r.ocupantes.push(...faltam.map((x) => nova(x.nome, x.insc))); montar(); } }, `Trazer as ${faltam.length} unidades do cadastro`) : null));
+          r.ocupantes = r.ocupantes.filter((o) => temDado(o) || o.un); r.ocupantes.push(...faltam.map((x) => nova(x.nome, x.insc))); montar(); } }, `Trazer as ${faltam.length} unidades do cadastro`) : null));
     };
     const doLote = [botoes('Ocupação do lote', USOS, r, 'uso', { livre: true, muda: montar }), botoes('Organização', ORGS, r, 'org', { livre: true, muda: montar })];
     caixa.append(...(foco ? [] : doLote), lista, ...(foco ? [el('details', { class: 'pl-linha' }, el('summary', {}, el('span', {}, 'Dados do lote inteiro')), el('div', { class: 'secao-corpo' }, ...doLote, texto(r, 'obs', 'Observações do lote')))] : [texto(r, 'obs', 'Observações do lote')]),
       el('div', { class: 'linha-botoes cl-acoes' }, el('button', { class: 'botao destaque', type: 'button', onclick: async () => {
-        const ocup = r.ocupantes.filter((o) => !(foco?.has(o) && u.geral) || o.nome || o.loja || o.tel).map(({ _zap, ...o }) => ({ ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])), tel: so(o.tel) }))
-          .filter((o) => o.nome || o.loja || o.tel || o.un);
+        const ocup = r.ocupantes.filter((o) => !(foco?.has(o) && u.geral) || temDado(o)).map((o) => ({ ...Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('_') && k !== 'email' && k !== 'pos').map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])), tel: so(o.tel) }))
+          .filter((o) => temDado(o) || o.un);
         // ocupação do lote em branco: vem dos ocupantes (moradores e comerciantes juntos = misto)
         const tipos = new Set(ocup.map((o) => o.tipo || 'residencial')), uso = r.uso || (!ocup.length ? '' : tipos.size > 1 ? 'misto' : [...tipos][0]);
         const limpo = { uso, org: r.org, obs: r.obs.trim(), ci: String(ci || ''), endereco: extra?.endereco || '', ocupantes: ocup };

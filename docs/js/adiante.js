@@ -1,4 +1,4 @@
-// Imagem da chegada pedida antes (1.101.0). Logo que a página abre — ainda na tela de carregamento —, o satélite do lugar
+// Imagem da chegada pedida antes (1.103.0). Logo que a página abre — ainda na tela de carregamento —, o satélite do lugar
 // onde a animação termina já começa a baixar, do geral para o detalhe. Quando o globo pede esses blocos, recebe os que já
 // chegaram. A lista de blocos sai da mesma conta que o Cesium faz para a câmera do fim da animação.
 import { CFG } from './config.js';

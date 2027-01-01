@@ -148,7 +148,7 @@ async function iniciar() {
   catalogo.bairros = bairros.bairros; // nomes de bairro no mapa desenhado
   const territorio = new Territorio(geo);
   const hash = lerHash();
-  // 1.101.0: o relevo e a imagem de onde a animação termina começam a baixar já, antes de o globo ser montado (e depois dos
+  // 1.103.0: o relevo e a imagem de onde a animação termina começam a baixar já, antes de o globo ser montado (e depois dos
   // arquivos acima, que são o que falta para a animação começar)
   const chegou = adiantarAbertura(territorio, { visao: hash.v, satelite: !hash.b || hash.b === 'satelite', relevo: hash.r !== '0' });
 
@@ -737,9 +737,9 @@ async function iniciar() {
     // 1.91: o botão leva o nome da associação do login (associacoes.json → botao)
     const nome = a.botao || a.nome, b = $('[data-painel="levantamento"]'), sec = $('#painel > [data-secao="levantamento"]');
     b.title = nome; b.setAttribute('aria-label', nome); sec.dataset.titulo = nome; if (!sec.hidden) $('#painel-titulo').textContent = nome;
-    chegou.then(() => levantamento.precarregar()); // primeiro o mapa da chegada (1.101.0)
+    chegou.then(() => levantamento.precarregar()); // primeiro o mapa da chegada (1.103.0)
   }).catch(() => {});
-  // 1.101.0: o relevo entra antes da animação. Ligado depois dela, o globo jogava fora a imagem pronta e carregava tudo de novo.
+  // 1.103.0: o relevo entra antes da animação. Ligado depois dela, o globo jogava fora a imagem pronta e carregava tudo de novo.
   // A animação não espera: se o relevo ainda estiver chegando, entra no meio dela.
   const comRelevo = hash.r !== '0' ? ligarRelevo(true) : null;
   estadoAbertura('Pronto. Voando até Goiânia…');

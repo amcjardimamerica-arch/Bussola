@@ -721,6 +721,7 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
 .pl-bloco .pl-un { font-weight: 600; min-height: 1.3em; }
 .pl-bloco strong { margin-top: 8px; font-size: 15px; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .pl-bloco .pl-pe { font-weight: 600; font-variant-numeric: tabular-nums; min-height: 1.3em; align-self: end; }
+.pl-ver { display: inline-block; padding: 1px 7px; border-radius: 5px; background: #8d949b; color: #101418; font-weight: 600; }
 .pl-bloco.vazio { background: none; border: 1.5px dashed #7d858d; color: var(--texto-2); }
 .pl-bloco.vazio strong { color: var(--texto); }
 .pl-bloco.vazio .pl-pe { font-size: 20px; line-height: 1; font-weight: 400; }
@@ -905,3 +906,20 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
   body:has(#painel > [data-secao="levantamento"]:not([hidden])):has(#painel:not([hidden])) .botao-sair { display: none; }
   .mu-so, .mu-pisca { min-width: 38px; height: 36px; }
 }
+
+/* 1.101: associado — botão no cartão da pessoa e estrela que brilha sobre o lote */
+.pl-assoc { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px 0 9px; border: 1.5px solid #8a7a3c; border-radius: 17px; background: none; color: var(--texto); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.pl-assoc .pl-ic { width: 19px; height: 19px; color: #ffd54a; }
+.pl-assoc:hover { border-color: #ffd54a; }
+.pl-assoc[aria-pressed=true] { background: #ffd54a; border-color: #ffd54a; color: #2a2000; }
+.pl-assoc[aria-pressed=true] .pl-ic { color: #2a2000; fill: #2a2000; }
+.pl-quadro > .pl-assoc { align-self: flex-start; }
+#estrelas { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
+.estrela { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.estrela[hidden] { display: none; }
+.estrela::before { content: ''; position: absolute; left: -46px; top: -46px; width: 92px; height: 92px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 236, 150, .95) 0, rgba(255, 205, 50, .6) 32%, rgba(255, 190, 20, 0) 70%); animation: estrela-halo 1.8s ease-in-out infinite; }
+.estrela svg { position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; fill: #ffd21f; stroke: #5a3d00; stroke-width: 1.3; stroke-linejoin: round; animation: estrela-brilho 1.8s ease-in-out infinite; }
+@keyframes estrela-halo { 0%, 100% { opacity: .35; transform: scale(.7); } 50% { opacity: 1; transform: scale(1.15); } }
+@keyframes estrela-brilho { 0%, 100% { fill: #ffc400; transform: scale(.92); } 50% { fill: #fff3b0; transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .estrela::before, .estrela svg { animation: none; } }

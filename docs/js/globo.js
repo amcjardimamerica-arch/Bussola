@@ -49,7 +49,7 @@ async function lerGradeRelevo() {
   return { ...meta, alt };
 }
 
-// 1.101.0: o relevo e o satélite do lugar de chegada começam a baixar com a página, antes de o globo existir.
+// 1.103.0: o relevo e o satélite do lugar de chegada começam a baixar com a página, antes de o globo existir.
 const ADIANTE = { grade: null, satelite: null };
 const CHEGADA = { dist: 14000, pitch: -52 };
 const novoSatelite = () => new Cesium.UrlTemplateImageryProvider({ url: CFG.satelite.url, maximumLevel: CFG.satelite.nivelMaximo, credit: CFG.satelite.credito,
