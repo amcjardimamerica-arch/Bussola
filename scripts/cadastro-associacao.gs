@@ -1,27 +1,24 @@
 /**
- * Cadastro dos lotes da Associação no Google Drive — Google Apps Script (Bússola 1.95).
+ * Passagem do cadastro dos lotes: painel da Bússola -> Google Drive -> banco da Bússola (versão 1.101).
  *
- * Cada login grava e lê só os próprios lotes. Os dados ficam numa planilha do seu Google Drive, criada sozinha na
- * primeira gravação com o nome "Bússola — cadastro dos lotes":
- *   aba "lotes"      uma linha por lote (a coluna "dados" é a que o sistema lê de volta);
- *   aba "ocupantes"  uma linha por ocupante, para consulta e para alimentar o banco de dados principal;
- *   aba "logins"     quem pode usar. Um login novo aparece com a coluna "liberado" vazia: escreva SIM para liberar.
+ * O registro chega aqui já cifrado pelo navegador de quem o preencheu e espera na aba "passagem". De tempos em tempos o
+ * sistema o grava no banco da Bússola (scripts/receber_cadastros.py); este script só o apaga depois de ler, no site, o mesmo
+ * registro gravado. O que foi alterado nesse meio tempo é outro registro e continua na fila.
+ * Aba "logins": quem pode enviar. Um login novo aparece com a coluna "liberado" vazia: escreva SIM para liberar.
  *
- * Instalação (uma vez, na conta Google da Associação):
- *  1. Abra script.google.com → Novo projeto. Apague o conteúdo, cole este arquivo inteiro e salve.
- *  2. Implantar → Nova implantação → tipo "App da Web":
- *       Executar como: Eu      Quem pode acessar: Qualquer pessoa
- *     Autorize e copie o endereço que termina em /exec.
- *  3. Envie esse endereço no chat, para ser colocado no sistema (docs/js/config.js, cadastroAssociacao.url).
- *  4. Entre na Bússola, salve um lote, abra a planilha e escreva SIM na linha do seu login (aba "logins").
+ * Instalação ou atualização (na conta Google da Associação):
+ *  1. Abra o projeto em script.google.com, apague o conteúdo, cole este arquivo inteiro e salve.
+ *  2. Escolha a função "preparar" na barra de cima, clique em Executar e autorize.
+ *  3. Implantar → Gerenciar implantações → lápis (Editar) → Versão: Nova versão → Implantar. O endereço /exec não muda.
+ *     (Na primeira instalação: Nova implantação → App da Web → Executar como: Eu; Quem pode acessar: Qualquer pessoa.)
  *
- * Segurança: o sistema não envia a senha, e sim uma chave derivada dela; aqui fica só o resumo SHA-256 dessa chave.
+ * O sistema não envia a senha, e sim uma chave derivada dela; aqui fica só o resumo SHA-256 dessa chave.
  * Se o login trocar de senha, apague o conteúdo de "resumo" e de "liberado" na linha dele e libere de novo.
  */
+const SITE = 'https://amcjardimamerica-arch.github.io/Bussola/data/bairros/cadastros/';
 const ABAS = {
   logins: ['login', 'resumo', 'liberado', 'primeiro_acesso'],
-  lotes: ['login', 'lote_chave', 'atualizado_em', 'bairro', 'quadra', 'lote', 'inscricao', 'endereco', 'ocupacao', 'organizacao', 'observacao', 'dados'],
-  ocupantes: ['login', 'lote_chave', 'bairro', 'quadra', 'lote', 'inscricao', 'ocupacao', 'organizacao', 'unidade', 'vinculo', 'nome', 'comercio', 'loja', 'area', 'subarea', 'contato', 'whatsapp', 'observacao', 'atualizado_em'],
+  passagem: ['login', 'lote_chave', 'atualizado_em', 'registro_cifrado'],
 };
 
 function planilha_() {
@@ -36,7 +33,7 @@ function aba_(nome) {
   let a = pl.getSheetByName(nome);
   if (!a) {
     a = pl.insertSheet(nome);
-    a.getRange(1, 1, a.getMaxRows(), ABAS[nome].length).setNumberFormat('@'); // tudo como texto: telefone não vira número
+    a.getRange(1, 1, a.getMaxRows(), ABAS[nome].length).setNumberFormat('@'); // tudo como texto
     a.getRange(1, 1, 1, ABAS[nome].length).setValues([ABAS[nome]]).setFontWeight('bold');
     a.setFrozenRows(1);
   }
@@ -52,14 +49,25 @@ function txt_(v, max) {
   const s = v === undefined || v === null ? '' : String(v).slice(0, max || 500);
   return /^[=+\-@]/.test(s) ? "'" + s : s;
 }
-function resumo_(chave) {
-  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, chave).map((b) => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+function resumo_(texto) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, texto).map((b) => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+}
+/** Chave aleatória da conta, criada uma vez: cifra e abre só os registros dela. */
+function chaveDaConta_(login) {
+  const p = PropertiesService.getScriptProperties(), nome = 'K_' + login;
+  let k = p.getProperty(nome);
+  if (!k) {
+    const acaso = Array.from({ length: 4 }, () => Utilities.getUuid()).join('');
+    k = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, acaso)).replace(/=+$/, '');
+    p.setProperty(nome, k);
+  }
+  return k;
 }
 
 /** Confere o login. Login novo entra na lista e espera a liberação de quem cuida da planilha. */
 function conferir_(r) {
   const login = String(r.login || '').toLowerCase().slice(0, 80), chave = String(r.chave || '');
-  if (!login || !/^[0-9a-f]{64}$/.test(chave)) throw new Error('acesso incompleto');
+  if (!/^[a-z0-9][a-z0-9._-]*$/.test(login) || !/^[0-9a-f]{64}$/.test(chave)) throw new Error('acesso incompleto');
   const a = aba_('logins'), linhas = a.getDataRange().getValues(), resumo = resumo_(chave);
   const i = linhas.findIndex((l, k) => k > 0 && String(l[0]) === login);
   if (i < 0) {
@@ -73,43 +81,99 @@ function conferir_(r) {
   return login;
 }
 
-function gravar_(login, chaveLote, d) {
-  const partes = String(chaveLote || '').split('|'); // "bairro|quadra|lote"
-  if (partes.length !== 3) throw new Error('lote inválido');
-  const local = partes.map((p) => txt_(p)), uso = txt_(d.uso), org = txt_(d.org);
-  const json = JSON.stringify(d);
-  if (json.length > 48000) throw new Error('cadastro do lote grande demais para uma célula');
-  const lote = txt_(chaveLote, 120), em = txt_(d.em, 30), a = aba_('lotes'), linhas = a.getDataRange().getValues();
-  const i = linhas.findIndex((l, k) => k > 0 && l[0] === login && String(l[1]) === lote);
-  if (i > 0 && String(linhas[i][2]) > String(d.em || '')) return; // já há um mais novo, de outro aparelho
-  const linha = [login, lote, em, ...local, txt_(d.ci), txt_(d.endereco), uso, org, txt_(d.obs, 2000), json];
-  // ocupantes: retira os do lote e coloca os atuais
-  const o = aba_('ocupantes'), atuais = o.getDataRange().getValues();
-  folga_(o, (d.ocupantes || []).length);
-  for (let k = atuais.length - 1; k > 0; k--) if (atuais[k][0] === login && String(atuais[k][1]) === lote) o.deleteRow(k + 1);
-  const novas = (d.ocupantes || []).map((x) => [login, lote, ...local, txt_(d.ci), uso, org, txt_(x.un), txt_(x.vinc), txt_(x.nome),
-    x.tipo === 'comercial' || x.tipo === 'misto' ? 'SIM' : '', txt_(x.loja), txt_(x.area), txt_(x.sub), txt_(x.tel), x.tel && x.zap ? 'SIM' : '', txt_(x.obs), em]);
-  if (novas.length) o.getRange(o.getLastRow() + 1, 1, novas.length, novas[0].length).setNumberFormat('@').setValues(novas);
-  // o lote por último: se algo falhar antes, a versão não fica registrada e o sistema envia de novo
-  folga_(a, 1);
-  a.getRange(i > 0 ? i + 1 : a.getLastRow() + 1, 1, 1, linha.length).setNumberFormat('@').setValues([linha]);
+/** Guarda na fila os registros cifrados. Devolve os recusados e os que já tinham versão mais nova de outro aparelho. */
+function gravar_(login, itens) {
+  const a = aba_('passagem'), linhas = a.getDataRange().getValues(), recusados = {}, maisNovos = {}, novas = [];
+  const onde = {}; linhas.forEach((l, k) => { if (k > 0 && String(l[0]) === login) onde[String(l[1])] = k; });
+  for (const { lote, em, c } of itens) {
+    if (String(lote || '').split('|').length !== 3 || String(lote).length > 120 || /^[=+\-@']/.test(lote)) { recusados[lote] = 'lote inválido'; continue; }
+    if (!/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(em) || !/^[\w-]{20,}$/.test(c)) { recusados[lote] = 'registro incompleto'; continue; }
+    if (c.length > 49000) { recusados[lote] = 'cadastro grande demais'; continue; }
+    const k = onde[lote];
+    if (k && String(linhas[k][2]) > em) { maisNovos[lote] = { em: String(linhas[k][2]), c: String(linhas[k][3]).slice(1) }; continue; }
+    const linha = [login, lote, em, '.' + c]; // o ponto impede que o texto cifrado comece como fórmula
+    if (k) a.getRange(k + 1, 1, 1, 4).setNumberFormat('@').setValues([linha]); else novas.push(linha);
+  }
+  if (novas.length) { folga_(a, novas.length); a.getRange(a.getLastRow() + 1, 1, novas.length, 4).setNumberFormat('@').setValues(novas); }
+  SpreadsheetApp.flush();
+  return { recusados, mais_novos: maisNovos };
 }
 
-function doPost(e) {
-  const saida = (o) => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
-  const trava = LockService.getScriptLock();
-  try {
-    const r = JSON.parse(e.postData.contents || '{}');
-    trava.waitLock(20000);
-    const login = conferir_(r);
-    if (r.acao === 'gravar') { gravar_(login, r.lote, r.dados || {}); return saida({ ok: true }); }
-    if (r.acao === 'ler') {
-      const lotes = {};
-      aba_('lotes').getDataRange().getValues().forEach((l, k) => { if (k > 0 && l[0] === login) { try { lotes[String(l[1])] = JSON.parse(l[11]); } catch (x) { /* linha alterada à mão */ } } });
-      return saida({ ok: true, lotes });
+function fila_(login) {
+  const por = {};
+  aba_('passagem').getDataRange().getValues().forEach((l, k) => {
+    if (k > 0 && l[0] && (!login || String(l[0]) === login)) (por[String(l[0])] = por[String(l[0])] || {})[String(l[1])] = { em: String(l[2]), c: String(l[3]).slice(1) };
+  });
+  return login ? por[login] || {} : por;
+}
+/** Registros gravados pelo script da versão 1.95, ainda sem cifra: o navegador os devolve cifrados. */
+function antigos_(login) {
+  const a = planilha_().getSheetByName('lotes'), lotes = {};
+  if (a) a.getDataRange().getValues().forEach((l, k) => { if (k > 0 && l[0] === login) { try { lotes[String(l[1])] = JSON.parse(l[11]); } catch (x) { /* linha alterada à mão */ } } });
+  return lotes;
+}
+
+/** Apaga daqui só o que já está no site, igual: mesma conta, mesmo lote, mesma data e mesmo texto cifrado. */
+function limpar_() {
+  const fila = fila_(), pl = planilha_(), antigas = ['lotes', 'ocupantes'].map((n) => pl.getSheetByName(n)).filter((a) => a);
+  const contas = new Set(Object.keys(fila));
+  for (const a of antigas) a.getDataRange().getValues().forEach((l, k) => { if (k > 0 && l[0]) contas.add(String(l[0])); });
+  const site = {};
+  for (const login of contas) {
+    const r = UrlFetchApp.fetch(SITE + encodeURIComponent(login) + '.json?t=' + Date.now(), { muteHttpExceptions: true });
+    if (r.getResponseCode() === 200) { try { site[login] = JSON.parse(r.getContentText()).lotes || {}; } catch (x) { /* fica para a próxima */ } }
+  }
+  const apagar = (a, pronto) => {
+    const linhas = a.getDataRange().getValues(); let n = 0;
+    for (let k = linhas.length - 1; k > 0; k--) {
+      const b = site[String(linhas[k][0])], x = b && b[String(linhas[k][1])];
+      if (x && pronto(linhas[k], x)) { if (!n) folga_(a, 1); a.deleteRow(k + 1); n++; }
     }
-    return saida({ erro: 'pedido desconhecido' });
-  } catch (x) { return saida({ erro: x.message }); } finally { trava.releaseLock(); }
+    return n;
+  };
+  let n = apagar(aba_('passagem'), (l, x) => x.em === String(l[2]) && '.' + x.c === String(l[3]));
+  for (const a of antigas) {
+    const quando = a.getName() === 'lotes' ? 2 : 18; // coluna "atualizado_em" de cada aba da 1.95
+    n += apagar(a, (l, x) => !!String(l[quando]) && x.em >= String(l[quando]));
+    if (a.getLastRow() <= 1) pl.deleteSheet(a);
+  }
+  return n;
 }
 
-function doGet() { return ContentService.createTextOutput('Bússola: cadastro dos lotes ligado.'); }
+const saida_ = (o) => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+function comTrava_(fazer) {
+  const trava = LockService.getScriptLock();
+  try { trava.waitLock(25000); return saida_(fazer()); } catch (x) { return saida_({ erro: x.message }); } finally { trava.releaseLock(); }
+}
+
+/** Navegador da conta: ler (chave da conta, fila e registros antigos) e gravar. */
+function doPost(e) {
+  return comTrava_(() => {
+    const r = JSON.parse(e.postData.contents || '{}'), login = conferir_(r);
+    if (r.acao === 'ler') return { ok: true, chave: chaveDaConta_(login), fila: fila_(login), antigos: antigos_(login) };
+    if (r.acao === 'gravar' && Array.isArray(r.itens) && r.itens.length <= 60) {
+      if (/^[\w-]{100,2000}$/.test(r.chave_cofre || '')) PropertiesService.getScriptProperties().setProperty('C_' + login, r.chave_cofre);
+      return { ok: true, ...gravar_(login, r.itens) };
+    }
+    throw new Error(r.acao === 'gravar' ? 'sistema desatualizado: recarregue a página' : 'pedido desconhecido');
+  });
+}
+
+/** Gravação no banco: ?acao=fila entrega os registros cifrados; ?acao=limpar apaga os que já estão no site. */
+function doGet(e) {
+  const acao = e && e.parameter && e.parameter.acao;
+  if (acao === 'fila') return comTrava_(() => {
+    const p = PropertiesService.getScriptProperties().getProperties(), contas = {};
+    for (const [login, lotes] of Object.entries(fila_())) contas[login] = { chave_cofre: p['C_' + login] || '', lotes };
+    return { ok: true, contas };
+  });
+  if (acao === 'limpar') return comTrava_(() => ({ ok: true, apagados: limpar_() }));
+  return ContentService.createTextOutput('Bússola: cadastro dos lotes ligado (1.101).');
+}
+
+/** Executar uma vez, para autorizar e criar a planilha. */
+function preparar() {
+  aba_('logins'); aba_('passagem');
+  UrlFetchApp.fetch(SITE, { muteHttpExceptions: true });
+  console.log('Pronto. Planilha: ' + planilha_().getUrl());
+}

@@ -420,3 +420,25 @@ def test_segmentos_da_associacao_em_dia():
     salvo = ler("associacao/segmentos.json")
     assert json.loads(json.dumps(segmentos_associacao.gerar())) == salvo
     assert len(salvo["segmentos"]) == 25 and salvo["comerciais"] == 18 and len(salvo["lotes"]) > 4000
+
+
+def test_script_do_drive_so_apaga_o_que_ja_esta_no_site():
+    if not shutil.which("node"): pytest.skip("sem Node")
+    r = subprocess.run(["node", str(Path(__file__).parent / "cadastro_associacao_gs.mjs")], capture_output=True, text=True)
+    assert r.returncode == 0 and "ok" in r.stdout, r.stderr[-1500:]
+
+
+def test_cadastros_recebidos_entram_no_banco(tmp_path):
+    """Só contas ativas e registros cifrados; em cada lote vale o mais recente, e a chave do cofre da conta não muda."""
+    import receber_cadastros as rc
+    em = lambda n: f"2027-01-01T10:00:0{n}.000Z"
+    conta = lambda lotes, k="k" * 100: {"chave_cofre": k, "lotes": lotes}
+    fila = {"ana": conta({"X|1|1": {"em": em(2), "c": "a" * 30}, "X|1|2": {"em": em(1), "c": "nome aberto"}, "ruim": {"em": em(1), "c": "a" * 30}}), "../fora": conta({"X|1|1": {"em": em(1), "c": "a" * 30}}), "saiu": conta({"X|1|1": {"em": em(1), "c": "a" * 30}})}
+    assert rc.receber(fila, tmp_path, {"ana", "../fora"}) == 1
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["ana.json", "indice.json"]
+    assert rc.receber({"ana": conta({"X|1|1": {"em": em(1), "c": "v" * 30}})}, tmp_path, {"ana"}) == 0
+    assert rc.receber({"ana": conta({"X|1|1": {"em": em(3), "c": "n" * 30}}, "z" * 100)}, tmp_path, {"ana"}) == 1
+    d = json.loads((tmp_path / "ana.json").read_text(encoding="utf-8"))
+    assert d["lotes"] == {"X|1|1": {"em": em(3), "c": "n" * 30}} and d["chave_cofre"] == "k" * 100
+    assert json.loads((tmp_path / "indice.json").read_text(encoding="utf-8")) == {"contas": ["ana"]}
+    assert rc.endereco().endswith("/exec")

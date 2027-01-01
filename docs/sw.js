@@ -9,8 +9,8 @@
 // - O login (acesso/) segue direto para a rede.
 const CACHE = 'bussola-dados-v2'; // (o nome do cache não muda: os dados guardados continuam valendo)
 const CODIGO = 'bussola-codigo'; // código, imagens e dados da versão publicada
-const AO_VIVO = /^data\/(associacoes\.json|lotes_classificacao\.json|zonas_eleitorais\.geojson|conselho_regioes\.geojson)$/;
-const VERSAO_SW = '1.93.0'; // muda a cada troca de regra, para o navegador instalar este arquivo de novo
+const AO_VIVO = /^data\/(associacoes\.json|lotes_classificacao\.json|zonas_eleitorais\.geojson|conselho_regioes\.geojson|bairros\/cadastros\/[^/]+\.json)$/;
+const VERSAO_SW = '1.101.0'; // muda a cada troca de regra, para o navegador instalar este arquivo de novo
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {

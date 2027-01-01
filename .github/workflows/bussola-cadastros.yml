@@ -1,0 +1,56 @@
+name: Bússola — cadastros para o banco
+
+# Leva ao banco os cadastros dos lotes salvos no painel (cifrados), que esperam no Google Drive, e depois os apaga de lá.
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: bussola-cadastros
+  cancel-in-progress: false
+
+jobs:
+  receber:
+    name: Receber, gravar e limpar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: |
+            scripts
+            docs/js
+            docs/acesso
+            docs/data/bairros
+      - name: Buscar a fila
+        id: fila
+        run: |
+          python3 scripts/receber_cadastros.py receber | tee /tmp/fila.txt
+          grep -q '; 0 na fila' /tmp/fila.txt && echo "vazia=sim" >> "$GITHUB_OUTPUT" || echo "vazia=nao" >> "$GITHUB_OUTPUT"
+      - name: Gravar no banco
+        if: steps.fila.outputs.vazia == 'nao'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add docs/data/bairros/cadastros
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'Bússola'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'Banco: cadastros dos lotes recebidos'
+          gravou=nao
+          for i in 1 2 3; do
+            if git push -q origin HEAD:main; then gravou=sim; break; fi
+            git fetch -q --depth=50 origin main && git rebase -q FETCH_HEAD
+          done
+          test "$gravou" = sim
+          # a gravação feita pela própria rotina não publica o site sozinha
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --silent
+      - name: Apagar do Drive o que já está no site
+        if: steps.fila.outputs.vazia == 'nao'
+        run: python3 scripts/receber_cadastros.py limpar
