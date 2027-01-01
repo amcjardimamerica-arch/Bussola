@@ -4,6 +4,7 @@
 // 5 erros seguidos: bloqueio de 5 minutos; 5 bloqueios: conta suspensa por 24 horas (neste aparelho).
 import { iniciarBanco, cofreDisponivel, cofreAberto, abrirCofre } from './banco.js';
 import { gravacaoDisponivel, gravacaoAberta, abrirGravacao, restaurarGravacao, gravacaoUnificada, unificarComCofre } from './gravacao.js';
+import { codigoCadastrado, criarCodigo } from './cofre-chave.js';
 import { el } from './util.js';
 
 const corpo = document.querySelector('#senha-corpo');
@@ -57,6 +58,20 @@ function montar(liberado = false) {
   };
   campo.addEventListener('keydown', (e) => { if (e.key === 'Enter') enviar(); });
   corpo.append(msg, el('div', { class: 'linha-botoes' }, campo, el('button', { class: 'botao', onclick: enviar }, 'Enviar')));
+  if (cofreAberto()) mostrarCodigo().catch((e) => console.warn('código de gravação:', e));
+}
+
+/** Enquanto o sistema não tem o código de gravação do cofre, mostra um para copiar (cofre-chave.js). */
+async function mostrarCodigo() {
+  if (await codigoCadastrado()) return;
+  const codigo = await criarCodigo();
+  corpo.querySelector('#codigo-banco')?.remove();
+  const campo = el('textarea', { class: 'campo area', rows: 5, readonly: true, 'aria-label': 'Código do banco' }, codigo);
+  const copiar = el('button', { class: 'botao destaque', onclick: async () => {
+    try { await navigator.clipboard.writeText(codigo); } catch { campo.select(); document.execCommand('copy'); }
+    copiar.textContent = 'Copiado';
+  } }, 'Copiar código do banco');
+  corpo.append(el('div', { id: 'codigo-banco', class: 'caixa-editavel' }, campo, copiar));
 }
 
 iniciarBanco().catch(() => {}).then(() => restaurarGravacao()).finally(() => montar());
