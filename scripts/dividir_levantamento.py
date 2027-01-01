@@ -10,7 +10,7 @@
 
 Os dois levam o mesmo "gerado_em" do levantamento; o sistema só junta detalhes do mesmo levantamento do núcleo.
 O levantamento.json inteiro continua sendo a fonte dos scripts (regioes_conselho, lotes_eleitorais, canteiros…).
-Rodar de novo sempre que o levantamento.json mudar (importar_levantamento.py já chama este script no fim).
+Rodar de novo sempre que o levantamento.json mudar (banco_bairros.py já chama este script no fim).
 """
 from __future__ import annotations
 

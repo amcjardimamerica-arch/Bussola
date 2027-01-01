@@ -1,0 +1,248 @@
+{
+ "nota": "Lotes do Jardim América e do Nova Suíça sem nenhum cadastro, conferidos um a um nas ortofotos de 2011 e 2016 e no satélite de 06/09/2025. Chave: ID do lote no Mapa Fácil. A = abandonado (sem construção, cultivo, pátio ou outro uso visível em 2025); N = não identificado (há sinal de uso, ou a foto não permite dizer). V = vago: tem cadastro tributário, mas a construção foi demolida. Com \"2025\" no fim, conferido só na foto atual.",
+ "foto_atual": "2025-09-06",
+ "lotes": {
+  "000101344853": [
+   "V",
+   "Galpões de 2011 e 2016 demolidos; terreno limpo, sem uso visível"
+  ],
+  "000101424084": [
+   "N",
+   "Faixa de calçada na frente de loja construída"
+  ],
+  "000101433038": [
+   "A",
+   "Ponta de terra sem construção"
+  ],
+  "000100453912": [
+   "N",
+   "Casas construídas"
+  ],
+  "000100474413": [
+   "N",
+   "Galpão construído"
+  ],
+  "000101427289": [
+   "N",
+   "Canto de esquina na sombra de prédio; não dá para ver o uso"
+  ],
+  "000101344757": [
+   "N",
+   "Construção nova na frente, mata no fundo"
+  ],
+  "000101344753": [
+   "N",
+   "Casas construídas"
+  ],
+  "000101344754": [
+   "N",
+   "Casas construídas"
+  ],
+  "000101344912": [
+   "A",
+   "Casa de 2011 e 2016 não aparece mais; mato e restos de telhado"
+  ],
+  "000101344911": [
+   "N",
+   "Casa construída"
+  ],
+  "000101344910": [
+   "N",
+   "Casa construída"
+  ],
+  "000101344909": [
+   "N",
+   "Pequenas construções e quintal"
+  ],
+  "000101344915": [
+   "N",
+   "Pátio de terra usado como acesso"
+  ],
+  "000101344914": [
+   "N",
+   "Casa construída"
+  ],
+  "000101344913": [
+   "N",
+   "Casa construída"
+  ],
+  "000101344907": [
+   "N",
+   "Construções na frente e mata no fundo"
+  ],
+  "000101344889": [
+   "N",
+   "Faixa junto ao córrego cruzada por viaduto"
+  ],
+  "000101344888": [
+   "N",
+   "Pequena construção e árvores"
+  ],
+  "000101344887": [
+   "N",
+   "Pequena construção e árvores"
+  ],
+  "000101344886": [
+   "N",
+   "Árvores, cobertura de lona e terra limpa na frente"
+  ],
+  "000101344885": [
+   "A",
+   "Mato e entulho até o córrego, sem construção"
+  ],
+  "000101344884": [
+   "A",
+   "Mato até o córrego, sem construção"
+  ],
+  "000101344883": [
+   "A",
+   "Mato até o córrego, sem construção"
+  ],
+  "000101344882": [
+   "A",
+   "Mato até o córrego, sem construção"
+  ],
+  "000101344881": [
+   "A",
+   "Mato e terra, sem construção"
+  ],
+  "000101344880": [
+   "A",
+   "Entulho e mato, sem construção"
+  ],
+  "000101344879": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344878": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344877": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344876": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344875": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344874": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344873": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344872": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344871": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344870": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344869": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344868": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344867": [
+   "N",
+   "Pátio de terra limpo; tinha caminhões em 2016"
+  ],
+  "000101344866": [
+   "N",
+   "Pátio de terra e construção nova"
+  ],
+  "000101344865": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344864": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344863": [
+   "N",
+   "Construção na frente"
+  ],
+  "000101344862": [
+   "N",
+   "Construção coberta em parte por árvores"
+  ],
+  "000101344861": [
+   "A",
+   "Construção de 2016 não aparece mais; tomado pelo mato"
+  ],
+  "000101344598": [
+   "A",
+   "Construções de 2011 e 2016 demolidas; terra e entulho"
+  ],
+  "000101344761": [
+   "N",
+   "Horta em cultivo"
+  ],
+  "000101386406": [
+   "N",
+   "Centro de cruzamento de ruas"
+  ],
+  "000101404788": [
+   "A",
+   "Faixa de mato e terra ao longo do córrego, sem construção"
+  ],
+  "000101404787": [
+   "N",
+   "Construção e pista do viaduto"
+  ],
+  "000101344599": [
+   "A",
+   "Faixa de mato e terra, sem construção"
+  ],
+  "000100795713": [
+   "N",
+   "Construção nova em parte do lote, mata no restante"
+  ],
+  "000100110113": [
+   "N",
+   "Galpão e campo de futebol"
+  ],
+  "000101344831": [
+   "N",
+   "Construções na borda e mata"
+  ],
+  "000100110213": [
+   "A",
+   "Mata junto ao córrego, sem construção"
+  ],
+  "000101344759": [
+   "A",
+   "Terreno fechado com mato, sem construção"
+  ],
+  "000101371716": [
+   "V",
+   "Telheiros e veículos de 2016 não aparecem mais; terreno murado com mato"
+  ],
+  "000101242671": [
+   "N",
+   "Casa construída",
+   "2025"
+  ],
+  "000100045411": [
+   "N",
+   "Casa construída na esquina",
+   "2025"
+  ]
+ }
+}
