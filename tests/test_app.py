@@ -315,6 +315,30 @@ def test_painel_do_lote_quadra_e_fachada(mapa):
     assert r["geral"] == 1 and r["gravados"] == 2, r  # a unidade só com o número continua no cadastro
 
 
+def test_associado_acende_a_estrela_do_lote(mapa):
+    """1.101: "Associado" no painel grava no cadastro da conta e põe a estrela no mapa; outro clique tira; desligar a Associação limpa."""
+    r = mapa.evaluate("""async () => {
+      const { unidadesDoLote } = await import('./js/painellote.js'), lv = bussola.levantamento, espera = (f) => new Promise((ok) => { let n = 0; const v = () => (f() || n++ > 100 ? ok() : setTimeout(v, 100)); v(); });
+      const antes = structuredClone(lv.cadastro.lotes), nos = () => document.querySelectorAll('#estrelas .estrela').length, out = {};
+      await lv.mostrarBairros(); await lv.detalhes();
+      const un = (l) => unidadesDoLote(lv.extraDeIndice(l.i)), todos = lv.dados.lotes, emp = (l) => lv.extraDeIndice(l.i).empresas.length;
+      const casos = { casa: todos.find((l) => l.f === 'Residencial' && !emp(l)), vago: todos.find((l) => l.f === 'Lote vago' && !emp(l)), loja: todos.find((l) => l.f === 'Comercial' && emp(l) === 3), predio: todos.find((l) => l.f === 'Condomínio residencial' && un(l).length === 32) };
+      for (const [k, l] of Object.entries(casos)) {
+        document.querySelector('#ficha-corpo').textContent = ''; lv.abrirLote(l); await espera(() => document.querySelector('#ficha-corpo .pl-rodape'));
+        const chave = lv.extraDeIndice(l.i).chave, cor = l.f, q = document.querySelector('#ficha .pl-quadro'), nomes = q.querySelectorAll('.pl-bloco').length;
+        if (k === 'predio') q.querySelector('.pl-janela').click();
+        const b = () => q.querySelector('.pl-assoc'); b().click(); await espera(() => nos() === 1);
+        const reg = lv.cadastro.de(chave); out[k] = { aceso: nos(), marcado: b().getAttribute('aria-pressed'), n: reg.ocupantes.filter((o) => o.assoc).length, mesmaCor: l.f === cor, blocos: q.querySelectorAll('.pl-bloco').length === nomes };
+        if (k === 'predio') out[k].insc = !!reg.ocupantes[0].insc;
+        if (k === 'casa') { lv.mostrar = false; lv.redesenhar(); out.desligada = nos(); lv.mostrar = true; lv.redesenhar(); }
+        b().click(); await espera(() => nos() === 0); out[k].apagado = nos() === 0 && !lv.cadastro.de(chave).ocupantes.some((o) => o.assoc);
+      }
+      lv.cadastro.lotes = antes; lv.cadastro._local(); lv.aplicarCadastro(); bussola.identificar.fechar(); lv.mostrar = false; lv.redesenhar(); return out;
+    }""")
+    ok = {"aceso": 1, "marcado": "true", "n": 1, "mesmaCor": True, "blocos": True, "apagado": True}
+    assert r == {"casa": ok, "vago": ok, "loja": ok, "predio": {**ok, "insc": True}, "desligada": 0}, r
+
+
 def test_lote_de_camadas_abre_o_painel_do_lote(mapa):
     """1.98: cadastro tributário ligado em Camadas abre o mesmo painel do lote, com os dados da camada no fim."""
     r = mapa.evaluate("""async () => {

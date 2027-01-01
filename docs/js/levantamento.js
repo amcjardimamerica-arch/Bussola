@@ -11,6 +11,7 @@ import { fichaLote, lerClassificacao } from './fichalote.js';
 import { Ruas } from './ruas.js';
 import { Escolas, NIVEIS, AULAS } from './escolas.js';
 import { CadastroAssociacao, finalidadeDe } from './cadastrolote.js';
+import { Estrelas } from './estrelas.js';
 import { botaoManutencao, manutencao } from './manutencao.js';
 import { Mural } from './mural.js';
 
@@ -53,6 +54,7 @@ export class Levantamento {
     // Cadastro de lotes da conta (1.91): um por login, sem senha para quem o preencheu
     this.cadastro = new CadastroAssociacao(this.sessao.login);
     this.cadastro.aoMudar = () => this.aplicarCadastro();
+    this.estrelas = new Estrelas({ globo });                  // lotes com associado (1.101)
     this.camadaLotes = null;
     this.fonte = new Cesium.CustomDataSource('levantamento');
     this.ruas = new Ruas({ globo, identificar });
@@ -391,12 +393,15 @@ export class Levantamento {
   /** Cadastro da conta (cadastrolote.js) sobre a classificação de base: muda a finalidade, a cor e a contagem do lote. */
   aplicarCadastro(mudouBase = false) {
     const d = this.dados; if (!d?.lotes || !this.cor) return;
-    let mudou = mudouBase;
+    let mudou = mudouBase; const associados = [];
     for (const l of d.lotes) {
       l.fBase ??= l.f;
-      const f = finalidadeDe(this.cadastro.de(`${d.bairros[l.b]}|${l.q}|${l.l}`)), nova = f && this.cor[f] ? f : l.fBase;
+      const chave = `${d.bairros[l.b]}|${l.q}|${l.l}`, r = this.cadastro.de(chave);
+      if (r?.ocupantes?.some((o) => o.assoc)) associados.push({ chave, l });
+      const f = finalidadeDe(r), nova = f && this.cor[f] ? f : l.fBase;
       if (nova !== l.f) { l.f = nova; mudou = true; }
     }
+    this.estrelas.definir(associados);
     if (!mudou) return;
     const n = {}; for (const l of d.lotes) n[l.f] = (n[l.f] || 0) + 1;
     for (const f of d.finalidades) f.n = n[f.nome] || 0;
@@ -470,6 +475,7 @@ export class Levantamento {
       if (sem !== !!FILTRO_BAIRROS.semNumeroDeLote) { FILTRO_BAIRROS.semNumeroDeLote = sem; this.aoMudarNumeros?.(); }
     }
 
+    this.estrelas.mostrar(this.mostrar, this.opcoes.bairros);
     this._montarFixos();
     for (const ent of this.fixos.entities.values) {
       const f = ent.lvFixo;
