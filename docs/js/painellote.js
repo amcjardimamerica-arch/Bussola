@@ -6,7 +6,7 @@
 // O andar vem do número da unidade (1204 = 12º). Boxes e escaninhos não contam como imóvel.
 // Aqui ficam também o cartão de contato e o formulário do cadastro (proprietário ou inquilino; morador, comerciante ou misto).
 import { el, fmtNum, semAcento } from './util.js';
-import { USOS, ORGS, VINCULOS, PERFIS, AREAS_COMERCIO, comercio, contato, so, ehCelular, fmtTel, finalidadeDe, sugestao, ocupanteDaEmpresa, contatosAbertos } from './cadastrolote.js';
+import { USOS, ORGS, VINCULOS, PERFIS, AREAS_COMERCIO, comercio, contato, so, ehCelular, fmtTel, finalidadeDe, sugestao, ocupanteDaEmpresa, contatosAbertos, vinculoComProva } from './cadastrolote.js';
 
 const t = (v) => String(v ?? '').trim();
 const rotulo = (lista, k) => lista.find(([x]) => x === k)?.[1] || '';
@@ -20,14 +20,14 @@ const TRACOS = {
   copiar: 'M9 9h11v11H9zM5 15H4V4h11v1', rua: 'M4 20 8 4M20 20 16 4M12 5v2M12 11v2M12 17v2', editar: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', poligono: 'M5 8l8-4 6 6-3 9-9 1z',
   residencial: CASA, comercial: LOJA, misto: 'M2.500 12 8 7l5.500 5M4 11v9h8v-9M15 20h6V5h-8v1.500M17 9h1M17 13h1M7 20v-4h2v4',
   publico: 'M3 9l9-5 9 5zM5 9v9M10 9v9M14 9v9M19 9v9M3 20h18', vago: 'M4 4h16v16H4zM4 20 20 4', abandonado: 'M3 11.500 12 4l9 7.500M5.500 10v10h13V10M9 12l6 6M15 12l-6 6',
-  proprietario: 'M14.500 9.500a4.500 4.500 0 1 0-3.300 4.300L13 15.600h2.500V18H18v2.500h3v-3.300l-6.700-6.700M9 8.500h.01', inquilino: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h4',
+  proprietario: 'M14.500 9.500a4.500 4.500 0 1 0-3.300 4.300L13 15.600h2.500V18H18v2.500h3v-3.300l-6.700-6.700M9 8.500h.01', inquilino: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h4', verificar: 'M8.500 9a3.500 3.500 0 1 1 5.300 3c-1.100.700-1.800 1.300-1.800 2.700M12 18.500h.01',
 };
 export function icone(nome, classe = 'pl-ic') {
   const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', classe); s.setAttribute('aria-hidden', 'true');
   const p = document.createElementNS(NS, 'path'); p.setAttribute('d', TRACOS[nome] || ''); s.append(p); return s;
 }
 /** Cores dos botões do cadastro: uso do imóvel nas cores do mapa; vínculo em azul (proprietário) e roxo (inquilino). */
-export const COR_CADASTRO = { residencial: '#53c800', comercial: '#e60000', misto: '#ffa500', publico: '#ffff00', vago: '#111315', abandonado: '#6d4c41', proprietario: '#2196f3', inquilino: '#b26bff' };
+export const COR_CADASTRO = { residencial: '#53c800', comercial: '#e60000', misto: '#ffa500', publico: '#ffff00', vago: '#111315', abandonado: '#6d4c41', proprietario: '#2196f3', inquilino: '#b26bff', verificar: '#8d949b' };
 const COR_BLOCO = { ...COR_CADASTRO, comercial: '#c40d0d' };
 /** Texto escuro ou claro, o que tiver mais contraste com o fundo. */
 export function textoSobre(cor) {
@@ -94,7 +94,7 @@ export function linhasDaFachada(unidades, porLinha = 5) {
  * unidades: unidadesDoLote(); condominio: o lote é condomínio pelos dados oficiais; finalidade e cor: as do mapa.
  * Devolve o elemento, com `.editar()` para abrir o formulário.
  */
-export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidades = [], condominio = false, nome = '', finalidade = '', cor = '#2196f3', ocupantes = null, ci = '', aoSalvar = () => {} }) {
+export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidades = [], condominio = false, nome = '', finalidade = '', cor = '#2196f3', ocupantes = null, donos = [], ci = '', aoSalvar = () => {} }) {
   const caixa = el('section', { class: 'pl-quadro', 'aria-label': 'Ocupação do lote' });
   let noAlvo = -1, escolhida = null, mostrarTodos = false, blocoAtual = null, busca = '';
   const lerRegistro = () => { const salvo = cadastro?.de(chave) || null; return { salvo, r: salvo || { ...sugestao(extra), ...(ocupantes ? { ocupantes } : {}) } }; };
@@ -107,7 +107,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
       // empresa da Receita: pela ordem da sugestão ou, no que a conta gravou, pelo CNPJ guardado no ocupante
       const e = salvo ? (o.cnpj ? empresas.find((x) => x.CNPJ === o.cnpj) : null) : extra ? empresas[pos] : null, cnpj = e?.CNPJ || o.cnpj || '';
       const x = { ...o, email: e ? mail(e) : '', cnpj, pos };
-      if (salvo && e && !o.nome && !o.loja) Object.assign(x, { loja: ocupanteDaEmpresa(e).loja, tel: o.tel || ocupanteDaEmpresa(e).tel });
+      if (salvo && e && !o.nome && !o.loja) { const c = ocupanteDaEmpresa(e); Object.assign(x, { loja: c.loja, nome: c.nome, tel: o.tel || c.tel }); }
       const dona = (salvo && un.find((u) => mesma(u, o))) || un.find((u) => (cnpj && u.cnpjs.includes(cnpj)) || mesma(u, o));
       (dona ? dona.ocup : gerais).push(x);
     });
@@ -121,8 +121,12 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
       for (const e of empresas) { if (!e.CNPJ || jaEm.has(e.CNPJ)) continue; const u = un.find((x) => x.cnpjs.includes(e.CNPJ)); const o = { ...ocupanteDaEmpresa(e), email: mail(e), cnpj: e.CNPJ };
         if (u) { if (!salvo || !(salvo.ocupantes || []).some((x) => mesma(u, x))) u.ocup.push(o); } else if (!gerais.some((g) => g.cnpj === e.CNPJ)) gerais.push(o); }
     }
+    // proprietário ou inquilino: só com prova; sem ela, "verificar"
+    const porCnpj = new Map(empresas.map((e) => [e.CNPJ, e]));
+    for (const u of [...un, { ocup: gerais, insc: '' }]) for (const o of u.ocup) Object.assign(o, (({ vinc, prova }) => ({ vinc, _prova: prova || '' }))(vinculoComProva(o, { donos, insc: u.insc || o.insc || '', imoveis: unidades.length, empresa: o.cnpj ? porCnpj.get(o.cnpj) || null : null })));
     return { salvo, r, un, gerais, fachada };
   };
+  const vinculo = (o) => (o.vinc ? marca(o.vinc, rotulo(VINCULOS, o.vinc)) : marca('verificar', 'verificar'));
 
   // ---------------------------------------------------------------- cartão de contato
   const nomeDe = (o) => (comercio(o) ? o.loja || o.nome : o.nome || o.loja) || 'Nome não informado';
@@ -132,7 +136,8 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     const m = modelo(), usa = m.salvo || !m.fachada; // na Fachada sem cadastro, as empresas da Receita não entram todas no registro
     const base = structuredClone(m.salvo || { auto: true, obs: '', ocupantes: usa ? m.r.ocupantes || [] : [] });
     if (!m.salvo && usa) base.ocupantes.forEach((x, i) => { const c = extra?.empresas?.[i]?.CNPJ; if (c) x.cnpj = c; });
-    const limpo = ({ email, pos, ...x }) => ({ ...x, ...(u && !u.geral ? { un: u.nome, ...(u.insc ? { insc: u.insc } : {}) } : {}) });
+    const limpo = ({ email, pos, _prova, vinc, ...x }) => ({ ...x, vinc: _prova ? '' : vinc || '', // o vínculo por prova é recalculado, não gravado
+      ...(u && !u.geral ? { un: u.nome, ...(u.insc ? { insc: u.insc } : {}) } : {}) });
     let alvo = o && usa && o.pos !== undefined ? base.ocupantes[o.pos] : null;
     if (!alvo && o) { // empresa que a Receita registra nesta unidade: as vizinhas de sala entram junto, para não sumirem do cartão
       const juntas = (u && !u.geral ? u.ocup.filter((x) => x.pos === undefined || !usa) : [o]).map((x) => [x, limpo(x)]);
@@ -146,7 +151,8 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
   };
   const umOcupante = (o, u = null) => el('div', { class: 'pl-pessoa' },
     el('strong', { class: 'pl-nome' }, nomeDe(o)), botaoAssociado(o, u),
-    el('div', { class: 'pl-marcas' }, marca(o.tipo || 'residencial', rotulo(PERFIS, o.tipo || 'residencial')), marca(o.vinc, rotulo(VINCULOS, o.vinc))),
+    el('div', { class: 'pl-marcas' }, marca(o.tipo || 'residencial', rotulo(PERFIS, o.tipo || 'residencial')), vinculo(o)),
+    o._prova ? el('span', { class: 'pl-sub' }, o._prova[0].toUpperCase() + o._prova.slice(1)) : null,
     comercio(o) && o.area ? el('span', { class: 'pl-sub' }, [o.area, o.sub].filter(Boolean).join(' · ')) : null,
     comercio(o) && o.loja && o.nome ? el('span', { class: 'pl-sub' }, `Responsável: ${o.nome}`) : null,
     o.cnpj ? el('span', { class: 'pl-sub' }, `CNPJ ${o.cnpj}`) : null,
@@ -184,7 +190,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
       grade.append(el('button', { type: 'button', class: `pl-bloco${o ? '' : ' vazio'}${blocos.length === 1 ? ' unico' : ''}`, style: f ? `background:${f};color:${textoSobre(f)}` : '', 'aria-pressed': String(i === escolhida),
         onclick: () => { if (!o && cadastro) { editar(u); return; } escolhida = i; ver(`.pl-bloco:nth-child(${i + 1})`); } },
       el('span', { class: 'pl-un' }, u?.nome || o?.un || (o ? rotulo(PERFIS, uso) : '')), el('strong', {}, o ? nomeDe(o) : 'Sem cadastro'),
-      el('span', {}, o ? (comercio(o) && o.area ? [o.area, o.sub].filter(Boolean).join(' · ') : rotulo(VINCULOS, o.vinc)) : cadastro ? 'Cadastrar ocupante' : ''),
+      el('span', {}, o ? (comercio(o) && o.area ? [o.area, o.sub].filter(Boolean).join(' · ') : rotulo(VINCULOS, o.vinc) || el('span', { class: 'pl-ver' }, 'verificar')) : cadastro ? 'Cadastrar ocupante' : ''),
       o ? el('span', { class: 'pl-pe' }, so(o.tel) ? fmtTel(o.tel) : '') : cadastro ? el('span', { class: 'pl-pe', 'aria-hidden': 'true' }, '+') : null));
     });
     caixa.append(grade);
@@ -317,7 +323,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     const doLote = [botoes('Ocupação do lote', USOS, r, 'uso', { livre: true, muda: montar }), botoes('Organização', ORGS, r, 'org', { livre: true, muda: montar })];
     caixa.append(...(foco ? [] : doLote), lista, ...(foco ? [el('details', { class: 'pl-linha' }, el('summary', {}, el('span', {}, 'Dados do lote inteiro')), el('div', { class: 'secao-corpo' }, ...doLote, texto(r, 'obs', 'Observações do lote')))] : [texto(r, 'obs', 'Observações do lote')]),
       el('div', { class: 'linha-botoes cl-acoes' }, el('button', { class: 'botao destaque', type: 'button', onclick: async () => {
-        const ocup = r.ocupantes.filter((o) => !(foco?.has(o) && u.geral) || temDado(o)).map(({ _zap, ...o }) => ({ ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])), tel: so(o.tel) }))
+        const ocup = r.ocupantes.filter((o) => !(foco?.has(o) && u.geral) || temDado(o)).map((o) => ({ ...Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('_') && k !== 'email' && k !== 'pos').map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])), tel: so(o.tel) }))
           .filter((o) => temDado(o) || o.un);
         // ocupação do lote em branco: vem dos ocupantes (moradores e comerciantes juntos = misto)
         const tipos = new Set(ocup.map((o) => o.tipo || 'residencial')), uso = r.uso || (!ocup.length ? '' : tipos.size > 1 ? 'misto' : [...tipos][0]);

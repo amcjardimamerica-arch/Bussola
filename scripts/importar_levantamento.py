@@ -1,6 +1,11 @@
-"""Importa o levantamento da Associação (KML + planilha) para scripts/dados/levantamento.json (fora do site).
+"""Importa o levantamento completo da Associação (KML + planilha) para um arquivo fora do repositório.
 
-    python scripts/importar_levantamento.py caminho/compilado.kmz caminho/compilado.xlsx   (aceita .kml ou .kmz)
+    python scripts/importar_levantamento.py caminho/compilado.kmz caminho/compilado.xlsx caminho/levantamento-completo.json
+    python scripts/banco_bairros.py caminho/levantamento-completo.json caminho/pessoas.json
+    python scripts/cofre_gravar.py docs/acesso/cofre-bairros.json caminho/pessoas.json docs/data/bairros/pessoas.cofre
+    python scripts/segmentos_associacao.py
+
+O segundo passo grava scripts/dados/levantamento.json, núcleo e detalhes; o terceiro, os dados de pessoas no cofre.
 
 Leva tudo: todas as colunas de todas as abas da planilha e, do KML, a geometria dos lotes,
 dos limites e das áreas públicas, os locais de votação por zona e por região do Conselho
@@ -112,7 +117,10 @@ def tabela(wb, aba):
     return cab, linhas
 
 
-def main(kml_path: str, xlsx_path: str) -> int:
+def main(kml_path: str, xlsx_path: str, saida: str) -> int:
+    completo = Path(saida).resolve()
+    if SAIDA.parents[2] in completo.parents:
+        raise SystemExit(f"{saida}: o levantamento completo fica fora do repositório")
     if kml_path.lower().endswith(".kmz"):
         with zipfile.ZipFile(kml_path) as z:
             kml = z.read(next(n for n in z.namelist() if n.lower().endswith(".kml"))).decode("utf-8")
@@ -317,18 +325,15 @@ def main(kml_path: str, xlsx_path: str) -> int:
                       "conselho": {"colunas": cab_ct, "linhas": linhas_ct}},
         "resumo": {"colunas": resumo_cab, "linhas": resumo},
     }
-    SAIDA.write_text(json.dumps(dados, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    # Núcleo (abre o painel Associação) e detalhes (fichas e busca), lidos pelo sistema.
-    import dividir_levantamento
-    dividir_levantamento.main()
+    completo.write_text(json.dumps(dados, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     ligadas = sum(1 for e in empresas["linhas"] if e["lote"] is not None)
     print(f"{len(lotes)} lotes ({sem_geo} sem geometria), {len(empresas['linhas'])} empresas ({ligadas} ligadas a lote), "
           f"{len(sem_lote)} empresas sem lote, {len(google['linhas'])} Google Maps, {len(condominios['linhas'])} condomínios, "
           f"{len(areas)} áreas públicas, {len(pontos)} pontos eleitorais, {len(setas)} setas, {len(limites)} limites, "
           f"{len(unidades['por_lote'])} condomínios com {sum(len(v) for v in unidades['por_lote'].values())} bases de unidade, {len(bocas['linhas'])} bocas de lobo, {len(iluminacao['linhas'])} pontos de iluminação "
-          f"-> {SAIDA} ({SAIDA.stat().st_size / 1e6:.1f} MB)")
+          f"-> {completo} ({completo.stat().st_size / 1e6:.1f} MB)")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:3]))
+    sys.exit(main(*sys.argv[1:4]))
