@@ -6,11 +6,15 @@
 // Nunca vai para o repositório público: são nomes e contatos de moradores.
 import { CFG } from './config.js';
 import { el, aviso, baixarArquivo } from './util.js';
+import { cofreDisponivel, cofreAberto } from './banco.js';
 import { gravacaoAberta, aoMudarGravacao, lerDado, gravarDado } from './gravacao.js';
 
-export const USOS = [['residencial', 'Residencial'], ['comercial', 'Comercial'], ['misto', 'Misto'], ['publico', 'Público'], ['vago', 'Vago']];
+export const USOS = [['residencial', 'Residencial'], ['comercial', 'Comercial'], ['misto', 'Misto'], ['publico', 'Público'], ['vago', 'Vago'], ['abandonado', 'Abandonado']];
 export const ORGS = [['individual', 'Individual'], ['quitinete', 'Quitinete'], ['condominio', 'Condomínio']];
-const VINCULOS = [['', 'Não informado'], ['proprietario', 'Proprietário'], ['inquilino', 'Inquilino']];
+export const VINCULOS = [['proprietario', 'Proprietário'], ['inquilino', 'Inquilino']];
+/** Quem ocupa o imóvel (1.98): o registro guarda em `tipo`. */
+export const PERFIS = [['residencial', 'Morador'], ['comercial', 'Comerciante'], ['misto', 'Misto']];
+export const comercio = (o) => o?.tipo === 'comercial' || o?.tipo === 'misto';
 export const AREAS_COMERCIO = {
   Alimentação: ['Restaurante', 'Pizzaria', 'Sanduíches e hamburgueria', 'Lanchonete', 'Padaria e confeitaria', 'Bar', 'Cafeteria', 'Açaí e sorveteria', 'Churrascaria e espetinho', 'Marmitaria', 'Doces e bolos', 'Delivery'],
   'Mercado e abastecimento': ['Supermercado', 'Mercearia e conveniência', 'Açougue', 'Hortifrúti', 'Distribuidora de bebidas', 'Gás e água'],
@@ -55,10 +59,10 @@ function icone(caminho, classe, rotulo) {
 const ZAP = 'M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 2a8 8 0 1 1-4.3 14.8l-.4-.2-2.5.6.7-2.4-.3-.4A8 8 0 0 1 12 4zM8.9 7.4c-.3 0-.7.1-1 .5-.4.4-1 1.1-1 2.3 0 1.300 1 2.700 2.300 4 1.500 1.500 3.300 2.400 4.600 2.400 1.100 0 2-.6 2.300-1.300.2-.5.2-.9.1-1l-2.300-1.200c-.3-.1-.5 0-.7.2l-.7.9c-.2.2-.4.2-.6.1-1.200-.5-2.200-1.400-2.800-2.500-.1-.2-.1-.4.1-.6l.6-.7c.1-.2.2-.4.1-.6l-.7-1.900c-.1-.4-.3-.5-.6-.6z';
 const FIXO = 'M12 5c4.500 0 8.500 1.400 10 3.600.6.900.3 2.900-.3 3.400-.5.4-3.700-.2-4.200-.7-.5-.5-.2-1.900-.7-2.300C16 8.300 14 8 12 8s-4 .3-4.800 1c-.5.4-.2 1.800-.7 2.300-.5.5-3.700 1.100-4.200.7C1.700 11.500 1.400 9.500 2 8.600 3.500 6.400 7.500 5 12 5zM8.500 11h7l3.500 6.500V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-2.500zM12 13a2.700 2.700 0 1 0 0 5.400A2.700 2.700 0 0 0 12 13z';
 /** Contato: WhatsApp abre a conversa; telefone comum, a ligação. */
-export function contato(tel, zap) {
+export function contato(tel, zap, texto = '') {
   if (!so(tel)) return null;
   const d = comDDD(tel);
-  return zap ? el('a', { class: 'cl-contato zap', href: `https://wa.me/55${d}`, target: '_blank', rel: 'noopener', title: 'Abrir no WhatsApp' }, icone(ZAP, 'cl-ic', 'WhatsApp'), fmtTel(tel))
+  return zap ? el('a', { class: 'cl-contato zap', href: `https://wa.me/55${d}`, target: '_blank', rel: 'noopener', title: 'Abrir no WhatsApp' }, icone(ZAP, 'cl-ic', 'WhatsApp'), texto || fmtTel(tel))
     : el('a', { class: 'cl-contato', href: `tel:+55${d}`, title: 'Ligar' }, icone(FIXO, 'cl-ic', 'Telefone'), fmtTel(tel));
 }
 
@@ -144,7 +148,7 @@ export class CadastroAssociacao {
     // apóstrofo antes de = + - @: a planilha não executa o texto como fórmula
     const c = (v) => { const t = String(v ?? ''); return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; };
     const nome = (lista, k) => lista.find(([x]) => x === k)?.[1] || '';
-    const linhas = this.todos().flatMap(([k, r]) => (r.ocupantes?.length ? r.ocupantes : [{}]).map((o) => [...k.split('|'), nome(USOS, r.uso), nome(ORGS, r.org), o.un, o.tipo === 'comercial' ? 'Comercial' : o.nome ? 'Residencial' : '',
+    const linhas = this.todos().flatMap(([k, r]) => (r.ocupantes?.length ? r.ocupantes : [{}]).map((o) => [...k.split('|'), nome(USOS, r.uso), nome(ORGS, r.org), o.un, comercio(o) ? (o.tipo === 'misto' ? 'Misto' : 'Comercial') : o.nome ? 'Residencial' : '',
       o.nome, o.tel ? fmtTel(o.tel) : '', o.tel ? (o.zap ? 'Sim' : 'Não') : '', o.vinc ? nome(VINCULOS, o.vinc) : '', o.loja, o.area, o.sub, o.obs || r.obs, r.em?.slice(0, 10)]));
     baixarArquivo(`cadastro-lotes-${this.login}.csv`, new Blob([`\ufeff${[col, ...linhas].map((l) => l.map(c).join(';')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' }));
   }
@@ -162,95 +166,28 @@ export class CadastroAssociacao {
 export function finalidadeDe(r) {
   if (!r?.uso) return '';
   if (r.uso === 'vago') return 'Lote vago';
+  if (r.uso === 'abandonado') return 'Abandonado';
   if (r.uso === 'publico') return 'Institucional / Público';
   const c = r.org === 'condominio';
   return { residencial: c ? 'Condomínio residencial' : 'Residencial', comercial: c ? 'Condomínio comercial' : 'Comercial', misto: c ? 'Condomínio misto' : 'Misto' }[r.uso] || '';
 }
 
+/** Telefones, e-mails e nomes do levantamento abrem com a senha do cofre; sem ela, o campo sai vazio, sem aviso. */
+export const contatosAbertos = () => !cofreDisponivel() || cofreAberto();
+
+/** Empresa do levantamento (Receita) como ocupante do lote. */
+export function ocupanteDaEmpresa(e) {
+  const tel = contatosAbertos() ? String(e.Telefone || '').split(/[;/]/)[0].trim() : '';
+  return { tipo: 'comercial', loja: e['Nome fantasia'] || e['Razão social'] || '', nome: '', tel, zap: ehCelular(tel),
+    un: (String(e.Complemento || '').match(/\b(sala|loja|apto?|apartamento|casa|box|bloco|andar|quiosque|galp[aã]o)\b\.?\s*[\w-]*/i) || [''])[0].trim(), ...palpiteArea(e['Descrição do CNAE']) };
+}
+
 /** O que o levantamento já sabe do lote, para o quadro não abrir vazio (a confirmar pela Associação). */
 export function sugestao(extra) {
   const f = String(extra?.finalidade || ''), col = (n) => extra?.valores?.[extra.colunas?.indexOf(n)];
-  const uso = /vago/i.test(f) ? 'vago' : /p[úu]blico/i.test(f) ? 'publico' : /misto/i.test(f) ? 'misto' : /comercial/i.test(f) ? 'comercial' : /residencial|casas/i.test(f) ? 'residencial' : '';
-  const org = ['', 'vago', 'publico'].includes(uso) ? '' : /condom/i.test(f) ? 'condominio' : (+col('Unid. residenciais') || 0) > 1 ? 'quitinete' : 'individual';
-  const ocupantes = (extra?.empresas || []).slice(0, 60).map((e) => ({ tipo: 'comercial', loja: e['Nome fantasia'] || e['Razão social'] || '', nome: '', tel: String(e.Telefone || '').split(/[;/]/)[0].trim(),
-    zap: ehCelular(String(e.Telefone || '').split(/[;/]/)[0]), un: (String(e.Complemento || '').match(/\b(sala|loja|apto?|apartamento|casa|box|bloco|andar|quiosque|galp[aã]o)\b\.?\s*[\w-]*/i) || [''])[0].trim(), ...palpiteArea(e['Descrição do CNAE']) }));
+  const provavel = { morador: 'residencial', comerciante: 'comercial', misto: 'misto' }[String(col('Ocupação provável') || '').trim().toLowerCase()]; // base dos dois bairros
+  const uso = /abandonad/i.test(f) ? 'abandonado' : /vago/i.test(f) ? 'vago' : /p[úu]blico/i.test(f) ? 'publico' : /misto/i.test(f) ? 'misto' : /comercial/i.test(f) ? 'comercial' : /residencial|casas/i.test(f) ? 'residencial' : provavel || '';
+  const org = ['', 'vago', 'publico', 'abandonado'].includes(uso) ? '' : /condom/i.test(f) ? 'condominio' : (+col('Unid. residenciais') || 0) > 1 ? 'quitinete' : 'individual';
+  const ocupantes = (extra?.empresas || []).slice(0, 60).map(ocupanteDaEmpresa);
   return { uso, org, ocupantes };
-}
-
-const rotulo = (lista, k) => lista.find(([x]) => x === k)?.[1] || '';
-const chip = (t, classe = '') => (t ? el('span', { class: `cl-chip ${classe}` }, t) : null);
-
-/** Quadro do lote: mostra o cadastro (nome e contato, sem caixas de texto) e, em "Editar", o formulário. */
-export function quadroDoLote({ cadastro, chave, extra, resumo = [], ci = '', aoSalvar = () => {} }) {
-  const caixa = el('section', { class: 'cl-quadro', 'aria-label': 'Cadastro do lote' });
-  const ver = () => {
-    const salvo = cadastro.de(chave), r = salvo || sugestao(extra);
-    caixa.dataset.uso = r.uso || 'indefinido'; caixa.classList.remove('editando'); caixa.textContent = '';
-    const unico = (r.ocupantes || []).length === 1 ? r.ocupantes[0] : null;
-    caixa.append(el('header', { class: 'cl-topo' }, el('div', {}, el('small', {}, 'Ocupação do lote'), el('strong', {}, rotulo(USOS, r.uso) || extra?.finalidade || 'A informar')),
-      el('button', { class: 'botao cl-editar', type: 'button', onclick: editar }, 'Editar')),
-    el('div', { class: 'cl-chips' }, chip(rotulo(ORGS, r.org)), chip(unico?.vinc && `Ocupante ${rotulo(VINCULOS, unico.vinc).toLowerCase()}`), chip(!salvo && r.uso ? 'Do levantamento, a confirmar' : '', 'aviso')));
-    const lista = el('ul', { class: 'cl-lista' });
-    for (const o of r.ocupantes || []) {
-      const com = o.tipo === 'comercial';
-      lista.append(el('li', { class: com ? 'comercial' : '' },
-        el('div', { class: 'cl-linha' }, o.un ? el('span', { class: 'cl-un' }, o.un) : null, el('strong', {}, (com ? o.loja || o.nome : o.nome) || 'Nome não informado'), com ? chip('Comercial', 'com') : null),
-        com && o.loja && o.nome ? el('span', { class: 'cl-resp' }, `Responsável: ${o.nome}`) : null,
-        contato(o.tel, o.zap),
-        com && o.area ? el('div', { class: 'cl-area' }, el('span', {}, o.area), o.sub ? el('span', { class: 'sub' }, o.sub) : null) : null,
-        !unico && o.vinc ? el('small', { class: 'cl-resp' }, rotulo(VINCULOS, o.vinc)) : null,
-        o.obs ? el('small', { class: 'cl-resp' }, o.obs) : null));
-    }
-    if (lista.children.length) caixa.append(lista);
-    else if (!['vago', 'publico'].includes(r.uso)) caixa.append(el('p', { class: 'nota' }, 'Nenhum ocupante cadastrado.'));
-    if (r.obs) caixa.append(el('p', { class: 'nota' }, r.obs));
-    const dados = resumo.filter(([, v]) => v);
-    if (dados.length) caixa.append(el('dl', { class: 'cl-resumo' }, dados.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, String(v))))));
-    if (salvo?.em) caixa.append(el('small', { class: 'cl-rodape' }, `Atualizado em ${new Date(salvo.em).toLocaleDateString('pt-BR')}. ${cadastro.situacaoDrive}`));
-  };
-  const editar = () => {
-    const base = structuredClone(cadastro.de(chave) || sugestao(extra));
-    const r = { uso: base.uso || '', org: base.org || '', obs: base.obs || '', ocupantes: base.ocupantes || [] };
-    caixa.classList.add('editando'); caixa.textContent = '';
-    const opcoes = (titulo, lista, k) => el('fieldset', { class: 'cl-opcoes' }, el('legend', {}, titulo), el('div', {}, lista.map(([v, t]) => el('label', {},
-      el('input', { type: 'radio', name: `cl-${k}`, value: v, checked: r[k] === v, onchange: () => { r[k] = v; if (k === 'uso') caixa.dataset.uso = v; montar(); } }), el('span', {}, t)))));
-    const lista = el('div', { class: 'cl-form-lista' });
-    const texto = (o, k, rot, extraAt = {}) => el('label', { class: 'cl-campo' }, el('span', {}, rot), el('input', { class: 'campo', value: o[k] || '', oninput: (e) => { o[k] = e.target.value; }, ...extraAt }));
-    const escolha = (o, k, rot, ops, muda) => el('label', { class: 'cl-campo' }, el('span', {}, rot), el('select', { class: 'campo', onchange: (e) => { o[k] = e.target.value; muda?.(); } }, ops.map(([v, t]) => el('option', { value: v, selected: (o[k] || '') === v }, t))));
-    const nova = () => ({ tipo: r.uso === 'comercial' ? 'comercial' : 'residencial', un: '', nome: '', tel: '', zap: true, vinc: '' });
-    const montar = () => {
-      lista.textContent = '';
-      if (['vago', 'publico'].includes(r.uso) && !r.ocupantes.length) return;
-      if (!r.ocupantes.length) r.ocupantes.push(nova());
-      r.ocupantes.forEach((o, i) => {
-        const com = o.tipo === 'comercial';
-        const zap = el('input', { type: 'checkbox', checked: !!o.zap, onchange: (e) => { o.zap = e.target.checked; o._zap = true; } });
-        const tel = el('input', { class: 'campo', type: 'tel', inputmode: 'tel', placeholder: '(62) 90000-0000', value: o.tel ? fmtTel(o.tel) : '',
-          oninput: (e) => { o.tel = e.target.value; if (!o._zap && so(o.tel).length >= 8) { o.zap = ehCelular(o.tel); zap.checked = o.zap; } } });
-        lista.append(el('div', { class: 'cl-form' }, el('div', { class: 'cl-form-topo' }, el('strong', {}, o.un || `Ocupante ${i + 1}`),
-          el('button', { class: 'botao-texto', type: 'button', onclick: () => { r.ocupantes.splice(i, 1); montar(); } }, 'Remover')),
-        el('div', { class: 'cl-par' }, escolha(o, 'tipo', 'Tipo', [['residencial', 'Morador'], ['comercial', 'Comércio']], montar), texto(o, 'un', 'Unidade', { placeholder: 'Casa 2, Sala 101…' })),
-        com ? texto(o, 'loja', 'Nome do estabelecimento') : null,
-        texto(o, 'nome', com ? 'Nome do responsável' : 'Nome do ocupante'),
-        el('div', { class: 'cl-par tel' }, el('label', { class: 'cl-campo' }, el('span', {}, 'Contato'), tel), el('label', { class: 'cl-zap' }, zap, el('span', {}, 'É WhatsApp'))),
-        escolha(o, 'vinc', 'O ocupante é', VINCULOS),
-        com ? el('div', { class: 'cl-par' }, escolha(o, 'area', 'Área de atuação', [['', 'Escolher…'], ...Object.keys(AREAS_COMERCIO).map((a) => [a, a])], () => { o.sub = ''; montar(); }),
-          (AREAS_COMERCIO[o.area] || []).length ? escolha(o, 'sub', 'Subárea', [['', 'Escolher…'], ...AREAS_COMERCIO[o.area].map((a) => [a, a]), ...(o.sub && !AREAS_COMERCIO[o.area].includes(o.sub) ? [[o.sub, o.sub]] : [])]) : texto(o, 'sub', 'Subárea')) : null,
-        texto(o, 'obs', 'Observações')));
-      });
-      const uns = (extra?.unidades?.linhas || []).map((u) => String(u[0] || '').trim()).filter((u) => u && !r.ocupantes.some((o) => o.un === u));
-      lista.append(el('div', { class: 'linha-botoes' }, el('button', { class: 'botao-texto', type: 'button', onclick: () => { r.ocupantes.push(nova()); montar(); } }, r.org === 'quitinete' || r.org === 'condominio' ? '+ Incluir unidade' : '+ Incluir ocupante'),
-        uns.length && r.org !== 'individual' ? el('button', { class: 'botao-texto', type: 'button', onclick: () => {
-          r.ocupantes = r.ocupantes.filter((o) => o.nome || o.loja || o.tel || o.un); r.ocupantes.push(...uns.map((un) => ({ ...nova(), un }))); montar(); } }, `Trazer as ${uns.length} unidades do cadastro`) : null));
-    };
-    caixa.append(opcoes('Ocupação', USOS, 'uso'), opcoes('Organização', ORGS, 'org'), lista, texto(r, 'obs', 'Observações do lote'),
-      el('div', { class: 'linha-botoes cl-acoes' }, el('button', { class: 'botao', type: 'button', onclick: async () => {
-        const limpo = { uso: r.uso, org: r.org, obs: r.obs.trim(), ci: String(ci || ''), endereco: extra?.endereco || '', ocupantes: r.ocupantes.map(({ _zap, ...o }) => ({ ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])), tel: so(o.tel) }))
-          .filter((o) => o.nome || o.loja || o.tel || o.un) };
-        const p = cadastro.salvar(chave, limpo); ver(); caixa.scrollIntoView({ block: 'nearest' }); aoSalvar(limpo); await p; if (!caixa.classList.contains('editando')) ver();
-      } }, 'Salvar'), el('button', { class: 'botao-texto', type: 'button', onclick: ver }, 'Cancelar')));
-    montar();
-  };
-  ver();
-  return caixa;
 }

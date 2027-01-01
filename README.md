@@ -84,9 +84,9 @@ python scripts/importar_levantamento.py compilado.kmz compilado.xlsx   # aceita 
   torre sobe: estacionamento e lote agregado ficam no chão. Sem construção na imagem, torre esquemática pela regra do
   Mapa Fácil. Casas de condomínio horizontal aparecem cada uma com a sua forma. Gerado por `scripts/bases_predios.py`. Andares = maior valor entre Mapa Fácil, levantamento, cadastro e numeração das unidades (AP 1202 = 12º andar).
   Cor pelo uso: horizontal (1 andar) em verde-água, residencial em azul, comercial em rosa, misto em marrom, cinza sem uso definido.
-- **Unidades de condomínio**: na ficha do lote, a lista "Apartamento ou sala" (ou "Casa do condomínio")
-  começa em ` -- `, a base geral do condomínio, e traz uma base própria por inscrição de IPTU
-  (código `UN-<inscrição>`), com as empresas daquela unidade. Dados em `unidades.por_lote` do arquivo.
+- **Unidades de condomínio**: no painel do lote (1.98, `painellote.js`), condomínio com mais de 4 unidades aparece como
+  fachada: uma janela por unidade e o andar inteiro na mesma linha; os demais lotes, como blocos por imóvel. Cada unidade tem a base
+  própria por inscrição de IPTU (código `UN-<inscrição>`), com as empresas daquela unidade. Dados em `unidades.por_lote` do arquivo.
 - **Bocas de lobo**: 1.580 unidades em 830 pontos, com ícone do número de unidades em sequência.
 - **Iluminação pública**: 4.147 pontos com lâmpada e poste em 3D (cadastro do Mapa Fácil anterior ao LED).
 - **Pedidos de manutenção**: lote (`LT-JA-<CI>`), área pública (`AP-JA-001`), boca de lobo (`BL-JA-0001`) e
@@ -180,7 +180,7 @@ e retoma de onde parou.
 - `bancoSoLocal: true` em `docs/js/config.js`: nada é pedido ao servidor da Prefeitura. A única exceção é abrir um
   documento anexado a um lote.
 - Dados pessoais do servidor ficam no cofre cifrado (arquivos `.pess`, AES-256-GCM, chave pela senha do cofre, que não
-  está no repositório); a ficha do lote pede a senha para mostrá-los.
+  está no repositório); sem a senha, a ficha do lote deixa esses campos vazios.
 - A página de validação confere o banco local (cada tema, consultas e imagens), não o servidor.
 
 ## Camadas, eleições e associações (1.16)
