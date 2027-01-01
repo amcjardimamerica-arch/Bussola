@@ -11,8 +11,9 @@ async function ler() {
   return abrirArquivo(new Uint8Array(await r.arrayBuffer()), codigo);
 }
 
-/** true quando os dados já estão como o cofre pede (abertos ou fechados), ou não há como juntá-los. */
-export const pessoasEmDia = (d) => (d._cofreVisto || false) === cofreAberto();
+/** true quando os dados já estão como o cofre pede (abertos ou fechados). Leitura que falhou vale por ESPERA e depois é refeita. */
+const ESPERA = 15000;
+export const pessoasEmDia = (d) => (d._cofreVisto || false) === cofreAberto() && !(d._cofreRefazer && cofreAberto() && Date.now() > d._cofreRefazer);
 
 let _fila = Promise.resolve();
 /** Junta (cofre aberto) ou retira (cofre fechado) os dados de pessoas, um pedido por vez. d: núcleo e detalhes já unidos. Devolve true se mudou algo. */
@@ -26,7 +27,8 @@ async function aplicar(d) {
   if (abrir && !_pessoas) _pessoas = ler().catch((e) => { console.warn('cofre dos bairros:', e.message); return null; });
   const p = await _pessoas;
   d._cofreVisto = abrir;
-  if (!abrir) _pessoas = null;
+  d._cofreRefazer = abrir && !p ? Date.now() + ESPERA : 0;
+  if (!abrir || !p) _pessoas = null;
   if (!p) return false;
   if (p.gerado_em !== d.gerado_em) { console.warn('cofre dos bairros: dados de outra importação', p.gerado_em, d.gerado_em); return false; }
   const por = (v, colunas, campos) => { for (const [c, x] of Object.entries(campos)) {

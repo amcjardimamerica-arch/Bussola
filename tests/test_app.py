@@ -1396,6 +1396,10 @@ def test_cofre_dos_bairros_na_ficha(navegador, servidor):
     alvo = [emp["lote"], emp["v"][ce.index("CNPJ")]]
     fechado = p.evaluate(ver, alvo)
     assert fechado["pronto"] and [fechado[k] for k in ("nomes", "tel", "socios", "acha")] == [None, None, None, False]
+    # Cofre aberto com a rede falhando: os campos ficam vazios e a leitura é refeita depois da espera.
+    p.evaluate("async (s) => (await import('./js/banco.js')).abrirCofre(s)", senha)
+    assert p.evaluate(ver, alvo)["nomes"] is None and p.evaluate("bussola.levantamento.dados._cofreRefazer > Date.now()")
+    p.evaluate("bussola.levantamento.dados._cofreRefazer = 1")
     arquivos["codigo"] = p.evaluate("""async (s) => { await (await import('./js/banco.js')).abrirCofre(s); return (await import('./js/cofre-chave.js')).criarCodigo(); }""", senha)
     arquivos["pessoas"] = cifrar(arquivos["codigo"], dados)
     aberto = p.evaluate(ver, alvo)
