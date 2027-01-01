@@ -1374,7 +1374,7 @@ def test_imagem_da_chegada_pedida_antes(navegador, servidor):
     ctx.on("request", lambda r: "World_Imagery" in r.url and pedidos.append(r.url.split("/tile/")[1]))
     p.goto(f"{servidor}/sistema.html")
     p.wait_for_function("window.bussola && bussola.pronto")
-    assert p.evaluate("bussola.globo.relevoAtivo")
+    p.wait_for_function("bussola.globo.relevoAtivo", polling=500)  # internet lenta: o relevo pode chegar depois da animação
     p.wait_for_function("bussola.globo.cena.globe.tilesLoaded", polling=500)
     r = p.evaluate("""async () => { const { blocosDaVista } = await import('./js/adiante.js'), g = bussola.globo, tela = new Set();
       for (const b of g.cena.globe._surface._tilesToRender) for (const { readyImagery: m } of b.data.imagery) if (m?.imageryLayer === g.camadaBase) tela.add([m.level, m.y, m.x].join('/'));
