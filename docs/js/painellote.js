@@ -242,7 +242,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     const nova = (un = '') => ({ tipo: r.uso === 'comercial' ? 'comercial' : r.uso === 'misto' && !u ? 'misto' : 'residencial', un, nome: '', tel: '', zap: true, vinc: '' });
     let foco = null;
     if (u && (m.fachada || !r.ocupantes.some((o) => mesma(u, o)))) {
-      const daqui = r.ocupantes.filter((o) => mesma(u, o));
+      const daqui = r.ocupantes.filter((o) => (u.geral ? !m.un.some((x) => mesma(x, o)) : mesma(u, o))); // administração: quem não é de nenhuma unidade
       if (m.fachada) {
         foco = new Set(daqui);
         if (!foco.size) for (const o of u.ocup.filter((x) => !u.geral && x.cnpj).slice(0, 10)) { const { email, cnpj, ...limpo } = o; const c = { ...limpo, un: u.nome }; r.ocupantes.push(c); foco.add(c); }

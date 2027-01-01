@@ -43,6 +43,8 @@ const cep = (c) => { const d = t(c).replace(/\D/g, ''); return d.length === 8 ? 
 const guardado = (chave, padrao) => { try { const v = localStorage.getItem(chave); return v === null ? padrao : JSON.parse(v); } catch { return padrao; } };
 const guardar = (chave, valor) => { try { localStorage.setItem(chave, JSON.stringify(valor)); } catch { /* sem armazenamento */ } };
 const maiuscula = (v) => { const x = t(v).toLowerCase(); return x ? x[0].toUpperCase() + x.slice(1) : ''; };
+/** Uso da unidade no cadastro imobiliário: a Prefeitura entrega o código (1 e 2 conferidos com o levantamento); os demais ficam sem nome. */
+const usoDaUnidade = (v) => (/^\d*$/.test(t(v)) ? { 1: 'Residencial', 2: 'Não residencial' }[t(v)] || '' : maiuscula(v));
 /** Cor da etiqueta fora dos bairros da Associação, pelo uso do cadastro. */
 const corDoUso = (f) => (/condom|vertical|horizontal/i.test(f) ? '#2196f3' : /misto/i.test(f) ? '#ffa500' : /n[ãa]o residencial|comerc|servi|ind[úu]stria/i.test(f) ? '#e60000' : /residencial/i.test(f) ? '#53c800' : /vago|territorial|baldio/i.test(f) ? '#111315' : /abandon/i.test(f) ? '#6d4c41' : '#aab0b7');
 const simNao = (v) => (t(v) === '' ? '' : ['1', 'S', 'SIM', 'TRUE'].includes(t(v).toUpperCase()) ? 'Sim' : 'Não');
@@ -177,7 +179,7 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   const atual = classes[chaveClass] || noBanco?.tipo || guardado(`bussola:lote-tipo:${chaveLote}`, '') || t(extra?.finalidade);
 
   // 2. Quadra ou Fachada, com o cadastro da Associação (aberto para a conta que o preencheu)
-  const soUso = [...new Set(us.map((u) => maiuscula(u.uso)).filter(Boolean))];
+  const soUso = [...new Set(us.map((u) => usoDaUnidade(u.uso)).filter(Boolean))];
   const unidadesL = unidadesDoLote(extra, us);
   const ehCond = /condom/i.test(atual) || !!cond || simNao(a.in_cond) === 'Sim' || unidadesL.length > 5;
   const edificio = t(cond?.n) || t(u0.nmedificio) || t(a.nm_cond) || t(col('Edifício / condomínio')); // nome oficial 2024-2025 primeiro
@@ -244,7 +246,7 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   add4('Empresa em funcionamento', empresasHoje.join('; '));
   add4('Atividade', [...new Set([...(extra?.empresas || []).map((e) => e['Descrição do CNAE']), ...ativ.map((x) => t(x.NM_ATIV1))].filter(Boolean))].join('; '));
   add4('Cadastro de base (Associação)', [t(extra?.finalidade), t(col('Subtipo'))].filter(Boolean).join(' · '));
-  add4('Uso no cadastro imobiliário', [...new Set(us.map((u) => t(u.uso)).filter(Boolean))].join('; '));
+  add4('Uso no cadastro imobiliário', [...new Set(us.map((u) => usoDaUnidade(u.uso)).filter(Boolean))].join('; '));
   if (atual4.length) s4.append(ident.tabela(atual4));
   const sel = el('select', { class: 'campo', 'aria-label': 'Classificação do lote' },
     el('option', { value: '' }, '— classificação do lote —'), ...finalidades.map((f) => el('option', { value: f.nome, selected: f.nome === atual }, f.nome)));

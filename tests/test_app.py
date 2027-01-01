@@ -293,8 +293,12 @@ def test_painel_do_lote_quadra_e_fachada(mapa):
       no.querySelector('[data-valor=inquilino]').click(); no.querySelector('[data-campo=tipo][data-valor=misto]').click();
       const nome = [...no.querySelectorAll('.cl-campo')].find((x) => /morador/.test(x.textContent)).querySelector('input'); nome.value = 'Z'; nome.dispatchEvent(new Event('input'));
       no.querySelector('.cl-acoes .destaque').click(); await new Promise((o) => setTimeout(o, 50));
-      const o = cad.lotes.k.ocupantes, marcas = [...no.querySelectorAll('.pl-marca')].map((x) => x.textContent); no.remove(); bussola.identificar.fechar(); lv.mostrar = false; lv.redesenhar();
-      return { le, P, C, Q, andar, botoes, icones, o, org: cad.lotes.k.org, marcas };
+      const o = cad.lotes.k.ocupantes, marcas = [...no.querySelectorAll('.pl-marca')].map((x) => x.textContent); no.remove();
+      // administração: o ocupante geral já salvo volta para edição, sem formulário em branco
+      cad.lotes.g = { uso: '', org: 'condominio', obs: '', ocupantes: [{ tipo: 'residencial', un: '', nome: 'Síndico Y', tel: '', vinc: '' }] };
+      const ng = quadroDoLote({ cadastro: cad, chave: 'g', extra: lv.extraDeIndice(predio.i), unidades: un(predio), condominio: true }); document.body.append(ng); ng.editar();
+      const geral = [...ng.querySelectorAll('.cl-form input')].filter((x) => x.value === 'Síndico Y').length; ng.querySelector('.cl-acoes .destaque').click(); await new Promise((o) => setTimeout(o, 50)); const gravados = cad.lotes.g.ocupantes.length; ng.remove(); bussola.identificar.fechar(); lv.mostrar = false; lv.redesenhar();
+      return { geral, gravados, le, P, C, Q, andar, botoes, icones, o, org: cad.lotes.k.org, marcas };
     }""")
     assert r["le"] == [["Apartamento", "1204", 12, ""], ["Apartamento", "101", 1, "B"], ["Apartamento", "101", 1, ""], ["Apartamento", "2A2", None, ""], ["Sala", "03", None, ""]], r["le"]
     assert r["P"]["modo"] == "fachada" and r["P"]["janelas"] == 32 and r["andar"], r
@@ -302,6 +306,7 @@ def test_painel_do_lote_quadra_e_fachada(mapa):
     assert r["P"]["largura"] == r["C"]["largura"] == 348 and not any(r[k]["aviso"] for k in "PCQ"), r
     assert r["botoes"] == ["Proprietário", "Inquilino", "Morador", "Comerciante", "Misto"] and r["icones"] == 5, r
     assert len(r["o"]) == 1 and r["o"][0]["vinc"] == "inquilino" and r["o"][0]["tipo"] == "misto" and r["org"] == "condominio" and r["marcas"] == ["Misto", "Inquilino"], r
+    assert r["geral"] == r["gravados"] == 1, r
 
 
 def test_lote_de_camadas_abre_o_painel_do_lote(mapa):
@@ -311,10 +316,10 @@ def test_lote_de_camadas_abre_o_painel_do_lote(mapa):
       const cx = C.grupo('legislacao').corpo.querySelector('input[data-tema="Mapa_Tributario_Web"][data-id="0"]'); cx.click(); await new Promise((o) => setTimeout(o, 400)); const ligada = C.ativos().some((a) => a.tema.chave === 'Mapa_Tributario_Web'); document.querySelector('#ficha-corpo').textContent = '';
       await bussola.identificar.emPonto({ lon: -49.2857, lat: -16.7077, alt: NaN });
       for (let i = 0; i < 120 && !/Tributário|Unidade Territorial/.test(document.querySelector('#ficha-corpo').textContent); i++) await new Promise((o) => setTimeout(o, 250));
-      const x = document.querySelector('#ficha'), d = { ligada, painel: !!x.querySelector('.pl-quadro') && !!x.querySelector('.pl-rodape'), camada: /Unidade Territorial/.test(x.textContent), aviso: /🔒/.test(x.textContent) };
+      const x = document.querySelector('#ficha'), d = { ligada, painel: !!x.querySelector('.pl-quadro') && !!x.querySelector('.pl-rodape'), camada: /Unidade Territorial/.test(x.textContent), uso: /^\\D+$/.test(x.querySelector('.pl-tag')?.textContent || 'x'), aviso: /🔒/.test(x.textContent) };
       cx.click(); C.ligar('legislacao', false); bussola.identificar.fechar(); return d;
     }""")
-    assert r == {"ligada": True, "painel": True, "camada": True, "aviso": False}, r
+    assert r == {"ligada": True, "painel": True, "camada": True, "uso": True, "aviso": False}, r
 
 
 def test_temas_e_link(mapa):
