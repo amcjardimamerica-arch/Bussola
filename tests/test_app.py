@@ -683,7 +683,9 @@ def test_login_errado_e_certo(navegador, servidor):
 
 
 def test_usuario_removido_perde_o_acesso(navegador, servidor):
+    """A conferência do acesso não espera a animação de chegada: vale mesmo com o desenho do mapa parado."""
     ctx = navegador.new_context(bypass_csp=True)
+    ctx.add_init_script("if (location.pathname.endsWith('sistema.html')) window.requestAnimationFrame = () => 0")
     ctx.route("**/acesso/usuarios.json", lambda r: r.fulfill(status=200, content_type="application/json", body='{"usuarios": []}'))
     ctx.add_init_script("if (location.pathname.endsWith('sistema.html')) "
                         f"localStorage.setItem('bussola:sessao', JSON.stringify({json.dumps(SESSAO_TESTE)}))")
@@ -1236,6 +1238,35 @@ def test_vizinhanca_lida_com_o_mapa_parado(navegador, servidor):
     ctx.close()
     assert r["repetidos"] == 0, r
     assert r["parou"], r
+
+
+def test_codigo_de_gravacao_do_cofre(navegador, servidor):
+    """1.97.1: com o cofre aberto, a validação dá o código do banco; o que scripts/cofre_gravar.py cifra com ele só abre com o cofre."""
+    import base64
+    aes = pytest.importorskip("cryptography.hazmat.primitives.ciphers.aead")
+    from cofre_gravar import cifrar
+    senha, sal = "cofre-de-teste", b"s" * 16
+    chave = hashlib.pbkdf2_hmac("sha256", senha.encode(), sal, 1000)
+    man = json.loads((DOCS / "banco" / "manifesto.json").read_text(encoding="utf-8"))
+    man["cofre"].update(iteracoes=1000, sal=base64.b64encode(sal).decode(),
+                        teste=base64.b64encode(b"i" * 12 + aes.AESGCM(chave).encrypt(b"i" * 12, b"bussola-cofre", None)).decode())
+    ctx = _contexto(navegador)
+    ctx.route("**/banco/manifesto.json*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(man)))
+    ctx.route("**/acesso/cofre-bairros.json", lambda r: r.fulfill(status=404, body=""))
+    p = ctx.new_page()
+    p.goto(f"{servidor}/validacao.html")
+    campo = p.locator("#senha-corpo input[type=password]")
+    campo.wait_for()
+    assert p.locator("#codigo-banco").count() == 0
+    campo.fill(senha)
+    campo.press("Enter")
+    codigo = p.locator("#codigo-banco textarea").input_value(timeout=20000)
+    assert codigo.startswith("BUSSOLA1.") and len(codigo) < 400
+    dados = {"nome": "Fulano é teste", "n": [1, None]}
+    envio = list(cifrar(codigo, dados))
+    lido = p.evaluate("""async ([b, c]) => (await import('./js/cofre-chave.js')).abrirArquivo(new Uint8Array(b), c)""", [envio, codigo])
+    assert lido == dados
+    ctx.close()
 
 
 def test_mural_da_associacao(mapa):
