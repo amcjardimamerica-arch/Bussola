@@ -87,6 +87,8 @@ python scripts/segmentos_associacao.py
   torre sobe: estacionamento e lote agregado ficam no chão. Sem construção na imagem, torre esquemática pela regra do
   Mapa Fácil. Casas de condomínio horizontal aparecem cada uma com a sua forma. Gerado por `scripts/bases_predios.py`. Andares = maior valor entre Mapa Fácil, levantamento, cadastro e numeração das unidades (AP 1202 = 12º andar).
   Cor pelo uso: horizontal (1 andar) em verde-água, residencial em azul, comercial em rosa, misto em marrom, cinza sem uso definido.
+- **Associado** (1.101, `estrelas.js`): botão no cartão da pessoa, no painel do lote. Grava `assoc` no ocupante do cadastro da
+  conta e acende uma estrela sobre o lote; outro clique apaga.
 - **Unidades de condomínio**: no painel do lote (1.98, `painellote.js`), condomínio com mais de 4 unidades aparece como
   fachada: uma janela por unidade e o andar inteiro na mesma linha; os demais lotes, como blocos por imóvel. Cada unidade tem a base
   própria por inscrição de IPTU (código `UN-<inscrição>`), com as empresas daquela unidade. Dados em `unidades.por_lote` do arquivo.
