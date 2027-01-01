@@ -8,6 +8,7 @@ import { el, aviso, fmtNum, pedirJSON, semAcento, memoria, imagemUnica } from '.
 import { ProvedorLotes, ProvedorDesenho, FILTRO_BAIRROS } from './mapavetorial.js';
 import { Postes, bocaPx } from './postes.js';
 import { fichaLote, lerClassificacao } from './fichalote.js';
+import { juntarPessoas, pessoasEmDia } from './cofre-bairros.js';
 import { Ruas } from './ruas.js';
 import { Escolas, NIVEIS, AULAS } from './escolas.js';
 import { CadastroAssociacao, finalidadeDe } from './cadastrolote.js';
@@ -116,8 +117,12 @@ export class Levantamento {
 
   /** Detalhes (fichas, empresas, unidades, busca): chegam em segundo plano. Resolve quando estão prontos. */
   detalhes() {
-    return this._detalhes || this.carregar().then(() => this._detalhes);
+    return (this._detalhes ? this._detalhes : this.carregar().then(() => this._detalhes))
+      .then(async (d) => { if (!pessoasEmDia(d) && await juntarPessoas(d)) { await this._indexar(d); if (this.escolas.itens) { this.escolas.itens = null; this.escolas.preparar(this); } } return d; });
   }
+
+  /** Detalhes carregados e no estado do cofre: se ele abriu ou fechou, a próxima ficha espera a atualização. */
+  get detalhesProntos() { return !!this._prontos && pessoasEmDia(this.dados); }
 
   async carregar() {
     if (this.dados) return this.dados;
@@ -198,7 +203,8 @@ export class Levantamento {
     if (x.gerado_em && d.gerado_em && x.gerado_em !== d.gerado_em) console.warn('Levantamento: detalhes de outra importação', x.gerado_em, d.gerado_em);
     for (const k of ['empresas', 'empresas_sem_lote', 'google', 'condominios', 'unidades', 'iluminacao', 'conferencia', 'conferencia_condominios']) if (x[k]) d[k] = x[k];
     Object.assign(d.eleitoral, x.eleitoral_tabelas || {});
-    const ix = this.ix;
+    d.lotes.forEach((l, i) => { l.v = x.lotes_v[i]; });
+    await juntarPessoas(d);
     const porLote = (tabela) => {
       const m = new Map();
       for (const r of tabela?.linhas || []) if (Number.isInteger(r.lote)) { if (!m.has(r.lote)) m.set(r.lote, []); m.get(r.lote).push(r.v); }
@@ -208,11 +214,19 @@ export class Levantamento {
     this.googleDoLote = porLote(d.google);
     this.condominioDoLote = porLote(d.condominios);
     this.unidadesDoLote = d.unidades?.por_lote || {};
+    await this._indexar(d);
+    this._prontos = true;
+    if (this.campo?.value) this._buscar();
+    return d;
+  }
+
+  /** Índice da busca (e nomes das empresas de cada lote), em partes; refeito quando o cofre abre ou fecha. */
+  async _indexar(d) {
+    const ix = this.ix;
     const ixe = Object.fromEntries(d.empresas.colunas.map((c, i) => [c, i]));
     const pausa = () => new Promise((ok) => setTimeout(ok, 0));
     for (let i = 0; i < d.lotes.length; i++) {
       const l = d.lotes[i];
-      l.v = x.lotes_v[i];
       const v = (c) => l.v[ix[c]];
       l.end = v('Endereço (cadastro)'); l.edif = v('Edifício / condomínio'); l.ar = v('Área do comércio (principal)');
       l.emp = String(v('Empresas (nome)') || '').split(';').map((t) => t.trim()).filter(Boolean);
@@ -224,9 +238,6 @@ export class Levantamento {
     const ixs = d.empresas_sem_lote.colunas;
     this.semLote = d.empresas_sem_lote.linhas.map((r) => ({ v: r, busca: semAcento(r.filter((t) => t !== null).join(' | ')),
       nome: r[ixs.indexOf('Nome fantasia')] || r[ixs.indexOf('Razão social')], bairro: r[ixs.indexOf('Bairro')] }));
-    this.detalhesProntos = true;
-    if (this.campo?.value) this._buscar();
-    return d;
   }
 
   _gravar() { memoria.gravar('bussola:levantamento', { opcoes: this.opcoes, ocultas: [...this.ocultas], piscam: [...this.piscam] }); }

@@ -420,3 +420,17 @@ def test_segmentos_da_associacao_em_dia():
     salvo = ler("associacao/segmentos.json")
     assert json.loads(json.dumps(segmentos_associacao.gerar())) == salvo
     assert len(salvo["segmentos"]) == 25 and salvo["comerciais"] == 18 and len(salvo["lotes"]) > 4000
+
+
+def test_banco_dos_bairros():
+    """Banco dos dois bairros (scripts/banco_bairros.py): colunas novas, situação de cada lote e desenho sem repetição."""
+    d = ler("levantamento.json")
+    c = {n: i for i, n in enumerate(d["colunas_lote"])}
+    assert len(c) == len(d["colunas_lote"]) and {"Situação cadastral", "Ocupação provável", "Foto aérea"} <= set(c)
+    assert all(len(l["v"]) == len(c) for l in d["lotes"])
+    sem = [l for l in d["lotes"] if l["v"][c["Situação cadastral"]] == "Sem cadastro"]
+    assert sem and {l["f"] for l in sem} == {"Abandonado", "Não identificado"}
+    assert all(l["v"][c["Foto aérea"]] for l in sem)
+    assert all(l["f"] == l["v"][c["Finalidade"]] for l in d["lotes"])
+    desenhos = [json.dumps(l["g"]) for l in d["lotes"]]
+    assert len(set(desenhos)) == len(desenhos)
