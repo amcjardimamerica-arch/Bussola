@@ -56,7 +56,7 @@ def gerar() -> dict:
         li, v = r.get('lote'), r['v']
         if li is None:
             continue
-        nome = f"{v[cols['Nome fantasia']] or ''} {v[cols['Razão social']] or ''}"
+        nome = ' '.join(str(v[cols[c]] or '') for c in ('Nome fantasia', 'Razão social') if c in cols)
         cnae = str(v[cols['CNAE principal']]).zfill(7)
         if cnae == '9491000':
             nomes.setdefault(li, []).append(nome)
@@ -69,7 +69,7 @@ def gerar() -> dict:
     for i, l in enumerate(lotes):
         if l['f'] != 'Religioso':
             continue
-        v = lambda c: str(det['lotes_v'][i][cl.index(c)] or '')
+        v = lambda c: str(det['lotes_v'][i][cl.index(c)] or '') if c in cl else ''  # contatos podem estar só no cofre
         todos = re.split(r'[;/]', v('Nomes no levantamento')) + v('Contatos do levantamento').split(';') + google.get(i, [])
         cand = nomes.get(i, []) + [t for t in todos if relx.search(sa(t))]
         marcas.setdefault(i, set()).add(relig(' '.join(cand), v('Subtipo')))
