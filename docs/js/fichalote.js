@@ -195,6 +195,7 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
     aoSalvar: () => { lev.aplicarCadastro(); marcarTipo(); } });
   const marcarTipo = () => { const f = (comCadastro && quadro.finalidade()) || atual || tipoFora; etiqueta(ident.caixa, f, corDa(f) || corDoUso(f)); };
   marcarTipo();
+  if (comCadastro) lev.estrelas?.ver(extra.chave); // a estrela do lote aberto aparece também com a Associação desligada
   ident.corpo.append(quadro);
 
   // 3. Dados do imóvel: o cadastro imobiliário é a fonte principal; o levantamento completa
