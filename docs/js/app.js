@@ -2,7 +2,7 @@
 import { CFG, VERSAO } from './config.js';
 import { $, $$, el, pedirJSON, debounce, aviso, baixarArquivo, fmtNum, fmtGraus, fmtDistancia, paraUTM, memoria } from './util.js';
 import { Territorio } from './territorio.js';
-import { Globo, noChao } from './globo.js';
+import { Globo, adiantarAbertura, noChao } from './globo.js';
 import { Camadas } from './camadas.js';
 import { Identificar } from './identificar.js';
 import { Busca } from './busca.js';
@@ -148,6 +148,9 @@ async function iniciar() {
   catalogo.bairros = bairros.bairros; // nomes de bairro no mapa desenhado
   const territorio = new Territorio(geo);
   const hash = lerHash();
+  // 1.101.0: o relevo e a imagem de onde a animação termina começam a baixar já, antes de o globo ser montado (e depois dos
+  // arquivos acima, que são o que falta para a animação começar)
+  const chegou = adiantarAbertura(territorio, { visao: hash.v, satelite: !hash.b || hash.b === 'satelite', relevo: hash.r !== '0' });
 
   estadoAbertura('Montando o globo…');
   const globo = new Globo(territorio, catalogo);
@@ -734,22 +737,25 @@ async function iniciar() {
     // 1.91: o botão leva o nome da associação do login (associacoes.json → botao)
     const nome = a.botao || a.nome, b = $('[data-painel="levantamento"]'), sec = $('#painel > [data-secao="levantamento"]');
     b.title = nome; b.setAttribute('aria-label', nome); sec.dataset.titulo = nome; if (!sec.hidden) $('#painel-titulo').textContent = nome;
-    levantamento.precarregar();
+    chegou.then(() => levantamento.precarregar()); // primeiro o mapa da chegada (1.101.0)
   }).catch(() => {});
+  // 1.101.0: o relevo entra antes da animação. Ligado depois dela, o globo jogava fora a imagem pronta e carregava tudo de novo.
+  // A animação não espera: se o relevo ainda estiver chegando, entra no meio dela.
+  const comRelevo = hash.r !== '0' ? ligarRelevo(true) : null;
   estadoAbertura('Pronto. Voando até Goiânia…');
   $('#abertura').classList.add('sai');
   setTimeout(() => $('#abertura').remove(), 900);
   if (hash.v && globo.aplicarVisao(hash.v)) globo.liberarLimites();
   else { await globo.chegada(); globo.liberarLimites(); }
   app.pronto = true;
+  setTimeout(() => globo.camadaBase?.imageryProvider?.soltarAdiantados?.(), 15000); // solta o que não foi usado
   camadas.montarTodos().catch(() => {}); // contagem de itens certa em todos os projetos
   aoParar();
   (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(() => {
     levantamento.associacaoDoAcesso().then((a) => a && levantamento.carregar()).catch(() => {});
   }, { timeout: 4000 });
 
-  // Relevo e edifícios entram depois do primeiro quadro, para o globo abrir rápido.
-  if (hash.r !== '0') await ligarRelevo(true);
+  await comRelevo;
   // if (hash.ed === '1') await edificios.ligar(true);
   for (const id of []) { // 1.65: prédios por bairro não são religados ao abrir (era hash.eb)
     const b = bairros.bairros.find((x) => x.id === id);
