@@ -5,6 +5,7 @@ import { ProvedorMascara, rotularVizinhos } from './territorio.js';
 import { ProvedorVetorial } from './mapavetorial.js';
 import { imagemLocal } from './banco.js';
 import { Vizinhanca } from './vizinhanca.js';
+import { adiantarSatelite } from './adiante.js';
 
 const Cesium = window.Cesium;
 const rad = (graus) => (graus * Math.PI) / 180; // sem tocar no Cesium na carga do módulo
@@ -46,6 +47,24 @@ async function lerGradeRelevo() {
     for (let x = 0; x < L; x++) { v += dif[y * L + x]; alt[y * L + x] = v * escala; }
   }
   return { ...meta, alt };
+}
+
+// 1.103.0: o relevo e o satélite do lugar de chegada começam a baixar com a página, antes de o globo existir.
+const ADIANTE = { grade: null, satelite: null };
+const CHEGADA = { dist: 14000, pitch: -52 };
+const novoSatelite = () => new Cesium.UrlTemplateImageryProvider({ url: CFG.satelite.url, maximumLevel: CFG.satelite.nivelMaximo, credit: CFG.satelite.credito,
+  enablePickFeatures: false, tileDiscardPolicy: new Cesium.NeverTileDiscardPolicy() }); // sem conferência pixel a pixel (travava a tela)
+/** `visao`: a do link (lon,lat,alt,rumo,inclinação), ou nada para a chegada de sempre. Devolve quando tudo chegou. */
+export function adiantarAbertura(territorio, { visao, satelite, relevo }) {
+  if (relevo) { ADIANTE.grade = lerGradeRelevo(); ADIANTE.grade.catch(() => {}); }
+  const relevoChegou = Promise.resolve(ADIANTE.grade).catch(() => {});
+  if (!satelite) return relevoChegou;
+  const [o, s, l, n] = territorio.bbox, [lon, lat, alt, rumo, incl] = String(visao || '').split(',').map(Number);
+  const vista = [lon, lat, alt].every(Number.isFinite) && visao
+    ? { lon, lat, alt: Math.min(alt, CFG.camera.distanciaMaxima), rumo: rumo || 0, inclinacao: Number.isFinite(incl) ? incl : -90 }
+    : { lon: (o + l) / 2, lat: (s + n) / 2, alt: 760, rumo: CFG.visaoInicial.rumo, inclinacao: CHEGADA.pitch, distancia: CHEGADA.dist };
+  ADIANTE.satelite = adiantarSatelite(novoSatelite(), vista, territorio.retangulo(0.02));
+  return Promise.all([relevoChegou, ADIANTE.satelite.chegaram]);
 }
 
 function provedorRelevoLocal(grade) {
@@ -231,9 +250,8 @@ export class Globo {
       return new ProvedorVetorial({ modo: 'mapa', bairros: this.catalogo.bairros || [], retangulo: this.ret, territorio: this.territorio });
     }
     if (chave === 'satelite') {
-      const s = CFG.satelite;
-      return new Cesium.UrlTemplateImageryProvider({ url: s.url, maximumLevel: s.nivelMaximo, credit: s.credito, enablePickFeatures: false,
-        tileDiscardPolicy: new Cesium.NeverTileDiscardPolicy() }); // sem conferência pixel a pixel (travava a tela)
+      const pronto = ADIANTE.satelite; ADIANTE.satelite = null; // com os blocos da chegada já a caminho
+      return pronto || novoSatelite();
     }
     if (chave.startsWith('sat-')) {
       const v = this.basesDisponiveis().find((x) => x.chave === chave);
@@ -362,7 +380,7 @@ export class Globo {
   async definirRelevo(ligado) {
     try {
       if (ligado && !this.provedorRelevo) {
-        this._grade = this._grade || await lerGradeRelevo();
+        this._grade = this._grade || await (ADIANTE.grade || lerGradeRelevo()).finally(() => { ADIANTE.grade = null; });
         this.provedorRelevo = provedorRelevoLocal(this._grade);
       }
       this.viewer.terrainProvider = ligado ? this.provedorRelevo : new Cesium.EllipsoidTerrainProvider();
@@ -447,7 +465,7 @@ export class Globo {
     // Começa bem alto, olhando de cima, e desce girando meia volta (180°) até perto da cidade.
     const v = CFG.visaoInicial;
     const alvo = Cesium.Cartesian3.fromDegrees(this.centro[0], this.centro[1], 760);
-    const ini = { dist: 260000, pitch: -89.9, rumo: v.rumo + 180 }, fim = { dist: 14000, pitch: -52, rumo: v.rumo };
+    const ini = { dist: 260000, pitch: -89.9, rumo: v.rumo + 180 }, fim = { ...CHEGADA, rumo: v.rumo };
     const suave = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
     // Qualquer gesto da pessoa ou outra mudança de vista (busca, link, botão) interrompe a chegada.
     this._chegando = true;

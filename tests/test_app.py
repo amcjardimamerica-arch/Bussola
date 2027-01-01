@@ -1467,3 +1467,24 @@ def test_proprietario_ou_inquilino_so_com_prova(mapa):
     assert r["cnpj"] == r["nome"] == "proprietario" and r["cadastrado"] == "inquilino"
     assert r["socio"]["vinc"] == "" and "sócio" in r["socio"]["prova"] and r["outraUnidade"] == r["varios"] == ""
     assert r["verificar"] == "Moradorverificar" and r["cor"] == "rgb(141, 148, 155)" and r["igual"] == "MoradorProprietário"
+
+
+def test_imagem_da_chegada_pedida_antes(navegador, servidor):
+    """1.103.0: o satélite de onde a animação termina é pedido antes dela, e o relevo não faz a imagem recomeçar no fim."""
+    ctx = _contexto(navegador)
+    p = ctx.new_page()
+    p.set_default_timeout(180_000)
+    pedidos = []
+    ctx.on("request", lambda r: "World_Imagery" in r.url and pedidos.append(r.url.split("/tile/")[1]))
+    p.goto(f"{servidor}/sistema.html")
+    p.wait_for_function("window.bussola && bussola.pronto")
+    p.wait_for_function("bussola.globo.relevoAtivo", polling=500)  # internet lenta: o relevo pode chegar depois da animação
+    p.wait_for_function("bussola.globo.cena.globe.tilesLoaded", polling=500)
+    r = p.evaluate("""async () => { const { blocosDaVista } = await import('./js/adiante.js'), g = bussola.globo, tela = new Set();
+      for (const b of g.cena.globe._surface._tilesToRender) for (const { readyImagery: m } of b.data.imagery) if (m?.imageryLayer === g.camadaBase) tela.add([m.level, m.y, m.x].join('/'));
+      const previstos = new Set(blocosDaVista({ lon: g.centro[0], lat: g.centro[1], alt: 760, rumo: 0, inclinacao: -52, distancia: 14000 },
+        { largura: innerWidth, altura: innerHeight, erroMaximo: 1.5, nivelMaximo: 19 }).map(([n, x, y]) => [n, y, x].join('/')));
+      return { tela: [...tela], fora: [...tela].filter((k) => !previstos.has(k)) }; }""")
+    ctx.close()
+    assert r["tela"] and len(r["fora"]) <= len(r["tela"]) * 0.1, r
+    assert set(r["tela"]) <= set(pedidos)
