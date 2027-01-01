@@ -258,17 +258,74 @@ def test_itens_proprios_nao_param_o_mapa(mapa):
 def test_cadastro_do_lote_por_conta(mapa):
     """1.91: cadastro da Associação salvo por login, sem senha; muda a finalidade do lote; WhatsApp e telefone com o seu endereço."""
     r = mapa.evaluate("""async () => {
-      const m = await import('./js/cadastrolote.js'), lv = bussola.levantamento; await lv.mostrarBairros();
+      const m = { ...await import('./js/cadastrolote.js'), ...await import('./js/painellote.js') }, lv = bussola.levantamento; await lv.mostrarBairros();
       const l = lv.dados.lotes.find((x) => x.f === 'Residencial'), k = `${lv.dados.bairros[l.b]}|${l.q}|${l.l}`;
       await lv.cadastro.salvar(k, { uso: 'comercial', org: 'individual', ocupantes: [{ tipo: 'comercial', loja: '<b>x</b>', tel: '62988887777', zap: true }, { nome: 'Y', tel: '6232510000' }] });
       const f = l.f, outro = new m.CadastroAssociacao('outra').de(k), mesmo = !!new m.CadastroAssociacao(lv.cadastro.login).de(k);
       const no = m.quadroDoLote({ cadastro: lv.cadastro, chave: k, extra: {} });
-      const links = [...no.querySelectorAll('a')].map((a) => a.getAttribute('href')), caixas = no.querySelectorAll('input,textarea,select').length, html = !!no.querySelector('b');
+      const ver = () => [...no.querySelectorAll('a')].map((a) => a.getAttribute('href')), links = ver(); no.querySelectorAll('.pl-bloco')[1].click(); links.push(...ver());
+      const caixas = no.querySelectorAll('input,textarea,select').length, html = !!no.querySelector('b');
       lv.cadastro.lotes = {}; localStorage.removeItem(lv.cadastro.chave); lv.aplicarCadastro(); lv.mostrar = false; lv.redesenhar();
       return { f, volta: l.f, outro, mesmo, links, caixas, html };
     }""")
     assert r["f"] == "Comercial" and r["volta"] == "Residencial" and r["outro"] is None and r["mesmo"], r
-    assert r["links"] == ["https://wa.me/5562988887777", "tel:+556232510000"] and r["caixas"] == 0 and not r["html"], r
+    assert r["links"] == ["tel:+5562988887777", "https://wa.me/5562988887777", "tel:+556232510000"] and r["caixas"] == 0 and not r["html"], r
+
+
+def test_painel_do_lote_quadra_e_fachada(mapa):
+    """1.98: Quadra em todo lote; Fachada só em condomínio com mais de 4 unidades, o andar na mesma linha e sem alargar o painel."""
+    r = mapa.evaluate("""async () => {
+      const { unidadesDoLote, linhasDaFachada, lerUnidade, quadroDoLote } = await import('./js/painellote.js'), lv = bussola.levantamento;
+      await lv.mostrarBairros(); await lv.detalhes();
+      const le = ['Apartamento 1204', 'APTO 101 BL-B', 'AP101BX03', 'AP-2A2', 'SL 03'].map((x) => { const u = lerUnidade(x); return [u.tipo, u.rot, u.andar, u.bloco]; });
+      const abrir = async (l) => { document.querySelector('#ficha-corpo').textContent = ''; lv.abrirLote(l);
+        for (let i = 0; i < 160 && !document.querySelector('#ficha-corpo .pl-rodape'); i++) await new Promise((o) => setTimeout(o, 150));
+        const c = document.querySelector('#ficha'), q = c.querySelector('.pl-quadro');
+        return { modo: q.dataset.modo, largura: c.getBoundingClientRect().width, janelas: q.querySelectorAll('.pl-janela').length, tag: c.querySelector('.pl-tag').textContent, aviso: /🔒|senha|[Ll]ibere/.test(c.textContent) }; };
+      const un = (l) => unidadesDoLote(lv.extraDeIndice(l.i)), todos = lv.dados.lotes;
+      const predio = todos.find((l) => l.f === 'Condomínio residencial' && un(l).length === 32), casa = todos.find((l) => l.f === 'Residencial'), pequeno = todos.find((l) => /^Condomínio/.test(l.f) && un(l).length === 4);
+      const P = await abrir(predio), andar = linhasDaFachada(un(predio)).every((x) => x.un.every((u) => u.andar === x.andar) || x.andar === null), C = await abrir(casa), Q = await abrir(pequeno);
+      // cadastro de uma unidade pelos botões coloridos
+      const cad = { lotes: {}, de(k) { return this.lotes[k] || null; }, situacaoDrive: '', async salvar(k, v) { this.lotes[k] = { ...v, em: '2027-01-01' }; } };
+      const no = quadroDoLote({ cadastro: cad, chave: 'k', extra: lv.extraDeIndice(predio.i), unidades: un(predio), condominio: true }); document.body.append(no);
+      no.querySelector('.pl-janela:not(.com)').click(); no.querySelector('.pl-cartao .botao').click();
+      const botoes = [...no.querySelectorAll('.cl-form .pl-opcoes button')].map((b) => b.textContent), icones = no.querySelectorAll('.cl-form .pl-opcoes i svg').length;
+      no.querySelector('[data-valor=inquilino]').click(); no.querySelector('[data-campo=tipo][data-valor=misto]').click();
+      const nome = [...no.querySelectorAll('.cl-campo')].find((x) => /morador/.test(x.textContent)).querySelector('input'); nome.value = 'Z'; nome.dispatchEvent(new Event('input'));
+      no.querySelector('.cl-acoes .destaque').click(); await new Promise((o) => setTimeout(o, 50));
+      const o = cad.lotes.k.ocupantes, marcas = [...no.querySelectorAll('.pl-marca')].map((x) => x.textContent); no.remove();
+      // administração: o ocupante geral já salvo volta para edição, sem formulário em branco
+      cad.lotes.g = { uso: '', org: 'condominio', obs: '', ocupantes: [{ tipo: 'residencial', un: '', nome: 'Síndico Y', tel: '', vinc: '' }, { tipo: 'residencial', un: un(predio)[0].nome, nome: '', tel: '', vinc: '' }] };
+      const ng = quadroDoLote({ cadastro: cad, chave: 'g', extra: lv.extraDeIndice(predio.i), unidades: un(predio), condominio: true }); document.body.append(ng); ng.editar();
+      const geral = [...ng.querySelectorAll('.cl-form input')].filter((x) => x.value === 'Síndico Y').length; ng.querySelector('.cl-acoes .destaque').click(); await new Promise((o) => setTimeout(o, 50)); const gravados = cad.lotes.g.ocupantes.length; ng.remove();
+      // duas unidades com o mesmo nome no lote: o cadastro fica na inscrição escolhida
+      const iguais = [...Array(5)].map((_, k) => ({ ...lerUnidade(k < 2 ? 'Apartamento 201' : `Apartamento 30${k}`), insc: `9${k}`, area: 50, cnpjs: [] }));
+      const nd = quadroDoLote({ cadastro: cad, chave: 'd', extra: null, unidades: iguais, condominio: true }); document.body.append(nd); nd.editar({ ...iguais[1], ocup: [] });
+      const nm = [...nd.querySelectorAll('.cl-campo')].find((x) => /morador/.test(x.textContent)).querySelector('input'); nm.value = 'D'; nm.dispatchEvent(new Event('input')); nd.querySelector('.cl-acoes .destaque').click(); await new Promise((o) => setTimeout(o, 50));
+      const insc = cad.lotes.d.ocupantes.map((o) => o.insc); nd.editar({ ...iguais[0], ocup: [] }); const outra = [...nd.querySelectorAll('.cl-form input')].some((x) => x.value === 'D'); nd.remove(); bussola.identificar.fechar(); lv.mostrar = false; lv.redesenhar();
+      return { insc, outra, geral, gravados, le, P, C, Q, andar, botoes, icones, o, org: cad.lotes.k.org, marcas };
+    }""")
+    assert r["le"] == [["Apartamento", "1204", 12, ""], ["Apartamento", "101", 1, "B"], ["Apartamento", "101", 1, ""], ["Apartamento", "2A2", None, ""], ["Sala", "03", None, ""]], r["le"]
+    assert r["P"]["modo"] == "fachada" and r["P"]["janelas"] == 32 and r["andar"], r
+    assert r["C"]["modo"] == r["Q"]["modo"] == "quadra" and r["C"]["tag"] == "Residencial", r
+    assert r["P"]["largura"] == r["C"]["largura"] == 348 and not any(r[k]["aviso"] for k in "PCQ"), r
+    assert r["botoes"] == ["Proprietário", "Inquilino", "Morador", "Comerciante", "Misto"] and r["icones"] == 5, r
+    assert len(r["o"]) == 1 and r["o"][0]["vinc"] == "inquilino" and r["o"][0]["tipo"] == "misto" and r["org"] == "condominio" and r["marcas"] == ["Misto", "Inquilino"], r
+    assert r["insc"] == ["91"] and not r["outra"], r
+    assert r["geral"] == 1 and r["gravados"] == 2, r  # a unidade só com o número continua no cadastro
+
+
+def test_lote_de_camadas_abre_o_painel_do_lote(mapa):
+    """1.98: cadastro tributário ligado em Camadas abre o mesmo painel do lote, com os dados da camada no fim."""
+    r = mapa.evaluate("""async () => {
+      const C = bussola.camadas; await C.montarTodos?.();
+      const cx = C.grupo('legislacao').corpo.querySelector('input[data-tema="Mapa_Tributario_Web"][data-id="0"]'); cx.click(); await new Promise((o) => setTimeout(o, 400)); const ligada = C.ativos().some((a) => a.tema.chave === 'Mapa_Tributario_Web'); document.querySelector('#ficha-corpo').textContent = '';
+      await bussola.identificar.emPonto({ lon: -49.2857, lat: -16.7077, alt: NaN });
+      for (let i = 0; i < 120 && !/Tributário|Unidade Territorial/.test(document.querySelector('#ficha-corpo').textContent); i++) await new Promise((o) => setTimeout(o, 250));
+      const x = document.querySelector('#ficha'), d = { ligada, painel: !!x.querySelector('.pl-quadro') && !!x.querySelector('.pl-rodape'), camada: /Unidade Territorial/.test(x.textContent), uso: /^\\D+$/.test(x.querySelector('.pl-tag')?.textContent || 'x'), aviso: /🔒/.test(x.textContent) };
+      cx.click(); C.ligar('legislacao', false); bussola.identificar.fechar(); return d;
+    }""")
+    assert r == {"ligada": True, "painel": True, "camada": True, "uso": True, "aviso": False}, r
 
 
 def test_temas_e_link(mapa):
@@ -486,7 +543,7 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
       // Condomínio: todas as inscrições de IPTU do lote aparecem na ficha, uma embaixo da outra.
       const condo = lv.dados.lotes.find((x) => (lv.unidadesDoLote[x.i] || []).length > 6 && x.f === 'Condomínio residencial');
       lv.abrirLote(condo); await fichaPronta();
-      const unid = { inscricoes: document.querySelectorAll('#ficha-corpo dl.unidade-vertical').length, titulo: document.querySelector('#ficha-titulo').textContent };
+      const unid = { inscricoes: document.querySelectorAll('#ficha-corpo dl.unidade-vertical').length, titulo: document.querySelector('#ficha-subtitulo').textContent };
       // Edificações 3D dos dois bairros: o mesmo motor das Edificações da cidade, só dentro dos limites.
       lv.opcoes.edificacoes = true; await lv._edificacoes();
       const ed = bussola.edificios;
@@ -555,12 +612,12 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
     assert r["tratou"] and r["titulo"].startswith("Quadra "), r
     assert not r["semResid"] and r["soJA"], r
     assert "262B" in r["achou"], r
-    for parte in ("Morador ou comerciante e proprietário", "Classificação do lote e edição", "Levantamento da Associação (Earth)",
-                  "Cadastro imobiliário e dados complementares (somente leitura)", "Inscrição cadastral (CI)", "Latitude, longitude"):
+    for parte in ("Morador ou comerciante", "Proprietário", "Classificação do lote", "Levantamento", "Dados do imóvel", "Inscrições de IPTU",
+                  "Cadastro imobiliário", "Inscrição cadastral (CI)", "Latitude, longitude", "Street View", "Polígono"):
         assert parte in r["ficha"], (parte, r["ficha"][:300])
     assert "UTM 22S" not in r["ficha"] and "Marcar" not in r["ficha"], r["ficha"][:300]
     u = r["unid"]
-    assert u["inscricoes"] > 6 and "Quadra" in u["titulo"] and "Lote" in u["titulo"], u
+    assert u["inscricoes"] > 6 and "Quadra" in u["titulo"] and "lote" in u["titulo"], u
     eb = u["edificacoesBairros"]
     assert eb["bairros"] == 2 and not eb["cidade"] and 500 < eb["visiveis"] < eb["total"] and eb["horizontais"] > 100, eb
     assert u["edificacoesDepois"] == {"bairros": 0, "primitiva": False}, u
@@ -594,6 +651,7 @@ def test_edificios_trazem_os_predios_do_iptu(mapa):
       const tetos = ed.fonteTetos ? ed.fonteTetos.entities.values.filter((t) => t.polygon?.material).length : 0;
       const k = ed.lista.find((e) => e.n === 'RES KINGDOM PARK'), j = ed.lista.find((e) => e.n === 'JARDA BY PALME');
       ed.selecionar(k.i);
+      for (let i = 0; i < 160 && !/Base no 3D/.test(document.querySelector('#ficha-corpo').textContent); i++) await new Promise((o) => setTimeout(o, 250));
       const ficha = document.querySelector('#ficha-corpo').textContent;
       const cor = (e) => ed.corDe(e).toCssHexString();
       const h = ed.lista.find((e) => e.uso === 'horizontal'), c = ed.lista.find((e) => e.uso === 'comercial'), o = { a: 0 };
@@ -885,11 +943,11 @@ def test_dados_complementares_no_sobre_e_na_ficha(mapa):
       await bussola.identificar.emPonto({ lon: -49.2600, lat: -16.6800, alt: NaN });
       await new Promise((ok) => setTimeout(ok, 6000));
       const corpo = document.querySelector('#ficha-corpo').textContent;
-      return { temCampo, msg, semBotao: !/Ver cadastro imobili/.test(corpo), cadastro: /Cadastro imobiliário e dados complementares/.test(corpo),
-               inscricoes: /Inscrições no lote/.test(corpo), cadeado: /Morador ou comerciante e proprietário/.test(corpo) && /🔒/.test(corpo) };
+      return { temCampo, msg, semBotao: !/Ver cadastro imobili/.test(corpo), cadastro: /Cadastro imobiliário/.test(corpo),
+               inscricoes: /Inscrições no lote/.test(corpo), semAviso: /Proprietário/.test(corpo) && !/🔒|senha|[Ll]ibere/.test(corpo) };
     }""")
     assert r["temCampo"] and "🔒" in r["msg"], r  # 1.33: o Sobre só mostra o estado, sem explicar a senha
-    assert r["semBotao"] and r["cadastro"] and r["inscricoes"] and r["cadeado"], r
+    assert r["semBotao"] and r["cadastro"] and r["inscricoes"] and r["semAviso"], r  # 1.98: sem a senha, só fica sem a informação
 
 
 def test_busca_de_pessoas_so_com_dados_liberados(mapa):
@@ -1093,7 +1151,7 @@ def test_transito_no_painel_camadas(mapa):
 def test_cadastro_do_lote_no_google_drive(mapa):
     """1.95: com o Drive ligado, o cadastro salvo vai para lá sem senha, inclusive o salvo durante a leitura, e volta noutro aparelho."""
     r = mapa.evaluate("""async () => {
-      const { CadastroAssociacao, quadroDoLote } = await import('./js/cadastrolote.js'), { CFG } = await import('./js/config.js');
+      const { CadastroAssociacao } = await import('./js/cadastrolote.js'), { quadroDoLote } = await import('./js/painellote.js'), { CFG } = await import('./js/config.js');
       const limpa = () => { for (const k of Object.keys(localStorage)) if (/^bussola:cadastro-(lotes|drive):teste$/.test(k)) localStorage.removeItem(k); }; limpa();
       const antes = [CFG.cadastroAssociacao, window.fetch, window.bussolaSessao], drive = {}, pedidos = []; let falha = false;
       CFG.cadastroAssociacao = { url: '' }; const semDrive = new CadastroAssociacao('teste').situacaoDrive;

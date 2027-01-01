@@ -191,8 +191,6 @@ export function fecharCofre() {
 export function cofreLiberadoAte() {
   try { const g = JSON.parse(localStorage.getItem(chaveGuardada()) || 'null'); return g && g.ate > Date.now() ? new Date(g.ate) : null; } catch { return null; }
 }
-/** Campos pessoais (do cofre) de uma camada, para mostrar com cadeado quando o cofre está fechado. */
-export const camposPessoais = (S, id) => estado.manifesto?.servicos?.[S]?.camadas?.[String(id)]?.pessoais || [];
 
 async function restaurarCofre() {
   try {
