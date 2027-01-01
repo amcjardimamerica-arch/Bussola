@@ -225,11 +225,47 @@ export function finalidadeDe(r) {
 /** Telefones, e-mails e nomes do levantamento abrem com a senha do cofre; sem ela, o campo sai vazio, sem aviso. */
 export const contatosAbertos = () => !cofreDisponivel() || cofreAberto();
 
-/** Empresa do levantamento (Receita) como ocupante do lote. */
+/** Nome sem o número do CNPJ ou CPF que a Receita põe na razão social do empresário individual. */
+const semDoc = (t) => String(t || '').replace(/^\d{2}\.\d{3}\.\d{3}\s+/, '').replace(/\s+\d{11}$/, '').trim();
+const titular = (e) => /^\d{2}\.\d{3}\.\d{3}\s|\s\d{11}$/.test(String(e['Razão social'] || '').trim()) || /Titular/i.test(e['Sócios (Receita Federal)'] || '');
+
+/** Empresa do levantamento (Receita) como ocupante do lote. Responsável: o titular ou o primeiro administrador do quadro de sócios. */
 export function ocupanteDaEmpresa(e) {
   const tel = contatosAbertos() ? String(e.Telefone || '').split(/[;/]/)[0].trim() : '';
-  return { tipo: 'comercial', loja: e['Nome fantasia'] || e['Razão social'] || '', nome: '', tel, zap: ehCelular(tel),
+  const socios = contatosAbertos() ? String(e['Sócios (Receita Federal)'] || '').split(/;\s*/).filter(Boolean) : [];
+  const resp = semDoc((socios.find((s) => /Administrador|Titular|Presidente|Diretor/i.test(s)) || '').replace(/\s*\(.*$/, ''));
+  const loja = semDoc(e['Nome fantasia'] || e['Razão social']), nome = resp || (contatosAbertos() && titular(e) ? semDoc(e['Razão social']) : '');
+  return { tipo: 'comercial', loja, nome: nome.toUpperCase() === loja.toUpperCase() ? '' : nome, tel, zap: ehCelular(tel),
     un: (String(e.Complemento || '').match(/\b(sala|loja|apto?|apartamento|casa|box|bloco|andar|quiosque|galp[aã]o)\b\.?\s*[\w-]*/i) || [''])[0].trim(), ...palpiteArea(e['Descrição do CNAE']) };
+}
+
+/** Lote sem empresa, com um só nome e um só telefone no levantamento: esse é o ocupante. Com vários, não dá para saber quem é quem. */
+function ocupanteDoLevantamento(uso, col) {
+  if (!contatosAbertos() || !['residencial', 'comercial', 'misto'].includes(uso)) return [];
+  const so1 = (v, sep) => { const l = String(v || '').split(sep).map((x) => x.trim()).filter(Boolean); return l.length === 1 ? l[0] : l.length ? null : ''; };
+  const loja = uso === 'residencial' ? '' : so1(col('Nomes no levantamento'), ' / '), nome = so1(col('Contatos do levantamento'), ';'), tel = so1(col('Telefones do levantamento'), ';');
+  if (loja === null || nome === null || !(loja || nome)) return [];
+  return [{ tipo: uso, loja, nome: nome.toUpperCase() === loja.toUpperCase() ? '' : nome, tel: tel || '', zap: ehCelular(tel), un: '', area: '', sub: '' }];
+}
+
+const nomeIgual = (t) => semDoc(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+/**
+ * Proprietário ou inquilino: só o que tem prova. `donos` é o cadastro tributário (com o cofre aberto). Vale como prova de
+ * proprietário o mesmo CPF ou CNPJ, ou o mesmo nome completo, entre quem ocupa e o proprietário daquela inscrição. Ser sócio
+ * do ocupante não prova (a empresa é outra pessoa): vira só a dica. Inquilino nenhuma base traz: vem do cadastro da conta.
+ */
+export function vinculoComProva(o, { donos = [], insc = '', imoveis = 1, empresa = null } = {}) {
+  if (o.vinc) return { vinc: o.vinc };
+  const d = insc ? donos.filter((x) => so(x.INSCRICAO) === so(insc)) : donos.length === 1 && imoveis <= 1 ? donos : [];
+  for (const x of d) {
+    const doc = String(x.CPF_CNPJ || '').replace(/\D/g, ''), dono = nomeIgual(x.PROPRIETAR), completo = dono.split(' ').length > 1;
+    const docs = empresa ? [String(empresa.CNPJ || '').replace(/\D/g, ''), (String(empresa['Razão social'] || '').match(/\s(\d{11})$/) || [])[1]] : [];
+    if (doc.length >= 11 && docs.includes(doc)) return { vinc: 'proprietario', prova: 'mesmo CPF ou CNPJ do cadastro da Prefeitura' };
+    const nomes = empresa ? [empresa['Razão social'], titular(empresa) ? o.nome : ''] : [comercio(o) && o.loja ? '' : o.nome];
+    if (completo && nomes.some((n) => n && nomeIgual(n) === dono)) return { vinc: 'proprietario', prova: 'mesmo nome do proprietário no cadastro da Prefeitura' };
+    if (completo && empresa && String(empresa['Sócios (Receita Federal)'] || '').split(';').some((s) => nomeIgual(s.replace(/\(.*$/, '')) === dono)) return { vinc: '', prova: 'um sócio da empresa é o proprietário no cadastro da Prefeitura' };
+  }
+  return { vinc: '' };
 }
 
 /** O que o levantamento já sabe do lote, para o quadro não abrir vazio (a confirmar pela Associação). */
@@ -238,6 +274,6 @@ export function sugestao(extra) {
   const provavel = { morador: 'residencial', comerciante: 'comercial', misto: 'misto' }[String(col('Ocupação provável') || '').trim().toLowerCase()]; // base dos dois bairros
   const uso = /abandonad/i.test(f) ? 'abandonado' : /vago/i.test(f) ? 'vago' : /p[úu]blico/i.test(f) ? 'publico' : /misto/i.test(f) ? 'misto' : /comercial/i.test(f) ? 'comercial' : /residencial|casas/i.test(f) ? 'residencial' : provavel || '';
   const org = ['', 'vago', 'publico', 'abandonado'].includes(uso) ? '' : /condom/i.test(f) ? 'condominio' : (+col('Unid. residenciais') || 0) > 1 ? 'quitinete' : 'individual';
-  const ocupantes = (extra?.empresas || []).slice(0, 60).map(ocupanteDaEmpresa);
+  const daReceita = (extra?.empresas || []).slice(0, 60).map(ocupanteDaEmpresa), ocupantes = daReceita.length ? daReceita : ocupanteDoLevantamento(uso, col);
   return { uso, org, ocupantes };
 }

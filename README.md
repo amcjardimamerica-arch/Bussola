@@ -64,7 +64,10 @@ Painel **Bairros** (menu lateral). Dados em `scripts/dados/levantamento.json`, g
 planilha compilados pela Associação:
 
 ```
-python scripts/importar_levantamento.py compilado.kmz compilado.xlsx   # aceita .kml ou .kmz
+python scripts/importar_levantamento.py compilado.kmz compilado.xlsx ../levantamento-completo.json   # aceita .kml ou .kmz
+python scripts/banco_bairros.py ../levantamento-completo.json ../pessoas.json
+python scripts/cofre_gravar.py docs/acesso/cofre-bairros.json ../pessoas.json docs/data/bairros/pessoas.cofre
+python scripts/segmentos_associacao.py
 ```
 
 - **Limites dos bairros**: a divisa de cada um, em destaque, com o nome.

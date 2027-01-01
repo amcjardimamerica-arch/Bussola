@@ -1380,3 +1380,66 @@ def test_mural_da_associacao(mapa):
     assert r["so"] == ["Institucional / Público"] and r["nenhum"] == 0, r
     assert r["sobe"] == [True, ["Condomínio misto"]], r
     assert r["ordem"] == ["Abandonado", "Não identificado"], r
+
+
+def test_cofre_dos_bairros_na_ficha(navegador, servidor):
+    """Com o cofre aberto, os dados de pessoas entram nas colunas do levantamento; fechado, saem e nada é indicado."""
+    import base64
+    aes = pytest.importorskip("cryptography.hazmat.primitives.ciphers.aead")
+    from cofre_gravar import cifrar
+    senha, sal = "cofre-de-teste", b"s" * 16
+    chave = hashlib.pbkdf2_hmac("sha256", senha.encode(), sal, 1000)
+    man = json.loads((DOCS / "banco" / "manifesto.json").read_text(encoding="utf-8"))
+    man["cofre"].update(iteracoes=1000, sal=base64.b64encode(sal).decode(),
+                        teste=base64.b64encode(b"i" * 12 + aes.AESGCM(chave).encrypt(b"i" * 12, b"bussola-cofre", None)).decode())
+    det = json.loads((DOCS / "data" / "levantamento-detalhes.json").read_text(encoding="utf-8"))
+    ce = det["empresas"]["colunas"]
+    emp = next(e for e in det["empresas"]["linhas"] if isinstance(e["lote"], int))
+    dados = {"v": 1, "gerado_em": det["gerado_em"], "unidades": {},
+             "lotes": {str(emp["lote"]): {"Nomes no levantamento": "Fulana Inventada"}},
+             "empresas": {emp["v"][ce.index("CNPJ")]: {"Telefone": "(62) 0000-1234", "Sócios (Receita Federal)": "Beltrano Inventado"}}}
+    arquivos = {}
+    ctx = _contexto(navegador)
+    ctx.route("**/banco/manifesto.json*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(man)))
+    ctx.route("**/acesso/cofre-bairros.json*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"codigo": arquivos["codigo"]})) if arquivos else r.fulfill(status=404, body=""))
+    ctx.route("**/bairros/pessoas.cofre*", lambda r: r.fulfill(status=200, body=arquivos["pessoas"]) if arquivos else r.fulfill(status=404, body=""))
+    p = ctx.new_page()
+    p.goto(f"{servidor}/sistema.html")
+    p.wait_for_function("window.bussola?.levantamento", timeout=60000)
+    ver = """async ([i, cnpj]) => { const lv = bussola.levantamento; await lv.mostrarBairros(); await lv.detalhes();
+      const l = lv.dados.lotes[i], ce = lv.dados.empresas.colunas, e = lv.empresasDoLote.get(i).find((v) => v[ce.indexOf('CNPJ')] === cnpj);
+      return { pronto: lv.detalhesProntos, nomes: l.v[lv.ix['Nomes no levantamento']] ?? null, tel: e[ce.indexOf('Telefone')] ?? null,
+        socios: e[ce.indexOf('Sócios (Receita Federal)')] ?? null, acha: l.busca.includes('fulana inventada'), semLote: lv.semLote.length }; }"""
+    alvo = [emp["lote"], emp["v"][ce.index("CNPJ")]]
+    fechado = p.evaluate(ver, alvo)
+    assert fechado["pronto"] and [fechado[k] for k in ("nomes", "tel", "socios", "acha")] == [None, None, None, False]
+    # Cofre aberto com a rede falhando: os campos ficam vazios e a leitura é refeita depois da espera.
+    p.evaluate("async (s) => (await import('./js/banco.js')).abrirCofre(s)", senha)
+    assert p.evaluate(ver, alvo)["nomes"] is None and p.evaluate("bussola.levantamento.dados._cofreRefazer > Date.now()")
+    p.evaluate("bussola.levantamento.dados._cofreRefazer = 1")
+    arquivos["codigo"] = p.evaluate("""async (s) => { await (await import('./js/banco.js')).abrirCofre(s); return (await import('./js/cofre-chave.js')).criarCodigo(); }""", senha)
+    arquivos["pessoas"] = cifrar(arquivos["codigo"], dados)
+    aberto = p.evaluate(ver, alvo)
+    assert aberto["pronto"] and aberto["acha"] and aberto["nomes"] == "Fulana Inventada"
+    assert aberto["tel"] == "(62) 0000-1234" and aberto["socios"] == "Beltrano Inventado" and aberto["semLote"] == fechado["semLote"]
+    p.evaluate("async () => (await import('./js/banco.js')).fecharCofre()")
+    assert p.evaluate(ver, alvo) == fechado
+    ctx.close()
+
+
+def test_proprietario_ou_inquilino_so_com_prova(mapa):
+    """Vínculo do ocupante: proprietário só com o mesmo documento ou nome do cadastro; sem prova, cinza e "verificar"."""
+    r = mapa.evaluate("""async () => {
+      const { vinculoComProva: v } = await import('./js/cadastrolote.js'), { quadroDoLote } = await import('./js/painellote.js');
+      const dono = { INSCRICAO: '11111111111111', PROPRIETAR: 'FULANO INVENTADO DE TAL', CPF_CNPJ: '11222333000144' }, com = { tipo: 'comercial', loja: 'LOJA X', nome: 'FULANO INVENTADO DE TAL' };
+      const emp = (x) => ({ CNPJ: '99.888.777/0001-66', 'Razão social': 'LOJA X LTDA', ...x });
+      const quadro = (o, donos) => quadroDoLote({ extra: null, ocupantes: [o], donos }).querySelector('.pl-marcas');
+      const q = quadro({ tipo: 'residencial', nome: 'Beltrana' }, [dono]), s = quadro({ tipo: 'residencial', nome: 'Fulano Inventado de Tál' }, [dono]);
+      return { cnpj: v(com, { donos: [dono], empresa: emp({ CNPJ: '11.222.333/0001-44' }) }).vinc, nome: v({ tipo: 'residencial', nome: 'Fulano Inventado de Tal' }, { donos: [dono] }).vinc,
+        socio: v(com, { donos: [dono], empresa: emp({ 'Sócios (Receita Federal)': 'FULANO INVENTADO DE TAL (Sócio-Administrador)' }) }),
+        outraUnidade: v({ tipo: 'residencial', nome: 'Fulano Inventado de Tal' }, { donos: [dono], insc: '2' }).vinc, varios: v({ tipo: 'residencial', nome: 'Fulano Inventado de Tal' }, { donos: [dono], imoveis: 3 }).vinc,
+        cadastrado: v({ vinc: 'inquilino', nome: 'Fulano Inventado de Tal' }, { donos: [dono] }).vinc, verificar: q.textContent, cor: q.lastChild.querySelector('i').style.background, igual: s.textContent };
+    }""")
+    assert r["cnpj"] == r["nome"] == "proprietario" and r["cadastrado"] == "inquilino"
+    assert r["socio"]["vinc"] == "" and "sócio" in r["socio"]["prova"] and r["outraUnidade"] == r["varios"] == ""
+    assert r["verificar"] == "Moradorverificar" and r["cor"] == "rgb(141, 148, 155)" and r["igual"] == "MoradorProprietário"

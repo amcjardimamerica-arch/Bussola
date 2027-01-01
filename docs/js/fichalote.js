@@ -106,11 +106,11 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   const a = lote?.attributes || {};
   // Levantamento da Associação (Earth): também no clique comum, para os lotes dos bairros da Associação.
   if (!extra && window.bussola?.levantamento?.extraDoLote) {
-    try { extra = await window.bussola.levantamento.extraDoLote({ ci: t(a.ci), bairro: nomeBairro(t(bairro)), quadra: t(quadra?.nm_qdr), lote: t(a.nm_lot) }); } catch { extra = null; }
+    try { extra = await window.bussola.levantamento.extraDoLote({ id: t(a.id), ci: t(a.ci), bairro: nomeBairro(t(bairro)), quadra: t(quadra?.nm_qdr), lote: t(a.nm_lot) }); } catch { extra = null; }
     if (n !== ident.pedido) return;
   }
   const ci = t(a.ci);
-  const nq = t(quadra?.nm_qdr || extra?.quadra), nl = t(a.nm_lot || extra?.lote);
+  const nq = t(quadra?.nm_qdr || extra?.quadra), nl = t(extra?.colunas ? extra.lote : a.nm_lot);
   const nb = nomeBairro(t(bairro)) || '';
   ident.caixa.hidden = false;
   const titulo0 = [nq && `Quadra ${nq}`, nl && `Lote ${nl}`].filter(Boolean).join(' · ') || 'Lote em Goiânia';
@@ -138,7 +138,9 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   if (loteBase[0]) Object.assign(a, { ...loteBase[0].attributes, ...a });
   if (n !== ident.pedido) return;
   carregando.remove();
-  const us = unidades.map((f) => f.attributes);
+  // inscrição usada pela Prefeitura em mais de um lote: cada um fica com a linha do seu número
+  const doNumero = extra?.repetida ? unidades.filter((f) => t(f.attributes.nrlote) === extra.numero) : [];
+  const us = (doNumero.length ? doNumero : unidades).map((f) => f.attributes);
   const trib = tributario.map((f) => f.attributes);
   const ativ = atividades.filter((f) => !lote?.geometry?.rings || (f.geometry && dentro(lote.geometry.rings, f.geometry.x, f.geometry.y))).map((f) => f.attributes);
   const u0 = us[0] || {}, t0 = trib[0] || {};
@@ -149,14 +151,15 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   const ruaTrib = t(t0.LOGRADOURO).replace(/\s+N\.\s*.*$/i, '').replace(/\s+QD\..*$/i, '');
   const TIPOS_RUA = { R: 'Rua', AV: 'Avenida', AL: 'Alameda', PC: 'Praça', PCA: 'Praça', TV: 'Travessa', VLA: 'Viela', ROD: 'Rodovia' };
   const rua = (ruaCad || ruaTrib || t(extra?.endereco)).replace(/^([A-Z]+)\.?\s+/i, (x, k) => (TIPOS_RUA[k.toUpperCase()] ? `${TIPOS_RUA[k.toUpperCase()]} ` : x));
-  const numero = t(u0.nrimovel) || t(t0.NUMR_CORRE);
+  const npos = String(extra?.colunas ? extra.valores[extra.colunas.indexOf('Números prediais')] ?? '' : '');
+  const numero = [t(u0.nrimovel), t(t0.NUMR_CORRE)].find((x) => /\d/.test(x) && +x !== 0) || (/^\d+$/.test(npos) ? npos : t(u0.nrimovel));
   const ruaNum = [rua.replace(/\s+/g, ' '), numero && numero !== '0' ? numero : ''].filter(Boolean).join(', ');
-  const CEP = cep(t0.CEP);
+  const CEP = cep(t0.CEP) || t(extra?.colunas ? extra.valores[extra.colunas.indexOf('CEP')] : '');
   const bairroCEP = [nb || nomeBairro(t(u0.nmbairro)) || 'Goiânia', CEP && `CEP ${CEP}`];
   ident.titulo(ruaNum || titulo0, [ruaNum && [nq && `Quadra ${nq}`, nl && `${nq ? 'lote' : 'Lote'} ${nl}`].filter(Boolean).join(', '), ...bairroCEP].filter(Boolean).join(' · '));
   const enderecoCompleto = [ruaNum, nq && `Quadra ${nq}`, nl && `Lote ${nl}`, nb, 'Goiânia - GO', CEP && `CEP ${CEP}`].filter(Boolean).join(', ');
 
-  const chaveLote = ci || `${nb}-${nq}-${nl}`;
+  const chaveLote = (extra?.repetida ? '' : ci) || `${nb}-${nq}-${nl}`;
   // Banco de dados (gravacao.js): com a gravação aberta, o que a Associação escreveu neste lote vem do banco e
   // cada alteração é gravada lá (vale para todos os computadores); sem ela, fica só neste aparelho.
   const arqLote = `lotes/${String(chaveLote).normalize('NFD').replace(/[^\w-]+/g, '_')}.json`;
@@ -185,9 +188,10 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   const edificio = t(cond?.n) || t(u0.nmedificio) || t(a.nm_cond) || t(col('Edifício / condomínio')); // nome oficial 2024-2025 primeiro
   const tipoFora = ehCond ? tipoCondominio(cond) || 'Condomínio' : soUso.length > 1 ? 'Misto' : soUso[0] || '';
   const comCadastro = !!(extra?.colunas && lev?.cadastro);
+  const donos = liberado && cofreDisponivel() ? trib : [];
   const quadro = quadroDoLote({ cadastro: comCadastro ? lev.cadastro : null, chave: extra?.chave || '', extra, unidades: unidadesL, condominio: ehCond, nome: edificio, ci,
     finalidade: atual || tipoFora, cor: corDa(atual) || corDoUso(atual || tipoFora),
-    ocupantes: extra ? null : ativ.slice(0, 60).map((x) => ({ tipo: 'comercial', loja: t(x.NM_FANT) || t(x.NM_SOCIAL), un: t(x.END_COMP), area: t(x.NM_ATIV1), sub: '', tel: '' })),
+    donos, ocupantes: extra ? null : ativ.slice(0, 60).map((x) => ({ tipo: 'comercial', loja: t(x.NM_FANT) || t(x.NM_SOCIAL), un: t(x.END_COMP), area: t(x.NM_ATIV1), sub: '', tel: '' })),
     aoSalvar: () => { lev.aplicarCadastro(); marcarTipo(); } });
   const marcarTipo = () => { const f = (comCadastro && quadro.finalidade()) || atual || tipoFora; etiqueta(ident.caixa, f, corDa(f) || corDoUso(f)); };
   marcarTipo();
@@ -213,7 +217,6 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
     const salvarB = el('button', { class: 'botao', onclick: () => { area.readOnly = true; guardar(chaveL, area.value); salvar(campo, area.value, rotulo); } }, 'Salvar');
     return el('div', { class: 'caixa-editavel' }, el('h4', { class: 'subtitulo' }, rotulo), area, el('div', { class: 'linha-botoes centro' }, editar, salvarB));
   };
-  const donos = liberado && cofreDisponivel() ? trib : [];
   const chaveP = `bussola:lote-prop:${chaveLote}`;
   const ajustes = { ...guardado(chaveP, {}), ...(noBanco?.proprietario || {}) };
   const nomeDono = donos.length ? t(ajustes['0:PROPRIETAR'] ?? donos[0].PROPRIETAR) : '';
