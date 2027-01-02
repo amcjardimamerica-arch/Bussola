@@ -151,11 +151,11 @@ def main(completo, saida_pessoas, validacao):
         if oid in fora or not g or not perto(*g[0][0]): continue
         p = centro(g); i = onde(p) if p is not None else None
         if i is not None and a["nm_npo"]: npo[i].add(int(a["nm_npo"]))
-    ativ = collections.defaultdict(set)
+    ativ, cnae = collections.defaultdict(set), collections.defaultdict(set)
     for _, a, x, y in pontos("Feature_Base", 9):
         if not perto(x, y): continue
         i = onde(Point(x, y))
-        if i is not None: ativ[i].add(f'{limpo(a["NM_FANT"]) or limpo(a["NM_SOCIAL"])} — {limpo(a["NM_ATIV1"])}')
+        if i is not None: cnae[i].add(f'{int(num(a["CD_ATIV1"])):09d}'[:7]); ativ[i].add(f'{limpo(a["NM_FANT"]) or limpo(a["NM_SOCIAL"])} — {limpo(a["NM_ATIV1"])}')
     cond = {}
     for c in json.load(open(RAIZ / "docs/data/geo360/condominios.json"))["condominios"]:
         an = []
@@ -169,7 +169,7 @@ def main(completo, saida_pessoas, validacao):
             if g.contains(poli[int(i)].representative_point()): cond[int(i)] = limpo(c["n"])
 
     # 2b. cada empresa num lote só; quem ficou sem a empresa que justificava a finalidade volta ao uso do IPTU
-    por_lote, juntos, unico_res = lote_unico.uma_empresa_um_lote(d, npo, valida); mudou_fin = collections.Counter()
+    por_lote, juntos, unico_res = lote_unico.uma_empresa_um_lote(d, npo, valida, cnae); mudou_fin = collections.Counter()
     for i, l in enumerate(lotes):
         v = l["v"]; b = [x.strip() for x in re.split(r"[,;] ", limpo(v[kv["Base da classificação"]])) if x.strip()]
         fica = [x for x in b if not x.startswith(("Receita Federal", "CNPJ de condomínio"))]

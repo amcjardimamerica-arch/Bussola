@@ -35,9 +35,10 @@ def quadra_e_lotes(texto):
     return (so(q[1]) if q else None), ls
 
 
-def uma_empresa_um_lote(d, npo, validacao=None):
+def uma_empresa_um_lote(d, npo, validacao=None, alvaras=None):
     """Liga cada CNPJ a um lote só e refaz, por lote e por unidade, o que dependia da ligação. npo: números prediais por lote.
-    validacao (validar_cnpj.py): CNPJs que saem por não estarem ativos nos bairros e dados novos da Receita."""
+    validacao (validar_cnpj.py): CNPJs que saem por não estarem ativos nos bairros e dados novos da Receita.
+    alvaras: por lote, os CNAE do cadastro municipal de atividades."""
     lotes, c = d["lotes"], {x: i for i, x in enumerate(d["colunas_lote"])}
     te, ts = d["empresas"], d["empresas_sem_lote"]
     ke, ks = ({x: i for i, x in enumerate(t["colunas"])} for t in (te, ts))
@@ -49,14 +50,27 @@ def uma_empresa_um_lote(d, npo, validacao=None):
     for e in te["linhas"]:
         v = e["v"]
         for i in [e["lote"]] + [i for p in limpo(v[ke["Lote"]]).split("; ") for i in idx.get((v[ke["Bairro"]], T(v[ke["Quadra"]]), T(p)), [])]: eram[i].add(area(v))
+    kcn = collections.defaultdict(collections.Counter)
+    for e in te["linhas"]: kcn[limpo(e["v"][ke["CNAE principal"]])][area(e["v"])] += 1
+    comprova = collections.defaultdict(set)  # áreas que outra fonte sustenta: alvará, igrejas e escolas do levantamento, categoria do levantamento
+    for i, l in enumerate(lotes):
+        v = l["v"]; b = limpo(v[c["Base da classificação"]])
+        comprova[i] |= {kcn[x].most_common(1)[0][0] for x in (alvaras or {}).get(i, ()) if x in kcn}
+        comprova[i] |= {x.split(" > ")[0].strip() for x in re.split(r"[;|]", limpo(v[c["Categorias no levantamento (KML)"]]))}
+        if "(igrejas)" in b: comprova[i].add("Igrejas e Entidades Religiosas")
+        if "(escolas)" in b: comprova[i].add("Educação")
+        if v[c["Google Maps (estabelecimentos)"]]: comprova[i] |= eram.get(i, set())  # o tipo do Google não está na mesma escala: fica como estava
     fora, novos, saiu = (validacao or {}).get("fora", {}), (validacao or {}).get("novos", {}), 0
     for t, k, linha in ((te, ke, lambda e: e["v"]), (ts, ks, lambda e: e)):
         antes = len(t["linhas"]); t["linhas"] = [e for e in t["linhas"] if linha(e)[k["CNPJ"]] not in fora]; saiu += antes - len(t["linhas"])
         for e in t["linhas"]:
-            n = novos.get(linha(e)[k["CNPJ"]], {})
-            if t is te and limpo(n.get("Endereço na Receita", linha(e)[k["Endereço na Receita"]])) != limpo(linha(e)[k["Endereço na Receita"]]):
-                e["lote"] = linha(e)[k["Quadra"]] = linha(e)[k["Lote"]] = None  # mudou de endereço: o lote antigo não vale mais
-            for x, y in n.items(): linha(e)[k[x]] = y
+            v, n = linha(e), novos.get(linha(e)[k["CNPJ"]], {})
+            if t is te and n:
+                velho, novo = ([limpo(g(x)) for x in ("Endereço na Receita", "Complemento")] for g in (lambda x: v[k[x]], lambda x: n.get(x, v[k[x]])))
+                lugar = quadra_e_lotes(f"{novo[1]} ; {novo[0]}")
+                if novo[0] != velho[0] or (lugar[0] and lugar != quadra_e_lotes(f"{velho[1]} ; {velho[0]}")):
+                    e["lote"] = v[k["Quadra"]] = v[k["Lote"]] = None  # mudou de endereço: o lote antigo não vale mais
+            for x, y in n.items(): v[k[x]] = y
 
     def pelo_endereco(v, k):
         q, ls = quadra_e_lotes(f"{limpo(v[k['Complemento']])} ; {limpo(v[k['Endereço na Receita']])}"); r = []
@@ -123,7 +137,7 @@ def uma_empresa_um_lote(d, npo, validacao=None):
     for i, l in enumerate(lotes):
         v, vs = l["v"], por.get(i, []); antes = v[c["CNPJs ativos no lote"]] or 0
         v[c["CNPJs ativos no lote"]] = len(vs); v[c["Empresas (nome)"]] = "; ".join(dict.fromkeys(nome(x) for x in vs)) or None
-        outras = [a for a in limpo(v[c["Todas as áreas no lote"]]).split("; ") if a and a not in eram.get(i, ())]  # alvará, Google e levantamento
+        outras = [a for a in limpo(v[c["Todas as áreas no lote"]]).split("; ") if a and (a not in eram.get(i, ()) or a in comprova[i])]  # alvará, Google e levantamento
         conta = collections.Counter(area(x) for x in vs if area(x)); todas = list(dict.fromkeys([a for a, _ in conta.most_common()] + outras))
         if i in eram or vs:
             v[c["Todas as áreas no lote"]] = "; ".join(todas) or None
