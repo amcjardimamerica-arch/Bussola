@@ -504,9 +504,10 @@ def test_bairro_escrito_como_a_receita_escreve():
 
 def test_contatos_das_empresas():
     """Telefone com o nono dígito, sem número inventado; local público só entra na empresa com nome, telefone ou endereço que provem."""
-    from contatos_empresas import OUTROS, REDES, parecido, rua_numero
+    from contatos_empresas import OUTROS, REDES, parecido, rua_de, rua_numero
     from validar_cnpj import fone
     assert [fone("62", "90000001"), fone("062", "2000002"), fone("62", "32000003"), fone("0000", "00000000"), fone("62", "99999999")] == ["(62) 990000001", "(62) 32000002", "(62) 32000003", None, None]
+    assert [rua_de(x) for x in ("Rua C-209 Quadra 518, 7", "R. C-209 - Sl 2", "AVENIDA C 209, 10", "Av. T 15, número 3", "")] == ["C209", "C209", "C209", "T15", ""]
     assert rua_numero("Av. T-11, 451 - Sl 311") == rua_numero("AVENIDA T 11, 451") == ("T11", 451) and rua_numero("R. C-209, 95") == ("C209", 95) and rua_numero("Rua T") is None
     assert parecido("Gêssi Cortinas e Decorações", "GESSI CORTINAS") and not parecido("Salão de Beleza Ana", "SALAO DE BELEZA EDEN")
     d = json.loads((DOCS / "data/levantamento-detalhes.json").read_text(encoding="utf-8")); n = json.loads((DOCS / "data/levantamento-nucleo.json").read_text(encoding="utf-8"))

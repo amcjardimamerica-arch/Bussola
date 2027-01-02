@@ -1544,13 +1544,14 @@ def test_cofre_dos_bairros_na_ficha(navegador, servidor):
     # painel: todos os telefones, e-mails, site e redes da empresa; estabelecimento sem CNPJ no lote em "Outros contatos no endereço"
     r = p.evaluate("""async () => {
       const { quadroDoLote } = await import('./js/painellote.js');
-      const emp = { CNPJ: '11.222.333/0001-44', 'Nome fantasia': 'LOJA X', 'Razão social': 'X LTDA', Telefone: '(62) 32000001; (62) 990000002', 'E-mail': 'a@x.com.br; b@x.com.br', 'Site e redes': 'https://www.lojax.com.br/; https://www.instagram.com/lojax; javascript:alert(1)' };
+      const emp = { CNPJ: '11.222.333/0001-44', 'Nome fantasia': 'LOJA X', 'Razão social': 'X LTDA', Telefone: '(62) 32000001; (62) 990000002', 'E-mail': 'a@x.com.br; b@x.com.br', 'Endereço na Receita': 'RUA C 1, 10', Bairro: 'Jardim América', 'Site e redes': 'https://www.lojax.com.br/; https://www.instagram.com/lojax; javascript:alert(1)' };
       const q = quadroDoLote({ extra: { finalidade: 'Comercial', colunas: [], valores: [], empresas: [emp] }, levantados: ['Fulano', '62 9.9000-0003'], locais: 'Salão Y · (62) 32000004 · y@y.com · https://www.facebook.com/y' });
       const a = (s) => [...q.querySelectorAll(`[data-sec="${s}"] a`)].map((x) => [x.textContent, x.getAttribute('href')]);
       return { emp: a('o0'), lev: a('lev'), local: a('local0'), nome: q.querySelector('[data-sec=local0] .pl-nome').textContent };
     }""")
-    assert [h for _, h in r["emp"]] == ["tel:+556232000001", "tel:+5562990000002", "https://wa.me/5562990000002", "mailto:a@x.com.br", "mailto:b@x.com.br", "https://www.lojax.com.br/", "https://www.instagram.com/lojax"], r
-    assert [x for x, _ in r["emp"]][-2:] == ["lojax.com.br", "Instagram"] and r["lev"] == [["(62) 99000-0003", "tel:+5562990000003"], ["WhatsApp?", "https://wa.me/5562990000003"]], r
+    assert [h for _, h in r["emp"]] == ["tel:+556232000001", "tel:+5562990000002", "https://wa.me/5562990000002", "mailto:a@x.com.br", "mailto:b@x.com.br", "https://www.lojax.com.br/", "https://www.instagram.com/lojax",
+                                         "https://www.google.com/maps/search/?api=1&query=LOJA%20X%2C%20RUA%20C%201%2C%2010%2C%20Jardim%20Am%C3%A9rica%2C%20Goi%C3%A2nia"], r
+    assert [x for x, _ in r["emp"]][-3:] == ["lojax.com.br", "Instagram", "Ver no Google Maps"] and r["lev"] == [["(62) 99000-0003", "tel:+5562990000003"], ["WhatsApp?", "https://wa.me/5562990000003"]], r
     assert r["nome"] == "Salão Y" and [h for _, h in r["local"]] == ["tel:+556232000004", "mailto:y@y.com", "https://www.facebook.com/y"], r
     p.evaluate("async () => (await import('./js/banco.js')).fecharCofre()")
     assert p.evaluate(ver, alvo) == fechado
