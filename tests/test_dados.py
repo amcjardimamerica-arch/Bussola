@@ -1,8 +1,10 @@
 """Confere os arquivos de docs/data (sem rede): é o contrato entre o extrator e o mapa."""
 from __future__ import annotations
 
+import gzip
 import json
 import math
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -481,3 +483,33 @@ def test_um_registro_por_lote():
     assert lote_unico.quadra_e_lotes("QUADRA 31;LOTE 12;CASA 03") == ("31", ["12"])
     assert lote_unico.quadra_e_lotes("QD.14-A LT.05 SL.03") == ("14A", ["5"])
     assert lote_unico.quadra_e_lotes("QUADRA605 LOTE 01 E 02") == ("605", ["1", "2"])
+
+
+def test_so_cnpj_ativo_nos_dois_bairros():
+    """Todo CNPJ do Jardim América e do Nova Suíça foi conferido na Receita Federal; quem não está ativo saiu de todas as tabelas."""
+    r = json.loads((DOCS.parent / "scripts/dados/bairros/cnpj_validacao.json").read_text(encoding="utf-8")); c = r["contagem"]
+    assert r["conferidos"] == c["ativa"] + sum(c.get(x, 0) for x in ("baixada", "suspensa", "inapta", "nula", "sem registro na base"))
+    d = json.loads((DOCS / "data/levantamento-detalhes.json").read_text(encoding="utf-8")); texto = json.dumps(d)
+    n = len(d["empresas"]["linhas"]) + len(d["empresas_sem_lote"]["linhas"])
+    assert r["excluidos"] and n == r["conferidos"] - len(r["excluidos"]) and not [x for x in r["excluidos"] if x in texto]
+    sai = {re.sub(r"\D", "", x) for x, s in r["excluidos"].items() if "desde" in s}
+    assert not [e[1] for a in (DOCS / "data/empresas").glob("*.json.gz") for e in json.loads(gzip.decompress(a.read_bytes())) if e[1] in sai]
+
+
+def test_bairro_escrito_como_a_receita_escreve():
+    from validar_cnpj import bairro_de
+    assert {bairro_de(x) for x in ("JD AMERICA", "JD. AMERICA", "J. AMERICA", "BRO JARDIM AMERICA", "JARDIM AMRICA")} == {"Jardim América"}
+    assert bairro_de("SETOR NOVA SUICA") == "Nova Suíça" and not any(map(bairro_de, ("JD GOIAS", "JARDIM EUROPA", "SET BUENO", "")))
+
+
+def test_contatos_das_empresas():
+    """Telefone com o nono dígito, sem número inventado; local público só entra na empresa com nome, telefone ou endereço que provem."""
+    from contatos_empresas import OUTROS, REDES, parecido, rua_numero
+    from validar_cnpj import fone
+    assert [fone("62", "90000001"), fone("062", "2000002"), fone("62", "32000003"), fone("0000", "00000000"), fone("62", "99999999")] == ["(62) 990000001", "(62) 32000002", "(62) 32000003", None, None]
+    assert rua_numero("Av. T-11, 451 - Sl 311") == rua_numero("AVENIDA T 11, 451") == ("T11", 451) and rua_numero("R. C-209, 95") == ("C209", 95) and rua_numero("Rua T") is None
+    assert parecido("Gêssi Cortinas e Decorações", "GESSI CORTINAS") and not parecido("Salão de Beleza Ana", "SALAO DE BELEZA EDEN")
+    d = json.loads((DOCS / "data/levantamento-detalhes.json").read_text(encoding="utf-8")); n = json.loads((DOCS / "data/levantamento-nucleo.json").read_text(encoding="utf-8"))
+    for t, linha in ((d["empresas"], lambda e: e["v"]), (d["empresas_sem_lote"], lambda e: e)): # contato abre com a senha do cofre
+        ks = [t["colunas"].index(x) for x in ("Telefone", "E-mail", REDES)]; assert not [1 for e in t["linhas"] for k in ks if linha(e)[k]]
+    k = n["colunas_lote"].index(OUTROS); assert all(len(v) == len(n["colunas_lote"]) and not v[k] for v in d["lotes_v"])

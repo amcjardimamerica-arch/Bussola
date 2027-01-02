@@ -204,11 +204,15 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   const quadro = quadroDoLote({ cadastro: comCadastro ? lev.cadastro : null, chave: extra?.chave || '', extra, unidades: unidadesL, condominio: ehCond, nome: edificio, ci,
     finalidade: atual || tipoFora, cor: corDa(atual) || corDoUso(atual || tipoFora), donos,
     ocupantes: extra ? null : ativ.slice(0, 60).map((x) => ({ tipo: 'comercial', loja: t(x.NM_FANT) || t(x.NM_SOCIAL), un: t(x.END_COMP), area: t(x.NM_ATIV1), sub: '', tel: '' })),
-    levantados: liberado ? ['Nomes no levantamento', 'Contatos do levantamento', 'Telefones do levantamento'].map((c) => t(col(c))) : [],
+    levantados: liberado ? ['Nomes no levantamento', 'Contatos do levantamento', 'Telefones do levantamento'].map((c) => t(col(c))) : [], locais: liberado ? t(col('Outros contatos do lote')) : '',
     notas: { tipo: comCadastro ? null : notaTipo, morador: liberado ? nota('morador', 'Morador ou comerciante') : null, empresa: liberado ? nota('empresa', 'Informações da empresa') : null },
     aoSalvar: () => { lev.aplicarCadastro(); marcarTipo(); },
     aoSalvarDono: (grupo, v) => { for (const d of grupo) for (const [c, x] of Object.entries(v)) { if (x !== t(d[c])) { ajustes[`${d._k}:${c}`] = x; d[c] = x; } } guardar(chaveP, ajustes); salvar('proprietario', ajustes, 'Proprietário'); } });
-  const marcarTipo = () => { const f = (comCadastro && quadro.finalidade()) || tipoEscolhido || tipoFora; cabecalho(ident.caixa, tipoDoLote(f), corDa(f) || corDoUso(f), quadro.resumo()); };
+  const marcarTipo = () => {
+    const f = (comCadastro && quadro.finalidade()) || tipoEscolhido || tipoFora, noMapa = comCadastro ? lev.dados.lotes[extra.indice]?.f : '';
+    const branco = noMapa === 'Não identificado' && f !== noMapa; // sem contato de responsável: a cor é a do mapa e o tipo continua escrito
+    cabecalho(ident.caixa, branco ? `${noMapa} · ${tipoDoLote(f)}` : tipoDoLote(f), branco ? corDa(noMapa) : corDa(f) || corDoUso(f), quadro.resumo());
+  };
   marcarTipo();
   if (comCadastro) lev.estrelas?.ver(extra.chave); // a estrela do lote aberto aparece também com a Associação desligada
   ident.corpo.append(quadro);

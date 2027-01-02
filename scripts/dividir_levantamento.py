@@ -2,7 +2,7 @@
 
     python scripts/dividir_levantamento.py
 
-- levantamento-nucleo.json: bairros, limites, finalidades, lotes só com desenho e filtro (b, q, l, f, pav, alt, g),
+- levantamento-nucleo.json: bairros, limites, finalidades, lotes só com desenho e filtro (b, q, l, f, pav, alt, g e sc = sem contato de responsável),
   áreas públicas, bocas de lobo, pontos e setas dos locais de votação, manutenção e as empresas de ensino (para o filtro de escolas).
   É o que o mapa baixa logo ao abrir o sistema (cerca de 0,25 MB comprimido).
 - levantamento-detalhes.json: as colunas de cada lote (fichas e busca), empresas, empresas sem lote, Google Maps,
@@ -35,7 +35,7 @@ def gravar(nome: str, dados) -> int:
 def main() -> int:
     d = json.loads((DADOS.parent.parent / "scripts" / "dados" / "levantamento.json").read_text(encoding="utf-8"))
     nucleo = {k: v for k, v in d.items() if k not in DETALHES and k != "lotes"}
-    nucleo["lotes"] = [{k: l.get(k) for k in CAMPOS_LOTE} for l in d["lotes"]]
+    nucleo["lotes"] = [{**{k: l.get(k) for k in CAMPOS_LOTE}, **({"sc": 1} if l.get("sc") else {})} for l in d["lotes"]]
     ce = d["empresas"]["colunas"]
     kc = ce.index("CNAE principal")
     nucleo["empresas_ensino"] = {"colunas": ce, "linhas": [e for e in d["empresas"]["linhas"]

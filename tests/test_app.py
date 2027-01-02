@@ -344,7 +344,7 @@ def test_ficha_edita_na_linha_e_volta_a_texto(mapa):
     assert r["abriu"] > 2 and r["guardou"] == "Sicrana" and r["depois"] == [0, True, True] and r["corrigido"] == "DONA CORRIGIDA", r
     assert r["empresas"] == ["11.222.333/0001-44", ""] and r["auto"] and r["uso"] == "", r  # o cadastro do responsável não muda o tipo do lote
     assert r["semConta"] == [0, "Anotado"] and r["dois"] == [True, False], r
-    assert not {"Lote vago", "Abandonado"} & set(r["nomes"]) and r["nomes"].count("Desocupado") == 1 and r["lotes"] == 253, r
+    assert not {"Lote vago", "Abandonado"} & set(r["nomes"]) and r["nomes"].count("Desocupado") == 1 and r["lotes"] == 298, r  # 240 vagos, 14 abandonados e 44 sem cadastro nenhum
     assert r["velho"] == ["Desocupado", "Desocupado", "Religioso"] and r["sug"] == ["vago", "religioso"], r
 
 
@@ -361,6 +361,23 @@ def test_empresa_mostra_o_essencial_e_abre_o_resto(mapa):
     assert "3000-0000" in r["dados"]["Contato"] and "x@exemplo.com" in r["dados"]["Contato"], r
     assert {"Razão social", "Atividade", "Sócios", "Abertura", "Porte", "Tipo", "Vínculo"} == set(r["mais"]) and "BELTRANO" in r["mais"]["Sócios"], r
     assert r["passos"] == [[False, "Mais informações", "false"], [True, "Ocultar", "true"], [False, "Mais informações", "false"]], r
+
+
+def test_lote_sem_contato_de_responsavel_fica_branco(mapa):
+    """1.107: sem contato de responsável o lote é "Não identificado" (branco) e a ficha mantém o tipo; com telefone no cadastro a cor volta."""
+    r = mapa.evaluate("""async () => {
+      const lv = bussola.levantamento, antes = structuredClone(lv.cadastro.lotes); await lv.mostrarBairros(); await lv.detalhes();
+      const d = lv.dados, l = d.lotes.find((x) => x.f === 'Não identificado' && x.tipo === 'Residencial'), k = lv.extraDeIndice(l.i).chave, n = (f) => d.finalidades.find((x) => x.nome === f).n;
+      const r = { brancos: n('Não identificado'), certo: d.lotes.filter((x) => x.f === 'Não identificado').length, cor: lv.cor[l.f], velhos: d.lotes.filter((x) => x.f === 'Não identificado' && x.tipo === 'Desocupado').length, tipo: lv.extraDeIndice(l.i).finalidade };
+      document.querySelector('#ficha-corpo').textContent = ''; lv.abrirLote(l);
+      for (let i = 0; i < 100 && !document.querySelector('#ficha-corpo .pl-rodape'); i++) await new Promise((o) => setTimeout(o, 100));
+      r.tag = document.querySelector('#ficha .pl-tag').textContent;
+      lv.cadastro.lotes = { ...antes, [k]: { uso: '', ocupantes: [{ nome: 'Ana Inventada', resp: true }] } }; lv.aplicarCadastro(); r.soNome = l.f;
+      lv.cadastro.lotes[k].ocupantes[0].tel = '62990000000'; lv.aplicarCadastro(); r.comTel = l.f;
+      lv.cadastro.lotes = antes; lv.aplicarCadastro(); r.volta = l.f; bussola.identificar.fechar(); lv.mostrar = false; lv.redesenhar(); return r;
+    }""")
+    assert 3000 < r["brancos"] == r["certo"] and r["cor"] == "#FFFFFF" and r["velhos"] == 0 and r["tipo"] == "Residencial", r
+    assert r["tag"] == "Não identificado · Residencial" and [r["soNome"], r["comTel"], r["volta"]] == ["Não identificado", "Residencial", "Não identificado"], r
 
 
 def test_associado_acende_a_estrela_do_lote(mapa):
@@ -1348,6 +1365,10 @@ def test_filtro_pesado_le_so_o_que_aparece(navegador, servidor):
           [...document.querySelectorAll('#lista-camadas label')].find((l) => l.textContent.trim() === nome).querySelector('input').click(); }""", nome)
         p.wait_for_timeout(3000)
         p.wait_for_function("bussola.globo.cena.globe.tilesLoaded", polling=1000)
+    for _ in range(60):  # máquina lenta: o globo pode se dizer pronto antes de pedir o arquivo
+        if any("/Mapa_MeioAmbiente/7/todos" in u for u in lidos): break
+        p.wait_for_timeout(1000)
+    p.wait_for_timeout(2000)
     ctx.close()
     longe = {u for u in lidos if "/Mapa_Tributario_Web/0/v12/" in u}
     curvas = [u for u in lidos if "/Mapa_MeioAmbiente/7/todos" in u]
@@ -1494,6 +1515,17 @@ def test_cofre_dos_bairros_na_ficha(navegador, servidor):
     aberto = p.evaluate(ver, alvo)
     assert aberto["pronto"] and aberto["acha"] and aberto["nomes"] == "Fulana Inventada"
     assert aberto["tel"] == "(62) 0000-1234" and aberto["socios"] == "Beltrano Inventado" and aberto["semLote"] == fechado["semLote"]
+    # painel: todos os telefones, e-mails, site e redes da empresa; estabelecimento sem CNPJ no lote em "Outros contatos no endereço"
+    r = p.evaluate("""async () => {
+      const { quadroDoLote } = await import('./js/painellote.js');
+      const emp = { CNPJ: '11.222.333/0001-44', 'Nome fantasia': 'LOJA X', 'Razão social': 'X LTDA', Telefone: '(62) 32000001; (62) 990000002', 'E-mail': 'a@x.com.br; b@x.com.br', 'Site e redes': 'https://www.lojax.com.br/; https://www.instagram.com/lojax; javascript:alert(1)' };
+      const q = quadroDoLote({ extra: { finalidade: 'Comercial', colunas: [], valores: [], empresas: [emp] }, levantados: ['Fulano', '62 9.9000-0003'], locais: 'Salão Y · (62) 32000004 · y@y.com · https://www.facebook.com/y' });
+      const a = (s) => [...q.querySelectorAll(`[data-sec="${s}"] a`)].map((x) => [x.textContent, x.getAttribute('href')]);
+      return { emp: a('o0'), lev: a('lev'), local: a('local0'), nome: q.querySelector('[data-sec=local0] .pl-nome').textContent };
+    }""")
+    assert [h for _, h in r["emp"]] == ["tel:+556232000001", "https://wa.me/5562990000002", "mailto:a@x.com.br", "mailto:b@x.com.br", "https://www.lojax.com.br/", "https://www.instagram.com/lojax"], r
+    assert [x for x, _ in r["emp"]][-2:] == ["lojax.com.br", "Instagram"] and r["lev"][0][1] == "https://wa.me/5562990000003", r
+    assert r["nome"] == "Salão Y" and [h for _, h in r["local"]] == ["tel:+556232000004", "mailto:y@y.com", "https://www.facebook.com/y"], r
     p.evaluate("async () => (await import('./js/banco.js')).fecharCofre()")
     assert p.evaluate(ver, alvo) == fechado
     ctx.close()
