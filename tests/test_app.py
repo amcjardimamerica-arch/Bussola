@@ -288,28 +288,32 @@ def test_painel_do_lote_ficha_e_maquete(mapa):
       // cadastro de uma unidade pelos botões coloridos
       const cad = { lotes: {}, de(k) { return this.lotes[k] || null; }, situacaoDrive: '', async salvar(k, v) { this.lotes[k] = { ...v, em: '2027-01-01' }; } };
       const no = quadroDoLote({ cadastro: cad, chave: 'k', extra: lv.extraDeIndice(predio.i), unidades: un(predio), condominio: true }); document.body.append(no);
-      no.querySelector('.pl-janela:not(.com)').click(); [...no.querySelectorAll('[data-sec=unidade] .pl-acao')].find((b) => b.textContent === 'Cadastrar').click();
+      no.querySelector('.pl-janela:not(.com)').click(); await new Promise((o) => setTimeout(o, 30)); [...no.querySelectorAll('[data-sec=unidade] .pl-acao')].find((b) => b.textContent === 'Cadastrar').click(); await new Promise((o) => setTimeout(o, 30));
       const botoes = [...no.querySelectorAll('.pl-form .pl-opcoes button')].map((b) => b.textContent), icones = no.querySelectorAll('.pl-form .pl-opcoes i svg').length;
       no.querySelector('[data-valor=inquilino]').click(); no.querySelector('[data-campo=tipo][data-valor=misto]').click();
       const nome = [...no.querySelectorAll('.cl-campo')].find((x) => /morador/.test(x.textContent)).querySelector('input'); nome.value = 'Z'; nome.dispatchEvent(new Event('input'));
       no.querySelector('.pl-fim .destaque').click(); await new Promise((o) => setTimeout(o, 50));
-      const o = cad.lotes.k.ocupantes, marcas = [...no.querySelector('.pl-sec[data-sec^=o]').querySelectorAll('.pl-marca')].map((x) => x.textContent), caixas = no.querySelectorAll('input,textarea,select').length, salvo = /✓ Salvo/.test(no.textContent); no.remove();
+      const o = structuredClone(cad.lotes.k.ocupantes), marcas = [...no.querySelector('.pl-sec[data-sec^=o]').querySelectorAll('.pl-marca')].map((x) => x.textContent), caixas = no.querySelectorAll('input,textarea,select').length, salvo = /✓ Salvo/.test(no.textContent);
+      // trocar de unidade com a edição aberta guarda o que já foi escrito
+      const livres = () => [...no.querySelectorAll('.pl-janela:not(.com)')]; livres()[0].click(); await new Promise((o) => setTimeout(o, 30)); no.editar(); await new Promise((o) => setTimeout(o, 30));
+      const escrito = no.querySelector('.pl-form input'); escrito.value = 'W'; escrito.dispatchEvent(new Event('input', { bubbles: true })); livres()[2].click(); await new Promise((o) => setTimeout(o, 60));
+      const trocou = cad.lotes.k.ocupantes.some((x) => x.nome === 'W') && !no.querySelector('.pl-form'); no.remove();
       // administração: o ocupante geral já salvo volta para edição, sem formulário em branco
       cad.lotes.g = { uso: '', org: 'condominio', obs: '', ocupantes: [{ tipo: 'residencial', un: '', nome: 'Síndico Y', tel: '', vinc: '' }, { tipo: 'residencial', un: un(predio)[0].nome, nome: '', tel: '', vinc: '' }] };
-      const ng = quadroDoLote({ cadastro: cad, chave: 'g', extra: lv.extraDeIndice(predio.i), unidades: un(predio), condominio: true }); document.body.append(ng); ng.editar();
+      const ng = quadroDoLote({ cadastro: cad, chave: 'g', extra: lv.extraDeIndice(predio.i), unidades: un(predio), condominio: true }); document.body.append(ng); ng.editar(); await new Promise((o) => setTimeout(o, 30));
       const geral = [...ng.querySelectorAll('.pl-form input')].filter((x) => x.value === 'Síndico Y').length; ng.querySelector('.pl-fim .destaque').click(); await new Promise((o) => setTimeout(o, 50)); const gravados = cad.lotes.g.ocupantes.length; ng.remove();
       // duas unidades com o mesmo nome no lote: o cadastro fica na inscrição escolhida
       const iguais = [...Array(5)].map((_, k) => ({ ...lerUnidade(k < 2 ? 'Apartamento 201' : `Apartamento 30${k}`), insc: `9${k}`, area: 50, cnpjs: [] }));
-      const nd = quadroDoLote({ cadastro: cad, chave: 'd', extra: null, unidades: iguais, condominio: true }); document.body.append(nd); nd.editar({ ...iguais[1], ocup: [] });
+      const nd = quadroDoLote({ cadastro: cad, chave: 'd', extra: null, unidades: iguais, condominio: true }); document.body.append(nd); nd.editar({ ...iguais[1], ocup: [] }); await new Promise((o) => setTimeout(o, 30));
       const nm = [...nd.querySelectorAll('.cl-campo')].find((x) => /morador/.test(x.textContent)).querySelector('input'); nm.value = 'D'; nm.dispatchEvent(new Event('input')); nd.querySelector('.pl-fim .destaque').click(); await new Promise((o) => setTimeout(o, 50));
-      const insc = cad.lotes.d.ocupantes.map((o) => o.insc); nd.editar({ ...iguais[0], ocup: [] }); const outra = [...nd.querySelectorAll('.pl-form input')].some((x) => x.value === 'D'); nd.remove(); bussola.identificar.fechar(); lv.mostrar = false; lv.redesenhar();
-      return { caixas, salvo, insc, outra, geral, gravados, le, P, C, Q, andar, botoes, icones, o, org: cad.lotes.k.org, marcas };
+      const insc = cad.lotes.d.ocupantes.map((o) => o.insc); nd.editar({ ...iguais[0], ocup: [] }); await new Promise((o) => setTimeout(o, 30)); const outra = [...nd.querySelectorAll('.pl-form input')].some((x) => x.value === 'D'); nd.remove(); bussola.identificar.fechar(); lv.mostrar = false; lv.redesenhar();
+      return { caixas, salvo, trocou, insc, outra, geral, gravados, le, P, C, Q, andar, botoes, icones, o, org: cad.lotes.k.org, marcas };
     }""")
     assert r["le"] == [["Apartamento", "1204", 12, ""], ["Apartamento", "101", 1, "B"], ["Apartamento", "101", 1, ""], ["Apartamento", "2A2", None, ""], ["Sala", "03", None, ""]], r["le"]
     assert r["P"]["modo"] == "fachada" and r["P"]["janelas"] == 32 and r["andar"], r
     assert r["C"]["modo"] == r["Q"]["modo"] == "quadra" and r["C"]["tag"] == "Residencial", r
     assert r["P"]["largura"] == r["C"]["largura"] == 348 and not any(r[k]["aviso"] or r[k]["caixas"] for k in "PCQ") and all(r[k]["um"] == 1 for k in "PCQ"), r
-    assert r["caixas"] == 0 and r["salvo"], r  # ao salvar, a caixa some e fica só o texto
+    assert r["caixas"] == 0 and r["salvo"] and r["trocou"], r  # ao salvar, a caixa some e fica só o texto
     assert r["botoes"] == ["Proprietário", "Inquilino", "Morador", "Comerciante", "Misto"] and r["icones"] == 5, r
     assert len(r["o"]) == 1 and r["o"][0]["vinc"] == "inquilino" and r["o"][0]["tipo"] == "misto" and r["org"] == "condominio" and r["marcas"] == ["Misto", "Inquilino"], r
     assert r["insc"] == ["91"] and not r["outra"], r
@@ -326,7 +330,7 @@ def test_ficha_edita_na_linha_e_volta_a_texto(mapa):
       const q = quadroDoLote({ cadastro: cad, chave: 'k', extra, donos, aoSalvarDono: (g, v) => { corrigido = v; Object.assign(g[0], v); } }); document.body.append(q);
       const caixas = () => q.querySelectorAll('input,textarea,select').length, sec = (k) => q.querySelector(`[data-sec="${k}"]`), escreve = (i, v) => { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); }, espera = () => new Promise((o) => setTimeout(o, 30));
       const antes = [caixas(), sec('dono0').textContent, [...q.querySelectorAll('.pl-sec')].map((s) => s.querySelector('h3').textContent)];
-      q.editar(); const abriu = caixas(); escreve(q.querySelector('.pl-form input'), 'Sicrana'); // mudar de linha guarda o que foi escrito
+      q.editar(); await espera(); const abriu = caixas(); escreve(q.querySelector('.pl-form input'), 'Sicrana'); // mudar de linha guarda o que foi escrito
       [...sec('dono0').querySelectorAll('.pl-acao')].find((b) => b.textContent === 'Editar').click(); await espera(); const guardou = cad.lotes.k.ocupantes.find((o) => o.resp)?.nome;
       escreve(sec('dono0').querySelector('input'), 'DONA CORRIGIDA'); q.querySelector('.pl-fim .destaque').click(); await espera();
       const depois = [caixas(), /DONA CORRIGIDA/.test(sec('dono0').textContent), /✓ Salvo/.test(q.textContent)], reg = cad.lotes.k; q.remove();
@@ -354,7 +358,7 @@ def test_associado_acende_a_estrela_do_lote(mapa):
       for (const [k, l] of Object.entries(casos)) {
         document.querySelector('#ficha-corpo').textContent = ''; lv.abrirLote(l); await espera(() => document.querySelector('#ficha-corpo .pl-rodape'));
         const chave = lv.extraDeIndice(l.i).chave, cor = l.f, q = document.querySelector('#ficha .pl-quadro'), conta = () => document.querySelector('#ficha .pl-res')?.textContent, nomes = conta();
-        if (k === 'predio') q.querySelector('.pl-janela').click();
+        if (k === 'predio') { q.querySelector('.pl-janela').click(); await new Promise((o) => setTimeout(o, 30)); }
         const b = () => q.querySelector('.pl-assoc'); b().click(); await espera(() => nos() === 1);
         const reg = lv.cadastro.de(chave); out[k] = { aceso: nos(), marcado: b().getAttribute('aria-pressed'), n: reg.ocupantes.filter((o) => o.assoc).length, mesmaCor: l.f === cor, blocos: conta() === nomes };
         if (k === 'predio') out[k].insc = !!reg.ocupantes[0].insc;

@@ -179,8 +179,11 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     const p = cadastro.salvar(chave, registro);
     editando = false; edicao = null; salvoEm = secao; ver(); aoSalvar(registro); await p; if (!edicao && !editando) ver(); // mostra se já foi para o banco
   };
+  /** Antes de sair da linha em edição (outra unidade, outro bloco, outra linha): guarda o que já foi escrito nela. */
+  const guardarEdicao = async () => { if (edicao?.mudou) await edicao.salvar(); edicao = null; editando = false; salvoEm = ''; };
   /** Associado: marca a pessoa e acende a estrela do lote no mapa; outro clique apaga. */
-  const associar = (o, u) => {
+  const associar = async (o, u) => {
+    if (edicao?.mudou) { await guardarEdicao(); const m = modelo(), lista = u ? m.un.find((x) => (u.insc ? x.insc === u.insc : x.nome === u.nome))?.ocup || [] : m.resp; o = (o?.pos !== undefined && [...m.un.flatMap((x) => x.ocup), ...m.gerais, ...m.resp].find((x) => x.pos === o.pos)) || o || lista[0] || null; }
     const { m, base, alvo } = abrirRegistro(o, u, { tipo: u?.tipo === 'Sala' || u?.tipo === 'Loja' ? 'comercial' : 'residencial', un: '', nome: '', tel: '', zap: true, vinc: '', soEstrela: true, ...(u ? {} : { resp: true }) });
     if (alvo.assoc) { delete alvo.assoc; if (soMarca(alvo) && !alvo.vinc) base.ocupantes.splice(base.ocupantes.indexOf(alvo), 1); } else alvo.assoc = true;
     const ligado = !!alvo.assoc; gravarRegistro(m, base, ''); caixa.querySelector(`.pl-assoc[aria-pressed=${ligado}]`)?.focus({ preventScroll: true });
@@ -237,16 +240,16 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     const predio = el('div', { class: `pl-predio${casas ? ' casas' : ''}${maior > 12 ? ' largo' : ''}`, style: `--largura:${maior > 12 ? `${34 + maior * 27}px` : '100%'}` }), janelas = [];
     for (const l of linhas) predio.append(el('div', { class: `pl-andar${linhas[0].rot || linhas.at(-1).rot ? '' : ' sem-rotulo'}` }, el('span', { class: 'pl-nivel', title: l.rot === 's/a' ? 'Sem andar no cadastro' : null }, l.rot), l.un.map((u) => {
       const b = el('button', { type: 'button', class: `pl-janela${cadastrada(u) ? ' com' : ''}`, 'aria-pressed': String(u === sel), 'aria-label': `${u.nome}: ${cadastrada(u) ? nomeDe(u.ocup[0]) : 'sem cadastro'}`, title: u.nome,
-        onclick: () => { escolhida = u === sel ? null : u; edicao = null; editando = false; salvoEm = ''; ver(); caixa.querySelector('.pl-janela[aria-pressed=true]')?.focus({ preventScroll: true }); } },
+        onclick: async () => { await guardarEdicao(); escolhida = u === sel ? null : u; ver(); caixa.querySelector('.pl-janela[aria-pressed=true]')?.focus({ preventScroll: true }); } },
       curto && u.andar !== null ? u.rot.replace(/^\d*(\d\d\D*\d*)$/, '$1') : u.rot);
       janelas.push([b, texto(u)]); return b;
     })));
     const conta = el('span', { role: 'status' }), filtrar = () => { const q = semAcento(busca); for (const [b, tx] of janelas) b.classList.toggle('apagada', !!q && !tx.includes(q)); const n = q ? un.filter((u) => texto(u).includes(q)).length : 0; conta.textContent = q ? plural(n, 'encontrada', 'encontradas') : ''; };
     const campo = buscando ? el('input', { type: 'search', placeholder: 'Número ou nome', 'aria-label': 'Buscar unidade ou nome', value: busca, autocomplete: 'off', oninput: (e) => { busca = e.target.value; filtrar(); },
-      onkeydown: (e) => { const u = e.key === 'Enter' && busca && un.find((x) => texto(x).includes(semAcento(busca))); if (e.key === 'Escape' || u) { if (u) { if (separa) blocoAtual = u.bloco; escolhida = u; } buscando = false; busca = ''; ver(); caixa.querySelector('.pl-janela[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); } } }) : null;
+      onkeydown: (e) => { const u = e.key === 'Enter' && busca && un.find((x) => texto(x).includes(semAcento(busca))); if (e.key === 'Escape' || u) { const ir = () => { if (u) { if (separa) blocoAtual = u.bloco; escolhida = u; } buscando = false; busca = ''; ver(); caixa.querySelector('.pl-janela[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); }; if (edicao?.mudou) guardarEdicao().then(ir); else ir(); } } }) : null;
     const torre = un.some((u) => u.torre), rola = linhas.length > 12 || maior > 12;
     const no = el('div', { class: 'pl-cena' },
-      separa ? el('div', { class: 'pl-blocos', role: 'group', 'aria-label': 'Blocos do condomínio' }, nomesB.map((b) => el('button', { type: 'button', 'aria-pressed': String(b === blocoAtual), onclick: () => { blocoAtual = b; escolhida = null; ver(); } }, b ? `${torre ? 'Torre' : 'Bloco'} ${b}` : 'Sem bloco'))) : null,
+      separa ? el('div', { class: 'pl-blocos', role: 'group', 'aria-label': 'Blocos do condomínio' }, nomesB.map((b) => el('button', { type: 'button', 'aria-pressed': String(b === blocoAtual), onclick: async () => { await guardarEdicao(); blocoAtual = b; escolhida = null; ver(); } }, b ? `${torre ? 'Torre' : 'Bloco'} ${b}` : 'Sem bloco'))) : null,
       el('div', { class: 'pl-rola', style: `--topo:${cor}`, tabindex: rola ? '0' : null, role: 'group', 'aria-label': 'Unidades do condomínio' }, predio),
       un.length > 20 ? el('div', { class: 'pl-busca' }, campo || acaoTexto('Buscar unidade ou nome', () => { buscando = true; ver(); caixa.querySelector('.pl-busca input').focus(); }), conta) : null);
     filtrar(); return no;
@@ -302,7 +305,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
 
   // ---------------------------------------------------------------- edição: a caixa aparece na própria linha
   const abrirEdicao = async (alvo) => {
-    if (edicao?.mudou) await edicao.salvar(); // não perde o que foi escrito na linha anterior
+    await guardarEdicao();
     const { o, u, papel } = alvo, com = alvo.tipo === 'comercial' || ['Sala', 'Loja'].includes(u?.tipo);
     editando = true; salvoEm = ''; edicao = { ...alvo, d: papel === 'tipo' ? null : o ? { ...structuredClone(limpo(o)), vinc: o.vinc || '' } : { tipo: papel === 'resp' ? '' : com ? 'comercial' : 'residencial', un: u?.nome || '', nome: '', tel: '', zap: true, vinc: '' } };
     if (papel === 'resp' && o && soMarca(o)) edicao.d.tipo = '';
