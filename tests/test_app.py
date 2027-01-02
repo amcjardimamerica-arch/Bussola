@@ -348,6 +348,21 @@ def test_ficha_edita_na_linha_e_volta_a_texto(mapa):
     assert r["velho"] == ["Desocupado", "Desocupado", "Religioso"] and r["sug"] == ["vago", "religioso"], r
 
 
+def test_empresa_mostra_o_essencial_e_abre_o_resto(mapa):
+    """1.105: nome fantasia, CNPJ, área, administrador e contato à vista; o resto só em "Mais informações", que fecha de novo."""
+    r = mapa.evaluate("""async () => {
+      const { quadroDoLote } = await import('./js/painellote.js'), { definirChave } = await import('./js/banco-nucleo.js'); await definirChave(new Uint8Array(32)); // como se o cofre estivesse aberto
+      const e = { CNPJ: '11.222.333/0001-44', 'Nome fantasia': 'LOJA X', 'Razão social': 'X LTDA', 'Área do comércio': 'Alimentação', 'Descrição do CNAE': 'Bares', 'Início da atividade': '01/01/2020', Porte: 'Microempresa', 'Matriz/filial': 'Filial', Telefone: '(62) 3000-0000', 'E-mail': 'x@exemplo.com', 'Sócios (Receita Federal)': 'FULANA INVENTADA (Sócio-Administrador); BELTRANO INVENTADO (Sócio)' };
+      const q = quadroDoLote({ extra: { finalidade: 'Comercial', colunas: [], valores: [], empresas: [e] } }); document.body.append(q);
+      const pares = (d) => Object.fromEntries([...d.children].map((x) => [x.children[0].textContent, x.children[1].textContent])), [dd, mais] = q.querySelectorAll('.pl-dados'), b = q.querySelector('[aria-expanded]'), v = () => [mais.checkVisibility(), b.textContent, b.getAttribute('aria-expanded')];
+      const r = { nome: q.querySelector('.pl-nome').textContent, dados: pares(dd), mais: pares(mais), passos: [v()] }; b.click(); r.passos.push(v()); b.click(); r.passos.push(v()); q.remove(); await definirChave(null); return r;
+    }""")
+    assert r["nome"] == "LOJA X" and list(r["dados"]) == ["CNPJ", "Área", "Administrador", "Contato"] and r["dados"]["Administrador"] == "FULANA INVENTADA", r
+    assert "3000-0000" in r["dados"]["Contato"] and "x@exemplo.com" in r["dados"]["Contato"], r
+    assert {"Razão social", "Atividade", "Sócios", "Abertura", "Porte", "Tipo", "Vínculo"} == set(r["mais"]) and "BELTRANO" in r["mais"]["Sócios"], r
+    assert r["passos"] == [[False, "Mais informações", "false"], [True, "Ocultar", "true"], [False, "Mais informações", "false"]], r
+
+
 def test_associado_acende_a_estrela_do_lote(mapa):
     """1.101: "Associado" no painel grava no cadastro da conta e põe a estrela no mapa; outro clique tira; desligar a Associação limpa."""
     r = mapa.evaluate("""async () => {

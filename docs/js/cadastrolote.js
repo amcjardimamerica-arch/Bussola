@@ -226,7 +226,7 @@ export function finalidadeDe(r) {
 export const contatosAbertos = () => !cofreDisponivel() || cofreAberto();
 
 /** Nome sem o número do CNPJ ou CPF que a Receita põe na razão social do empresário individual. */
-const semDoc = (t) => String(t || '').replace(/^\d{2}\.\d{3}\.\d{3}\s+/, '').replace(/\s+\d{11}$/, '').trim();
+export const semDoc = (t) => String(t || '').replace(/^\d{2}\.\d{3}\.\d{3}\s+/, '').replace(/\s+\d{11}$/, '').trim();
 const titular = (e) => /^\d{2}\.\d{3}\.\d{3}\s|\s\d{11}$/.test(String(e['Razão social'] || '').trim()) || /Titular/i.test(e['Sócios (Receita Federal)'] || '');
 
 /** Empresa do levantamento (Receita) como ocupante do lote. Responsável: o titular ou o primeiro administrador do quadro de sócios. */

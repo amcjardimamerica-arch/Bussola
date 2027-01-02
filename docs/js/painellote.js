@@ -6,7 +6,7 @@
 //  - A caixa de escrever aparece na linha em edição e some ao salvar.
 // O andar vem do número da unidade (1204 = 12º). Boxes e escaninhos não contam como imóvel.
 import { el, fmtNum, semAcento } from './util.js';
-import { USOS, ORGS, VINCULOS, PERFIS, AREAS_COMERCIO, comercio, contato, so, ehCelular, fmtTel, finalidadeDe, sugestao, ocupanteDaEmpresa, contatosAbertos, vinculoComProva } from './cadastrolote.js';
+import { USOS, ORGS, VINCULOS, PERFIS, AREAS_COMERCIO, comercio, contato, so, ehCelular, fmtTel, finalidadeDe, sugestao, ocupanteDaEmpresa, contatosAbertos, vinculoComProva, semDoc } from './cadastrolote.js';
 
 const t = (v) => String(v ?? '').trim();
 const rotulo = (lista, k) => lista.find(([x]) => x === k)?.[1] || '';
@@ -193,19 +193,24 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
   // ---------------------------------------------------------------- texto da ficha
   const linhaTexto = (v, classe = '') => (t(v) ? el('p', { class: classe }, v) : null);
   const fones = (o) => (so(o.tel) ? el('div', { class: 'pl-fones' }, contato(o.tel, false), o.zap ? contato(o.tel, true, 'WhatsApp') : null) : null);
-  const marcas = (o, tipo, u) => el('div', { class: 'pl-marcas' }, tipo ? marca(tipo, rotulo(PERFIS, tipo)) : null, o.vinc === 'sindico' ? el('span', { class: 'pl-marca' }, 'Síndico') : o.vinc ? marca(o.vinc, nomeVinculo(o.vinc)) : marca('verificar', 'verificar'), botaoAssociado(o, u));
+  const marcas = (o, tipo, u, comEstrela = true) => el('div', { class: 'pl-marcas' }, tipo ? marca(tipo, rotulo(PERFIS, tipo)) : null, o.vinc === 'sindico' ? el('span', { class: 'pl-marca' }, 'Síndico') : o.vinc ? marca(o.vinc, nomeVinculo(o.vinc)) : marca('verificar', 'verificar'), comEstrela ? botaoAssociado(o, u) : null);
   const pessoa = (o, u) => [el('strong', { class: 'pl-nome' }, o.nome || o.loja || 'Nome não informado'),
     o.cnpj ? linhaTexto('Administração do condomínio') : marcas(o, o.tipo || (o.resp ? '' : 'residencial'), u), linhaTexto(o._prova && o._prova[0].toUpperCase() + o._prova.slice(1), 'pl-sub'),
     o.cnpj ? linhaTexto(`CNPJ ${o.cnpj}`, 'pl-sub') : null, linhaTexto(o.obs, 'pl-sub'), fones(o), o.email ? el('a', { class: 'pl-sub', href: `mailto:${o.email}` }, o.email) : null, o.cnpj ? botaoAssociado(o, u) : null];
-  /** Empresa: atividade, CNPJ, quadro de sócios e o contato dela, que não é o do responsável pelo lote. */
+  const dados = (pares, classe = '') => { const com = pares.filter(([, v]) => v instanceof Node || t(v)); return com.length ? el('dl', { class: `pl-dados ${classe}` }, com.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v)))) : null; };
+  /** Empresa: nome fantasia, CNPJ, área, administrador e contato; o resto fica em "Mais informações", que abre e fecha. */
   const empresa = (o, u) => {
-    const e = porCnpj.get(o.cnpj) || {}, socios = contatosAbertos() ? t(e['Sócios (Receita Federal)']).replace(/;\s*/g, ', ') : '', titulo = o.loja || o.nome || 'Nome não informado', razao = t(e['Razão social']);
-    return [el('strong', { class: 'pl-nome' }, titulo), linhaTexto([...new Set([o.area || t(e['Área do comércio']), o.sub].filter(Boolean))].join(' · ')), o.sub ? null : linhaTexto(e['Descrição do CNAE'], 'pl-sub'),
-      o.cnpj ? linhaTexto(`CNPJ ${o.cnpj}`, 'pl-sub') : null, razao && semAcento(razao) !== semAcento(titulo) ? linhaTexto(`Razão social: ${razao}`, 'pl-sub') : null,
-      linhaTexto([e['Início da atividade'] && `Desde ${e['Início da atividade']}`, e.Porte, e['Matriz/filial'] === 'Filial' && 'Filial'].filter(Boolean).join(' · '), 'pl-sub'),
-      socios ? el('p', {}, el('span', { class: 'pl-sub' }, 'Sócios: '), socios) : null,
-      o.nome && o.loja && !semAcento(socios).includes(semAcento(o.nome)) ? el('p', {}, el('span', { class: 'pl-sub' }, 'Responsável: '), o.nome) : null,
-      marcas(o, o.tipo === 'misto' ? 'misto' : '', u), linhaTexto(o._prova && o._prova[0].toUpperCase() + o._prova.slice(1), 'pl-sub'), linhaTexto(o.obs, 'pl-sub'), fones(o), o.email ? el('a', { class: 'pl-sub', href: `mailto:${o.email}` }, o.email) : null];
+    const e = porCnpj.get(o.cnpj) || {}, titulo = o.loja || o.nome || 'Nome não informado', razao = t(e['Razão social']), igual = (a, b) => semAcento(a) === semAcento(b);
+    const socios = (contatosAbertos() ? t(e['Sócios (Receita Federal)']) : '').split(/;\s*/).filter(Boolean).map((s) => ({ nome: semDoc(s.replace(/\s*\(.*$/, '')), manda: /Administrador|Titular|Presidente|Diretor/i.test(s), texto: s }));
+    const quem = socios.filter((s) => s.manda).map((s) => s.nome); if (o.nome && !quem.some((x) => igual(x, o.nome))) quem.unshift(o.nome); // o nome que a conta cadastrou vem primeiro
+    const chaveMais = `mais:${o.cnpj || `${u?.insc || u?.nome || ''}:${titulo}`}`, aberto = abertos.has(chaveMais), quadroSocios = quem.length > 3 || socios.some((s) => !s.manda) ? socios.map((s) => s.texto) : [];
+    const contatos = [fones(o), o.email ? el('a', { href: `mailto:${o.email}` }, o.email) : null].filter(Boolean);
+    const mais = dados([['Razão social', igual(razao, titulo) ? '' : razao], ['Atividade', e['Descrição do CNAE']], ['Sócios', quadroSocios.length ? el('span', {}, quadroSocios.map((s) => el('span', { class: 'pl-item' }, s))) : ''],
+      ['Abertura', e['Início da atividade']], ['Porte', e.Porte], ['Tipo', e['Matriz/filial']], ['Vínculo', el('span', {}, marcas(o, o.tipo === 'misto' ? 'misto' : '', null, false), linhaTexto(o._prova && o._prova[0].toUpperCase() + o._prova.slice(1), 'pl-sub'))], ['Observações', o.obs]], 'mais');
+    mais.hidden = !aberto;
+    const b = el('button', { class: 'pl-acao', type: 'button', 'aria-expanded': String(aberto), onclick: () => { mais.hidden = !mais.hidden; abertos[mais.hidden ? 'delete' : 'add'](chaveMais); b.setAttribute('aria-expanded', String(!mais.hidden)); b.textContent = mais.hidden ? 'Mais informações' : 'Ocultar'; } }, aberto ? 'Ocultar' : 'Mais informações');
+    return [el('strong', { class: 'pl-nome' }, titulo), dados([['CNPJ', o.cnpj], ['Área', [...new Set([o.area || t(e['Área do comércio']), o.sub].filter(Boolean))].join(' · ')],
+      [quem.length > 1 ? 'Administra\u00addores' : 'Administrador', quem.slice(0, 3).length ? el('span', {}, quem.slice(0, 3).map((x) => el('span', { class: 'pl-item' }, x))) : ''], ['Contato', contatos.length ? el('span', {}, contatos) : '']]), mais, el('div', { class: 'pl-linha' }, b, botaoAssociado(o, u))];
   };
   const semCadastro = (o, u, abrir) => [el('p', { class: 'pl-nada' }, 'Sem cadastro'), cadastro || notas.morador ? acaoTexto('Cadastrar', abrir) : null, botaoAssociado(o, u)];
 
