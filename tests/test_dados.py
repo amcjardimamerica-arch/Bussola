@@ -494,3 +494,9 @@ def test_so_cnpj_ativo_nos_dois_bairros():
     assert r["excluidos"] and n == r["conferidos"] - len(r["excluidos"]) and not [x for x in r["excluidos"] if x in texto]
     sai = {re.sub(r"\D", "", x) for x, s in r["excluidos"].items() if "desde" in s}
     assert not [e[1] for a in (DOCS / "data/empresas").glob("*.json.gz") for e in json.loads(gzip.decompress(a.read_bytes())) if e[1] in sai]
+
+
+def test_bairro_escrito_como_a_receita_escreve():
+    from validar_cnpj import bairro_de
+    assert {bairro_de(x) for x in ("JD AMERICA", "JD. AMERICA", "J. AMERICA", "BRO JARDIM AMERICA", "JARDIM AMRICA")} == {"Jardim América"}
+    assert bairro_de("SETOR NOVA SUICA") == "Nova Suíça" and not any(map(bairro_de, ("JD GOIAS", "JARDIM EUROPA", "SET BUENO", "")))

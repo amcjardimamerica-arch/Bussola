@@ -6,7 +6,7 @@ Os arquivos vêm dos Dados Abertos do CNPJ (arquivos.receitafederal.gov.br). Só
 com endereço nos dois bairros. <validacao.json> traz também telefones e endereços novos: fica fora do repositório e entra em
 banco_bairros.py. Aqui dentro fica só o resumo (scripts/dados/bairros/cnpj_validacao.json).
 """
-import collections, csv, gzip, io, json, re, subprocess, sys, unicodedata
+import collections, csv, difflib, gzip, io, json, re, subprocess, sys, unicodedata
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -16,7 +16,13 @@ GOIANIA = "9373"
 so = lambda s: re.sub(r"\W", "", str(s or ""))
 N = lambda s: re.sub(r"[^A-Z0-9]+", " ", unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().upper()).strip()
 junta = lambda *p: re.sub(r"\s+", " ", " ".join(x for x in p if x)).strip()
-bairro_de = lambda t: "Jardim América" if "JARDIM AMERICA" in N(t) else "Nova Suíça" if "NOVA SUICA" in N(t) else None
+
+
+def bairro_de(t):
+    """Bairro do levantamento, com as abreviações e os erros de digitação que a Receita traz (JD AMERICA, JARDIM AMRICA)."""
+    t = re.sub(r"^(BRO|BAIRRO|SETOR|SET|ST|B) ", "", re.sub(r"\b(JD|J|JAR|JARD)\b", "JARDIM", N(t)))
+    for nome in ("Jardim América", "Nova Suíça"):
+        if N(nome) in t or difflib.SequenceMatcher(None, t, N(nome)).ratio() > 0.9: return nome
 
 
 def ler(pasta, alvo):
@@ -60,7 +66,7 @@ def main(completo, pasta, mes, saida):
         m = {}
         if (N(end), N(r[16]), r[18]) != (N(g["Endereço na Receita"]), N(g["Complemento"]), so(g["CEP"])):
             b = bairro_de(r[17])
-            if so(r[18]) != so(g["CEP"]) and (r[20] != GOIANIA or not b): fora[g["CNPJ"]] = "ativa, com endereço novo fora dos dois bairros"; cont["mudou de bairro"] += 1; continue
+            if r[20] != GOIANIA or not b: fora[g["CNPJ"]] = "ativa, com endereço novo fora dos dois bairros"; cont["mudou de bairro"] += 1; continue
             m |= {"Endereço na Receita": end, "Complemento": junta(r[16]) or None, "CEP": r[18]}
             if b: m["Bairro"] = b
             cont["endereço atualizado"] += 1
