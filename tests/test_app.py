@@ -344,7 +344,7 @@ def test_ficha_edita_na_linha_e_volta_a_texto(mapa):
     assert r["abriu"] > 2 and r["guardou"] == "Sicrana" and r["depois"] == [0, True, True] and r["corrigido"] == "DONA CORRIGIDA", r
     assert r["empresas"] == ["11.222.333/0001-44", ""] and r["auto"] and r["uso"] == "", r  # o cadastro do responsável não muda o tipo do lote
     assert r["semConta"] == [0, "Anotado"] and r["dois"] == [True, False], r
-    assert not {"Lote vago", "Abandonado"} & set(r["nomes"]) and r["nomes"].count("Desocupado") == 1 and r["lotes"] == 298, r  # 240 vagos, 14 abandonados e 44 sem cadastro nenhum
+    assert not {"Lote vago", "Abandonado"} & set(r["nomes"]) and r["nomes"].count("Desocupado") == 1 and r["lotes"] == 297, r  # 239 vagos, 14 abandonados e 44 sem cadastro nenhum
     assert r["velho"] == ["Desocupado", "Desocupado", "Religioso"] and r["sug"] == ["vago", "religioso"], r
 
 

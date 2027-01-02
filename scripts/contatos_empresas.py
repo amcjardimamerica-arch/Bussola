@@ -17,7 +17,7 @@ VAZIAS = set("LTDA ME EPP EIRELI SA S A MEI SLU CIA DE DA DO DAS DOS E EM O AS O
              "EMPREENDIMENTOS PRODUTOS LOJA GRUPO BRASIL CENTRO UNIDADE FILIAL CLINICA RESTAURANTE SALAO BELEZA ESCRITORIO ADVOCACIA CONSULTORIO ODONTOLOGIA STUDIO ESTUDIO "
              "AUTO CENTER BAR LANCHONETE PIZZARIA ACADEMIA CONTABILIDADE ENGENHARIA CONSTRUTORA IMOVEIS MODAS ESTETICA CONDOMINIO EDIFICIO RESIDENCIAL ED".split())
 TIPO = r"^(AVENIDA|AV|RUA|R|ALAMEDA|AL|PRACA|PC|TRAVESSA|TV|VIA|RODOVIA|ROD)\b"
-REDES, OUTROS = "Site e redes", "Outros contatos do lote"
+REDES, OUTROS, ZAP = "Site e redes", "Outros contatos do lote", "WhatsApp"
 MAX_TEL = 4  # telefone repetido em mais empresas que isso é do contador: não identifica ninguém
 
 
@@ -38,6 +38,12 @@ def parecido(a, b):
     if not x or not y: return False
     c = x & y; junto = lambda s: "".join(sorted(s))
     return bool(c) and (len(c) == min(len(x), len(y)) and sum(map(len, c)) >= 4 or len(c) / len(x | y) >= 0.6) or junto(x) == junto(y)
+
+
+def do_link(x):
+    """Número de um link do WhatsApp (wa.me/55…, api.whatsapp.com/send?phone=55…)."""
+    m = re.search(r"(?:wa\.me/|whatsapp\.com/send/?\?(?:.*&)?phone=)(?:%2B|\+)?55(\d{2})(\d{8,9})\b", x, re.I)
+    return fone(m[1], m[2]) if m else None
 
 
 def main(completo, validacao, locais, saida):
@@ -83,6 +89,7 @@ def main(completo, validacao, locais, saida):
             elif re.fullmatch(r"0?800\d{7}|[34]00\d{5}", n): fones.append(n)
         mails = [m.strip().lower() for m in o["emails"] or [] if re.fullmatch(r"[^@\s]+@[^@\s]+\.\w+", m.strip())]
         links = list(dict.fromkeys(x.strip() for x in (o["websites"] or []) + (o["socials"] or []) if re.match(r"https?://", x or "")))
+        zaps = [z for z in map(do_link, links) if z]; fones = list(dict.fromkeys(zaps + fones))
         if not nome or not (fones or mails or links) or o.get("operating_status") == "permanently_closed": continue
         r = rua_numero(a); q, ls = quadra_e_lotes(a); perto = [i for dx in (-1, 0, 1) for dy in (-1, 0, 1) for i in celula[(int(p[0] * 1000) + dx, int(p[1] * 1000) + dy)] if dist(i, p) < 60]
         lote = None
@@ -103,8 +110,8 @@ def main(completo, validacao, locais, saida):
         if len(achou) > 1:  # matriz e filiais ou nome antigo: fica a do próprio lote
             no = {x for x in achou if lote is not None and lote_de.get(x) == lote}; achou = no if len(no) == 1 else achou
         if len(achou) == 1:
-            cn = achou.pop(); res["ligados a empresa: " + como] += 1; e = sai_e.setdefault(cn, {"fones": [], "mails": [], "links": [], "nomes": []})
-            for k, v in (("fones", fones), ("mails", mails), ("links", links), ("nomes", [nome])): e[k] += [x for x in v if x not in e[k]]
+            cn = achou.pop(); res["ligados a empresa: " + como] += 1; e = sai_e.setdefault(cn, {"fones": [], "mails": [], "links": [], "nomes": [], "zaps": []})
+            for k, v in (("fones", fones), ("mails", mails), ("links", links), ("nomes", [nome]), ("zaps", zaps)): e[k] += [x for x in v if x not in e[k]]
         elif achou and lote is None: res["mais de uma empresa possível (fora)"] += 1
         elif lote is not None and (achou or o["confidence"] >= 0.5): res["ligados só ao lote"] += 1; sai_l[lote].append({"nome": nome, "fones": fones, "mails": mails, "links": links})
         elif lote is not None: res["no lote, mas pouco confiáveis (fora)"] += 1
@@ -118,16 +125,19 @@ def juntar(d, contatos):
     """Põe os contatos nas tabelas do banco: todos os telefones e e-mails da empresa, site e redes, e os locais do lote sem empresa própria."""
     c, t, s = d["colunas_lote"], d["empresas"], d["empresas_sem_lote"]; n = collections.Counter()
     linhas = [(t["colunas"], e["v"]) for e in t["linhas"]] + [(s["colunas"], v) for v in s["linhas"]]
-    for x in (t, s): x["colunas"].append(REDES)
+    for x in (t, s): x["colunas"] += [REDES, ZAP]
     vezes = collections.Counter(f for k, v in linhas for f in re.split(r"; ?", v[k.index("Telefone")] or "") if f)
     for k, v in linhas:
         g = contatos["empresas"].get(v[k.index("CNPJ")], {}); tel, mail = k.index("Telefone"), k.index("E-mail"); receita = [f for f in re.split(r"; ?", v[tel] or "") if f]
         juntos = list(dict.fromkeys([f for f in g.get("fones", []) if f in receita] + g.get("fones", []) + receita))  # o que a empresa publica vem primeiro
         juntos.sort(key=lambda f: vezes[f] > MAX_TEL); n["telefones novos"] += len(juntos) - len(receita); n["empresas que ganharam o primeiro telefone"] += bool(juntos and not receita)
         mails = list(dict.fromkeys(m.lower() for m in re.split(r"; ?", v[mail] or "") + g.get("mails", []) if m)); n["e-mails novos"] += len(mails) - bool(v[mail])
-        v[tel], v[mail] = "; ".join(juntos) or None, "; ".join(mails) or None; v.append("; ".join(g.get("links", [])) or None); n["empresas com site ou rede"] += bool(g.get("links"))
-    c.append(OUTROS); kid = c.index("ID do lote (Mapa Fácil)")
+        v[tel], v[mail] = "; ".join(juntos) or None, "; ".join(mails) or None; v += ["; ".join(g.get("links", [])) or None, "; ".join(g.get("zaps", [])) or None]; n["empresas com WhatsApp publicado"] += bool(g.get("zaps")); n["empresas com site ou rede"] += bool(g.get("links"))
+    lev = c.index("Telefones do levantamento"); c.append(OUTROS); kid = c.index("ID do lote (Mapa Fácil)")
     for l in d["lotes"]:
+        if l["v"][lev]:  # mesmo formato das empresas; o que não é telefone fica como foi anotado
+            ts = [(t.strip(), re.sub(r"\D", "", t)) for t in re.split(r"[;\n]", str(l["v"][lev])) if t.strip()]
+            l["v"][lev] = "; ".join(dict.fromkeys(fone(x[:2], x[2:]) or t for t, x in ts)); n["telefones do levantamento conferidos"] += sum(bool(fone(x[:2], x[2:])) for _, x in ts); n["do levantamento sem correção possível"] += sum(not fone(x[:2], x[2:]) for _, x in ts)
         x = contatos["lotes"].get(l["v"][kid], []); l["v"].append("\n".join(" · ".join([re.sub(r"\s*[·\n]\s*", " ", o["nome"])] + o["fones"] + o["mails"] + o["links"]) for o in x) or None)
         n["locais postos no lote"] += len(x); n["lotes com esses locais"] += bool(x)
     return dict(n)

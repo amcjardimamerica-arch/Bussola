@@ -491,7 +491,7 @@ def test_so_cnpj_ativo_nos_dois_bairros():
     assert r["conferidos"] == c["ativa"] + sum(c.get(x, 0) for x in ("baixada", "suspensa", "inapta", "nula", "sem registro na base"))
     d = json.loads((DOCS / "data/levantamento-detalhes.json").read_text(encoding="utf-8")); texto = json.dumps(d)
     n = len(d["empresas"]["linhas"]) + len(d["empresas_sem_lote"]["linhas"])
-    assert r["excluidos"] and n == r["conferidos"] - len(r["excluidos"]) and not [x for x in r["excluidos"] if x in texto]
+    assert r["excluidos"] and n == r["conferidos"] - len(r["excluidos"]) + r["incluidos"] and not [x for x in r["excluidos"] if x in texto]
     sai = {re.sub(r"\D", "", x) for x, s in r["excluidos"].items() if "desde" in s}
     assert not [e[1] for a in (DOCS / "data/empresas").glob("*.json.gz") for e in json.loads(gzip.decompress(a.read_bytes())) if e[1] in sai]
 
@@ -513,6 +513,17 @@ def test_contatos_das_empresas():
     for t, linha in ((d["empresas"], lambda e: e["v"]), (d["empresas_sem_lote"], lambda e: e)): # contato abre com a senha do cofre
         ks = [t["colunas"].index(x) for x in ("Telefone", "E-mail", REDES, "WhatsApp") if x in t["colunas"]]; assert not [1 for e in t["linhas"] for k in ks if linha(e)[k]]
     k = n["colunas_lote"].index(OUTROS); assert all(len(v) == len(n["colunas_lote"]) and not v[k] for v in d["lotes_v"])
+
+
+def test_empresas_incluidas_e_link_do_whatsapp():
+    """1.109: empresas novas da Receita com lote, área e início; sócios só no cofre; WhatsApp só de link publicado."""
+    from contatos_empresas import do_link
+    assert [do_link(x) for x in ("https://wa.me/5562990000001?text=oi", "https://api.whatsapp.com/send?phone=556290000001", "https://wa.me/message/ABC", "https://instagram.com/x")] == ["(62) 990000001", "(62) 990000001", None, None]
+    d = json.loads((DOCS.parent / "scripts/dados/levantamento.json").read_text(encoding="utf-8")); t = d["empresas"]; k = {c: i for i, c in enumerate(t["colunas"])}
+    assert "socios_novos" not in d and len({e["v"][k["CNPJ"]] for e in t["linhas"]}) == len(t["linhas"]) > 14000
+    assert not any(e["v"][k["WhatsApp"]] or e["v"][k["Telefone"]] for e in t["linhas"])
+    dez = [e for e in t["linhas"] if str(e["v"][k["Início da atividade"]]).endswith("/2026") and str(e["v"][k["Início da atividade"]])[3:5] in ("11", "12")]
+    assert len(dez) > 100 and all(e["v"][k["Área do comércio"]] and e["v"][k["Descrição do CNAE"]] for e in dez)
 
 
 def test_whatsapp_da_empresa_vai_para_o_cofre():

@@ -245,6 +245,7 @@ def main(completo, saida_pessoas, validacao, contatos):
     for a in (RAIZ / "docs/data/empresas").glob("*.json.gz"):
         for r in json.load(gzip.open(a)):
             if r[1] in alvo and limpo(r[12]): qsa[r[1]] = limpo(r[12])
+    qsa |= {k: v for k, v in d.pop("socios_novos", {}).items() if v}  # empresas de incluir_empresas.py
     for tab, linha in (("empresas", lambda e: e["v"]), ("empresas_sem_lote", lambda e: e)):
         c = d[tab]["colunas"]; k = c.index("CNPJ")
         if SOCIOS in c: ks = c.index(SOCIOS)

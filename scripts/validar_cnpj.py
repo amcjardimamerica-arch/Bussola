@@ -86,7 +86,8 @@ def main(completo, pasta, mes, saida):
             m["Área do comércio"], m["Descrição do CNAE"] = a.most_common(1)[0][0] if a else ("Outros", f"CNAE {r[11]}")
         tel = "; ".join(dict.fromkeys(x for x in (fone(r[21], r[22]), fone(r[23], r[24])) if x)) or None
         if tel != g["Telefone"]: m["Telefone"] = tel; cont["telefone atualizado"] += 1
-        if N(r[27]) != N(g["E-mail"]): m["E-mail"] = r[27].strip().lower() or None; cont["e-mail atualizado"] += 1
+        mail = r[27].strip().lower()  # ponto, hífen e sublinhado fazem diferença no e-mail
+        if mail != str(g["E-mail"] or "").strip().lower(): m["E-mail"] = mail or None; cont["e-mail atualizado"] += 1
         if m: novos[g["CNPJ"]] = m
     Path(saida).write_text(json.dumps({"fora": fora, "novos": novos, "sem_registro": sem}, ensure_ascii=False), encoding="utf-8")
     RESUMO.write_text(json.dumps({"fonte": f"Receita Federal, Dados Abertos do CNPJ, competência {mes}", "conferidos": len(linhas), "contagem": dict(cont),
