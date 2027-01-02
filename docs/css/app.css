@@ -697,8 +697,6 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
 .cl-opcoes input:focus-visible + span { outline: 2px solid var(--acento); }
 .cl-par { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
 .cl-campo { display: flex; flex-direction: column; min-width: 0; }
-.cl-zap { display: flex; align-items: center; gap: 7px; height: 36px; font-size: 13px; cursor: pointer; }
-.cl-zap input { width: 16px; height: 16px; accent-color: var(--acento); }
 .cl-par.tel { grid-template-columns: 1fr auto; }
 
 /* ------------------------------------------------ painel do lote (1.104): ficha corrida, só texto; a caixa aparece na linha em edição */
@@ -736,11 +734,12 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
 .pl-marca { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; }
 .pl-marca i, .pl-opcoes i { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; }
 .pl-marca i .pl-ic { width: 12px; height: 12px; stroke-width: 2.3; }
-.pl-fones { display: flex; flex-wrap: wrap; gap: 0 9px; }
-.pl-fones .cl-contato { gap: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; }
-.pl-fones .cl-contato.zap { color: #5fd68a; }
-.pl-fones .cl-contato.zap .cl-ic { display: none; }
-.pl-fones .cl-ic { width: 15px; height: 15px; }
+.pl-fones { display: flex; flex-direction: column; gap: 1px; }
+.pl-fone { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 9px; }
+.pl-fone .cl-contato { min-height: 25px; gap: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.pl-fone .cl-contato.zap { color: #5fd68a; }
+.pl-fone .cl-contato:not(:first-child) { color: var(--apagado); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.pl-fone .cl-ic { width: 15px; height: 15px; }
 .pl-redes { display: flex; flex-wrap: wrap; gap: 2px 10px; }
 .pl-corpo .pl-fones + a, .pl-corpo a[href^="mailto:"] { display: block; overflow-wrap: anywhere; }
 .pl-acao { padding: 2px 0; border: 0; background: none; color: var(--acento); font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; }
@@ -820,7 +819,10 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
 .pl-form .campo { width: 100%; border: 1.5px solid #6d7880; border-radius: 7px; background: #0f1315; color: #fff; font-weight: 600; }
 .pl-form .campo:focus { border-color: var(--acento); outline: 2px solid rgba(255, 213, 74, .3); outline-offset: 0; }
 .pl-form .cl-campo > span, .pl-grupo > span { margin-bottom: 3px; font-size: 12.5px; color: var(--apagado); }
-.pl-form .cl-zap { height: 26px; margin-top: -4px; }
+.pl-form .pl-acao[hidden] { display: none; }
+.pl-form .cl-campo + .pl-acao { margin-top: -5px; }
+.pl-aviso { color: #ffb86b; font-size: 12.5px; }
+.pl-aviso:empty { display: none; }
 .pl-grupo { display: flex; flex-direction: column; }
 .pl-opcoes { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px 8px; }
 .pl-opcoes button { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 2px 0; border: 0; background: none; color: #c6ced4; font-size: 13px; text-align: left; }

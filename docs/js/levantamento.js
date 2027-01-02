@@ -432,7 +432,7 @@ export class Levantamento {
       l.fBase ??= l.f;
       const chave = `${d.bairros[l.b]}|${l.q}|${l.l}`, r = this.cadastro.de(chave);
       if (r?.ocupantes?.some((o) => o.assoc)) associados.push({ chave, l });
-      const f = finalidadeDe(r), nova = f && this.cor[f] ? f : l.fBase === SEM_CONTATO && r?.ocupantes?.some((o) => o.tel) ? l.tipo : l.fBase;
+      const f = finalidadeDe(r), nova = f && this.cor[f] ? f : l.fBase === SEM_CONTATO && r?.ocupantes?.some((o) => o.tel || o.whats) ? l.tipo : l.fBase;
       if (nova !== l.f) { l.f = nova; mudou = true; }
     }
     this.estrelas.definir(associados);
