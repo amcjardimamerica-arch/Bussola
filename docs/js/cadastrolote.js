@@ -42,16 +42,18 @@ const PALPITES = [[/pizz/i, 'Alimentação', 'Pizzaria'], [/lanchon|sandu/i, 'Al
 export const palpiteArea = (t) => { const p = PALPITES.find(([re]) => re.test(t || '')); return p ? { area: p[1], sub: p[2] } : { area: '', sub: '' }; };
 
 export const so = (t) => String(t || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
-export const ehCelular = (t) => { const d = so(t); return (d.length === 11 && d[2] === '9') || (d.length === 9 && d[0] === '9'); };
+/** Número só com DDD e assinante (sem o 55 e sem o zero de longa distância). */
+const nacional = (t) => so(t).replace(/^0(?=\d{10,11}$)/, '');
+export const ehCelular = (t) => { const d = nacional(t); return (d.length === 11 && d[2] === '9') || (d.length === 9 && d[0] === '9'); };
 export function fmtTel(t) {
-  const d = so(t);
+  const d = nacional(t);
   if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
   if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
   if (d.length === 9) return `${d.slice(0, 5)}-${d.slice(5)}`;
   if (d.length === 8) return `${d.slice(0, 4)}-${d.slice(4)}`;
   return String(t || '').trim();
 }
-const comDDD = (t) => { const d = so(t); return d.length === 8 || d.length === 9 ? `62${d}` : d; };
+const comDDD = (t) => { const d = nacional(t); return d.length === 8 || d.length === 9 ? `62${d}` : d; };
 const NS = 'http://www.w3.org/2000/svg';
 function icone(caminho, classe, rotulo) {
   const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', classe); s.setAttribute('role', 'img'); s.setAttribute('aria-label', rotulo);
@@ -61,11 +63,23 @@ function icone(caminho, classe, rotulo) {
 const ZAP = 'M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 2a8 8 0 1 1-4.3 14.8l-.4-.2-2.5.6.7-2.4-.3-.4A8 8 0 0 1 12 4zM8.9 7.4c-.3 0-.7.1-1 .5-.4.4-1 1.1-1 2.3 0 1.300 1 2.700 2.300 4 1.500 1.500 3.300 2.400 4.600 2.400 1.100 0 2-.6 2.300-1.300.2-.5.2-.9.1-1l-2.300-1.200c-.3-.1-.5 0-.7.2l-.7.9c-.2.2-.4.2-.6.1-1.200-.5-2.200-1.400-2.800-2.500-.1-.2-.1-.4.1-.6l.6-.7c.1-.2.2-.4.1-.6l-.7-1.900c-.1-.4-.3-.5-.6-.6z';
 const FIXO = 'M12 5c4.500 0 8.500 1.400 10 3.600.6.900.3 2.900-.3 3.400-.5.4-3.700-.2-4.200-.7-.5-.5-.2-1.900-.7-2.300C16 8.300 14 8 12 8s-4 .3-4.800 1c-.5.4-.2 1.800-.7 2.300-.5.5-3.700 1.100-4.200.7C1.700 11.500 1.400 9.500 2 8.600 3.500 6.400 7.500 5 12 5zM8.500 11h7l3.500 6.500V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-2.500zM12 13a2.700 2.700 0 1 0 0 5.400A2.700 2.700 0 0 0 12 13z';
 /** Contato: WhatsApp abre a conversa; telefone comum, a ligação. */
-export function contato(tel, zap, texto = '') {
+export function contato(tel, zap, texto = '', dica = 'Abrir a conversa no WhatsApp') {
   if (!so(tel)) return null;
   const d = comDDD(tel);
-  return zap ? el('a', { class: 'cl-contato zap', href: `https://wa.me/55${d}`, target: '_blank', rel: 'noopener', title: 'Abrir no WhatsApp' }, icone(ZAP, 'cl-ic', 'WhatsApp'), texto || fmtTel(tel))
-    : el('a', { class: 'cl-contato', href: `tel:+55${d}`, title: 'Ligar' }, icone(FIXO, 'cl-ic', 'Telefone'), fmtTel(tel));
+  return zap ? el('a', { class: 'cl-contato zap', href: `https://wa.me/55${d}`, target: '_blank', rel: 'noopener', title: dica }, icone(ZAP, 'cl-ic', 'WhatsApp'), texto || fmtTel(tel))
+    : el('a', { class: 'cl-contato', href: `tel:+55${d}`, title: 'Ligar' }, texto ? null : icone(FIXO, 'cl-ic', 'Telefone'), texto || fmtTel(tel));
+}
+/** Chave do número: DDD (62 na falta) e os 8 últimos dígitos, com ou sem o nono dígito. */
+export const chaveTel = (t) => { const d = comDDD(t); return d.length < 10 ? d : d.slice(0, 2) + d.slice(-8); };
+export const telCompleto = (t) => /^[1-9]{2}\d{8,9}$/.test(comDDD(t));
+/**
+ * Um número com as ações dele (1.108). WhatsApp informado: o número abre a conversa e "Ligar" faz a ligação. Celular sem essa
+ * informação: o número liga e "WhatsApp?" tenta a conversa, sem afirmar que existe. Fixo: só a ligação.
+ */
+export function linhaTelefone(tel, whats = false) {
+  const certo = telCompleto(tel);
+  return el('span', { class: 'pl-fone' }, whats && certo ? [contato(tel, true), contato(tel, false, 'Ligar')]
+    : [contato(tel, false), certo && ehCelular(tel) ? el('a', { class: 'cl-contato tentar', href: `https://wa.me/55${comDDD(tel)}`, target: '_blank', rel: 'noopener', title: 'Celular: o WhatsApp deste número ainda não foi confirmado' }, 'WhatsApp?') : null]);
 }
 
 /** Cadastro de um login: lê e grava por lote ("bairro|quadra|lote"). */
@@ -194,12 +208,12 @@ export class CadastroAssociacao {
   }
   baixar() { baixarArquivo(`cadastro-lotes-${this.login}-${new Date().toISOString().slice(0, 10)}.json`, new Blob([JSON.stringify({ login: this.login, lotes: this.lotes }, null, 1)], { type: 'application/json' })); }
   baixarPlanilha() {
-    const col = ['Bairro', 'Quadra', 'Lote', 'Ocupação', 'Organização', 'Unidade', 'Tipo', 'Nome', 'Contato', 'WhatsApp', 'Vínculo', 'Estabelecimento', 'Área', 'Subárea', 'Observações', 'Atualizado em'];
+    const col = ['Bairro', 'Quadra', 'Lote', 'Ocupação', 'Organização', 'Unidade', 'Tipo', 'Nome', 'Telefone', 'WhatsApp', 'Vínculo', 'Estabelecimento', 'Área', 'Subárea', 'Observações', 'Atualizado em'];
     // apóstrofo antes de = + - @: a planilha não executa o texto como fórmula
     const c = (v) => { const t = String(v ?? ''); return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; };
     const nome = (lista, k) => lista.find(([x]) => x === k)?.[1] || '';
     const linhas = this.todos().flatMap(([k, r]) => (r.ocupantes?.length ? r.ocupantes : [{}]).map((o) => [...k.split('|'), nome(USOS, r.uso === 'abandonado' ? 'vago' : r.uso), nome(ORGS, r.org), o.un, comercio(o) ? (o.tipo === 'misto' ? 'Misto' : 'Comercial') : o.nome ? 'Residencial' : '',
-      o.nome, o.tel ? fmtTel(o.tel) : '', o.tel ? (o.zap ? 'Sim' : 'Não') : '', o.vinc ? nome(VINCULOS, o.vinc) : '', o.loja, o.area, o.sub, o.obs || r.obs, r.em?.slice(0, 10)]));
+      o.nome, o.tel ? fmtTel(o.tel) : '', o.whats ?? (o.zap && o.tel) ? fmtTel(o.whats ?? o.tel) : '', o.vinc ? nome(VINCULOS, o.vinc) : '', o.loja, o.area, o.sub, o.obs || r.obs, r.em?.slice(0, 10)]));
     baixarArquivo(`cadastro-lotes-${this.login}.csv`, new Blob([`\ufeff${[col, ...linhas].map((l) => l.map(c).join(';')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' }));
   }
   async importar(arquivo) {
@@ -235,7 +249,7 @@ export function ocupanteDaEmpresa(e) {
   const socios = contatosAbertos() ? String(e['Sócios (Receita Federal)'] || '').split(/;\s*/).filter(Boolean) : [];
   const resp = semDoc((socios.find((s) => /Administrador|Titular|Presidente|Diretor/i.test(s)) || '').replace(/\s*\(.*$/, ''));
   const loja = semDoc(e['Nome fantasia'] || e['Razão social']), nome = resp || (contatosAbertos() && titular(e) ? semDoc(e['Razão social']) : '');
-  return { tipo: 'comercial', loja, nome: nome.toUpperCase() === loja.toUpperCase() ? '' : nome, tel, zap: ehCelular(tel),
+  return { tipo: 'comercial', loja, nome: nome.toUpperCase() === loja.toUpperCase() ? '' : nome, tel,
     un: (String(e.Complemento || '').match(/\b(sala|loja|apto?|apartamento|casa|box|bloco|andar|quiosque|galp[aã]o)\b\.?\s*[\w-]*/i) || [''])[0].trim(), ...palpiteArea(e['Descrição do CNAE']) };
 }
 
@@ -245,7 +259,7 @@ function ocupanteDoLevantamento(uso, col) {
   const so1 = (v, sep) => { const l = String(v || '').split(sep).map((x) => x.trim()).filter(Boolean); return l.length === 1 ? l[0] : l.length ? null : ''; };
   const loja = uso === 'residencial' ? '' : so1(col('Nomes no levantamento'), ' / '), nome = so1(col('Contatos do levantamento'), ';'), tel = so1(col('Telefones do levantamento'), ';');
   if (loja === null || nome === null || !(loja || nome)) return [];
-  return [{ tipo: uso, loja, nome: nome.toUpperCase() === loja.toUpperCase() ? '' : nome, tel: tel || '', zap: ehCelular(tel), un: '', area: '', sub: '' }];
+  return [{ tipo: uso, loja, nome: nome.toUpperCase() === loja.toUpperCase() ? '' : nome, tel: tel || '', un: '', area: '', sub: '' }];
 }
 
 const nomeIgual = (t) => semDoc(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();

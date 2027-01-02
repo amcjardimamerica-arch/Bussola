@@ -97,6 +97,8 @@ python scripts/segmentos_associacao.py
   e some ao salvar. O responsável é um ocupante com `resp`. Vago e abandonado são um tipo só, "Desocupado". "Não identificado"
   (branco) é o lote sem contato de responsável (`sc` no núcleo, 1.107); o tipo dele continua na ficha.
   Na empresa (1.105) aparecem nome fantasia, CNPJ, área, administrador e contato; o resto abre em "Mais informações".
+  Telefone e WhatsApp são dois campos do cadastro (`tel` e `whats`, 1.108): o WhatsApp informado abre a conversa; celular sem
+  essa informação mostra "WhatsApp?", sem afirmar que existe. Empresas podem trazer a coluna opcional `WhatsApp`.
 - **Unidades de condomínio**: condomínio com mais de 4 unidades traz a maquete: uma janela por unidade e o andar inteiro na
   mesma linha. Cada unidade tem a base
   própria por inscrição de IPTU (código `UN-<inscrição>`), com as empresas daquela unidade. Dados em `unidades.por_lote` do arquivo.

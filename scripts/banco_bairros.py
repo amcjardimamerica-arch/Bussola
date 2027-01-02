@@ -95,7 +95,7 @@ def separar(d):
         k = {x: i for i, x in enumerate(d[tab]["colunas"])}
         for e in d[tab]["linhas"]:
             v = linha(e); r, f, s = (limpo(v[k[x]]) for x in ("Razão social", "Nome fantasia", SOCIOS)); g = {}
-            tirar = ["Telefone", "E-mail", contatos_empresas.REDES, contatos_empresas.ZAP, SOCIOS]
+            tirar = ["Telefone", "E-mail", contatos_empresas.REDES, SOCIOS] + [x for x in ("WhatsApp",) if x in k]  # WhatsApp: coluna opcional (1.108)
             if individual(r, s):
                 tirar.append("Razão social"); nomes.add(r.upper())
                 pr = {w for w in re.findall(r"[A-ZÀ-Ý]{3,}", r.upper())}
