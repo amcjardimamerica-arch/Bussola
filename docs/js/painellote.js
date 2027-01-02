@@ -211,6 +211,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
 
   // proprietários no cadastro da Prefeitura (com o cofre), um por nome
   const gruposDeDonos = (lista) => { const g = new Map(); for (const d of lista) { const k = semAcento(t(d.PROPRIETAR)).toUpperCase(); if (k) g.set(k, [...(g.get(k) || []), d]); } return [...g.values()]; };
+  const mesmoNome = (o, g) => !!t(o.nome) && semAcento(t(o.nome)).toUpperCase() === semAcento(t(g[0].PROPRIETAR)).toUpperCase(); // só esse proprietário deixa de repetir o nome
   const dono = (g, { semNome = false } = {}) => { const d = g[0]; return [semNome ? null : el('strong', { class: 'pl-nome' }, d.PROPRIETAR), semNome ? null : el('div', { class: 'pl-marcas' }, marca('proprietario', 'Proprietário')),
     t(d.CPF_CNPJ) ? linhaTexto(`CPF/CNPJ ${d.CPF_CNPJ}`, 'pl-sub') : null, t(d.RG) ? linhaTexto(`RG ${d.RG}`, 'pl-sub') : null, g.length > 1 ? linhaTexto(`${fmtNum(g.length)} inscrições de IPTU`, 'pl-sub') : null, fones({ tel: d.TELEFONE, zap: ehCelular(d.TELEFONE) })]; };
 
@@ -272,13 +273,13 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
         const ds = gruposDeDonos(donos.filter((d) => u.insc && so(d.INSCRICAO) === so(u.insc))), pe = linhaTexto(papelDe(u), 'pl-sub');
         if (!u.ocup.length) nos.push(secao('unidade', curtoDe(u.nome), '', [semCadastro(null, u, () => abrirEdicao({ k: 'unidade', papel: 'ocupante', u })), pe], { papel: 'ocupante', u }));
         u.ocup.forEach((o, i) => nos.push(secao(chaveDe(o, i), comercio(o) ? 'Empresa' : 'Morador', curtoDe(u.nome), [soMarca(o) ? semCadastro(o, u, () => abrirEdicao({ k: chaveDe(o, i), o, u })) : comercio(o) ? empresa(o, u) : pessoa(o, u), i ? null : pe], cadastro ? { o, u } : null)));
-        ds.forEach((g, i) => nos.push(secao(`dono-u${i}`, 'Proprietário', curtoDe(u.nome), dono(g, { semNome: u.ocup.some((o) => /^mesmo/.test(o._prova || '')) }), aoSalvarDono ? { papel: 'dono', g } : null)));
+        ds.forEach((g, i) => nos.push(secao(`dono-u${i}`, 'Proprietário', curtoDe(u.nome), dono(g, { semNome: u.ocup.some((o) => mesmoNome(o, g)) }), aoSalvarDono ? { papel: 'dono', g } : null)));
       }
     }
     // responsável pelo lote: o cadastrado e o proprietário na Prefeitura
     const gente = m.resp.filter((o) => !soMarca(o)), so1 = m.resp.find(soMarca) || null, ds = m.fachada && donos.length > 1 ? [] : gruposDeDonos(donos), alvoDono = (g) => ({ papel: 'dono', g });
     if (gente.length) gente.forEach((o, i) => nos.push(secao(i ? chaveDe(o, i) : 'resp', 'Responsável pelo lote', '', pessoa(o, null), cadastro ? { o, papel: 'resp' } : null)));
-    const iguais = (g) => gente.some((o) => /^mesmo/.test(o._prova || '') || (o.nome && semAcento(o.nome).toUpperCase() === semAcento(t(g[0].PROPRIETAR)).toUpperCase()));
+    const iguais = (g) => gente.some((o) => mesmoNome(o, g));
     const abrirResp = () => (cadastro ? abrirEdicao({ k: 'resp', papel: 'resp', o: so1 }) : abrirEdicao({ k: 'nota-morador', papel: 'nota', nota: notas.morador }));
     if (!gente.length && (!ds.length || edicao?.k === 'resp')) nos.push(secao('resp', 'Responsável pelo lote', '', semCadastro(so1, null, abrirResp), cadastro ? { papel: 'resp', o: so1 } : null));
     nos.push(...comLimite('donos', ds, 4, (g, i) => secao(`dono${i}`, gente.length ? 'Proprietário' : 'Responsável pelo lote', '', [dono(g, { semNome: iguais(g) }), !gente.length && !i ? botaoAssociado(so1, null) : null], aoSalvarDono ? alvoDono(g) : null), 'Mostrar mais proprietários:'));

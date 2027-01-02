@@ -336,13 +336,14 @@ def test_ficha_edita_na_linha_e_volta_a_texto(mapa):
       const depois = [caixas(), /DONA CORRIGIDA/.test(sec('dono0').textContent), /✓ Salvo/.test(q.textContent)], reg = cad.lotes.k; q.remove();
       const s = quadroDoLote({ notas: { tipo: { ...nota, opcoes: ['Comercial'] }, morador: nota } }); document.body.append(s); [...s.querySelectorAll('.pl-acao')][0].click(); await espera(); escreve(s.querySelector('textarea'), 'Anotado'); s.querySelector('.pl-fim .destaque').click(); await espera();
       const semConta = [s.querySelectorAll('textarea').length, s.querySelector('.pl-nota').textContent]; s.remove();
+      const dois = quadroDoLote({ ocupantes: [{ tipo: 'residencial', nome: 'Ana Inventada' }], donos: [{ INSCRICAO: '1', PROPRIETAR: 'ANA INVENTADA' }, { INSCRICAO: '1', PROPRIETAR: 'BRUNO INVENTADO' }] }).textContent; // dois donos: só o que já aparece não se repete
       const nomes = lv.dados.finalidades.map((f) => f.nome), lotes = lv.dados.lotes.filter((l) => l.f === 'Desocupado').length; lv.mostrar = false; lv.redesenhar();
-      return { antes, abriu, guardou, depois, corrigido: corrigido.PROPRIETAR, empresas: reg.ocupantes.map((o) => o.cnpj || ''), auto: reg.auto, uso: reg.uso, semConta, nomes, lotes, velho: ['vago', 'abandonado', 'religioso'].map((uso) => finalidadeDe({ uso })), sug: ['Abandonado', 'Religioso'].map((finalidade) => sugestao({ finalidade }).uso) };
+      return { antes, abriu, guardou, depois, corrigido: corrigido.PROPRIETAR, empresas: reg.ocupantes.map((o) => o.cnpj || ''), auto: reg.auto, uso: reg.uso, semConta, dois: [/BRUNO INVENTADO/.test(dois), /ANA INVENTADA/.test(dois)], nomes, lotes, velho: ['vago', 'abandonado', 'religioso'].map((uso) => finalidadeDe({ uso })), sug: ['Abandonado', 'Religioso'].map((finalidade) => sugestao({ finalidade }).uso) };
     }""")
     assert r["antes"][0] == 0 and "Proprietário" in r["antes"][1] and r["antes"][2] == ["Responsável pelo lote", "Empresa"], r
     assert r["abriu"] > 2 and r["guardou"] == "Sicrana" and r["depois"] == [0, True, True] and r["corrigido"] == "DONA CORRIGIDA", r
     assert r["empresas"] == ["11.222.333/0001-44", ""] and r["auto"] and r["uso"] == "", r  # o cadastro do responsável não muda o tipo do lote
-    assert r["semConta"] == [0, "Anotado"], r
+    assert r["semConta"] == [0, "Anotado"] and r["dois"] == [True, False], r
     assert not {"Lote vago", "Abandonado"} & set(r["nomes"]) and r["nomes"].count("Desocupado") == 1 and r["lotes"] == 253, r
     assert r["velho"] == ["Desocupado", "Desocupado", "Religioso"] and r["sug"] == ["vago", "religioso"], r
 
