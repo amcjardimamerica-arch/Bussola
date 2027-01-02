@@ -95,7 +95,7 @@ def separar(d):
         k = {x: i for i, x in enumerate(d[tab]["colunas"])}
         for e in d[tab]["linhas"]:
             v = linha(e); r, f, s = (limpo(v[k[x]]) for x in ("Razão social", "Nome fantasia", SOCIOS)); g = {}
-            tirar = ["Telefone", "E-mail", contatos_empresas.REDES, SOCIOS]
+            tirar = ["Telefone", "E-mail", contatos_empresas.REDES, contatos_empresas.ZAP, SOCIOS]
             if individual(r, s):
                 tirar.append("Razão social"); nomes.add(r.upper())
                 pr = {w for w in re.findall(r"[A-ZÀ-Ý]{3,}", r.upper())}
@@ -245,6 +245,7 @@ def main(completo, saida_pessoas, validacao, contatos):
     for a in (RAIZ / "docs/data/empresas").glob("*.json.gz"):
         for r in json.load(gzip.open(a)):
             if r[1] in alvo and limpo(r[12]): qsa[r[1]] = limpo(r[12])
+    qsa |= {k: v for k, v in d.pop("socios_novos", {}).items() if v}  # empresas de incluir_empresas.py
     for tab, linha in (("empresas", lambda e: e["v"]), ("empresas_sem_lote", lambda e: e)):
         c = d[tab]["colunas"]; k = c.index("CNPJ")
         if SOCIOS in c: ks = c.index(SOCIOS)
