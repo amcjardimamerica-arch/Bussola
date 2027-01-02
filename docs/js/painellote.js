@@ -140,7 +140,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     const deFonte = new Set((salvo ? sugestao(extra).ocupantes || [] : []).map((o) => chaveTel(o.tel)).filter(Boolean)); // celular que só veio da Receita não é WhatsApp confirmado
     (r.ocupantes || []).forEach((o, pos) => {
       // empresa da Receita: pela ordem da sugestão ou, no que a conta gravou, pelo CNPJ guardado no ocupante
-      const e = salvo ? porCnpj.get(o.cnpj) : extra ? empresas[pos] : null, cnpj = e?.CNPJ || o.cnpj || '', x = { ...o, email: e ? mail(e) : '', cnpj, pos, whats: o.whats ?? (salvo && o.zap && so(o.tel) && !deFonte.has(chaveTel(o.tel)) ? o.tel : '') }; delete x.zap; // até a 1.107 era uma marca só (`zap`)
+      const e = salvo ? porCnpj.get(o.cnpj) : extra ? empresas[pos] : null, cnpj = e?.CNPJ || o.cnpj || '', x = { ...o, email: e ? mail(e) : '', cnpj, pos, whats: o.whats ?? (salvo && o.zap && so(o.tel) ? (contatosAbertos() ? (deFonte.has(chaveTel(o.tel)) ? '' : o.tel) : undefined) : '') }; if (x.whats !== undefined) delete x.zap; // até a 1.107 era uma marca só (`zap`); com o cofre fechado não dá para comparar com a Receita, e ela fica como está
       if (salvo && e && !o.nome && !o.loja) { const c = ocupanteDaEmpresa(e); Object.assign(x, { loja: c.loja, nome: c.nome, tel: o.tel || c.tel }); }
       if (o.resp || (soMarca(o) && !t(o.un))) { resp.push(x); return; }
       const dona = (salvo && un.find((u) => mesma(u, o))) || un.find((u) => (cnpj && u.cnpjs.includes(cnpj)) || mesma(u, o));
@@ -369,8 +369,9 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     ed.salvar = async () => {
       const { m, base, alvo } = abrirRegistro(ed.o || null, ed.u || null, {}), novo = Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
       const original = ed.o && ed.o._prova && novo.vinc === ed.o.vinc ? '' : novo.vinc; // o que veio por prova não vira informação da conta
+      const adiar = novo.zap && !so(novo.whats) && so(novo.tel) === so(ed.o?.tel); if (!adiar) delete novo.zap; // marca antiga ainda sem conferência
       const insc = ed.u ? alvo.insc : undefined; for (const k of Object.keys(alvo)) delete alvo[k];
-      Object.assign(alvo, novo, { tel: so(novo.tel), whats: so(novo.whats), vinc: original }, resp ? { resp: true } : {}, insc && { insc }); if (!soMarca(alvo)) delete alvo.soEstrela;
+      Object.assign(alvo, novo, { tel: so(novo.tel), whats: so(novo.whats), vinc: original }, adiar ? { whats: undefined } : {}, resp ? { resp: true } : {}, insc && { insc }); if (!soMarca(alvo)) delete alvo.soEstrela;
       if (!temDado(alvo) && !alvo.un) base.ocupantes.splice(base.ocupantes.indexOf(alvo), 1);
       const i = base.ocupantes.indexOf(alvo); await gravarRegistro(m, base, resp ? 'resp' : `o${i}`);
     };
