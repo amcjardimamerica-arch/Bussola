@@ -3,7 +3,7 @@ name: Bússola — cadastros para o banco
 # Leva ao banco os cadastros dos lotes salvos no painel (cifrados), que esperam no Google Drive, e depois os apaga de lá.
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '11,26,41,56 * * * *'
   workflow_dispatch:
 
 permissions:
