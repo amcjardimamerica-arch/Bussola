@@ -26,7 +26,7 @@ function icone(nome, t = 18) {
 const GRUPOS = [
   ['Comercial', /^(Comercial|Condomínio comercial)$/], ['Residencial', /^(Residencial|Condomínio residencial|Condomínio horizontal.*)$/],
   ['Misto', /^(Misto|Condomínio misto)$/], ['Público', /^Institucional/], ['Religioso', /^Religioso$/],
-  ['Lote vago', /^Lote vago$/], ['Abandonado', /abandonad/i], ['Não identificado', /^Não identificado$/],
+  ['Desocupado', /^Desocupado$/], ['Não identificado', /^Não identificado$/],
 ];
 const COMERCIO = ['Comercial', 'Misto'];
 const escura = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 40; };

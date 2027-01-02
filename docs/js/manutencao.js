@@ -2,6 +2,7 @@
 // Ficam guardados neste aparelho; o relatório sai em planilha (CSV) ou em página para imprimir/salvar em PDF.
 import { el, aviso, baixarArquivo } from './util.js';
 import { gravacaoAberta, lerDado, gravarDado, quemGrava } from './gravacao.js';
+import { icone } from './painellote.js';
 
 const CHAVE = 'bussola:manutencao';
 const hoje = () => new Date().toLocaleDateString('pt-BR');
@@ -55,7 +56,8 @@ export const manutencao = {
 };
 
 /** Botão de pedido: fica marcado enquanto houver pedido; clicar de novo retira. A data é editável. */
-export function botaoManutencao(item, { aoMudar } = {}) {
+export function botaoManutencao(item, { aoMudar, rodape = false } = {}) {
+  if (rodape) return linhaManutencao(item, aoMudar);
   const caixa = el('div', { class: 'manut' });
   const montar = () => {
     caixa.textContent = '';
@@ -76,6 +78,24 @@ export function botaoManutencao(item, { aoMudar } = {}) {
   };
   montar();
   return caixa;
+}
+
+/** O mesmo pedido no rodapé da ficha do lote (1.104): só texto; a data e a descrição viram caixa em "Editar" e voltam a texto ao salvar. */
+function linhaManutencao(item, aoMudar) {
+  const caixa = el('div', { class: 'pl-manut' });
+  const montar = (editando = false) => {
+    const p = manutencao.pedido(item.codigo), d = { data: p?.data || '', descricao: p?.descricao || '' };
+    const botao = el('button', { class: 'pl-pedir', type: 'button', 'aria-pressed': String(!!p), title: p ? 'Clique para retirar o pedido de manutenção' : 'Registrar pedido de manutenção deste item',
+      onclick: () => { const r = manutencao.alternar(item); aviso(r ? `Pedido de manutenção registrado (${item.codigo}).` : `Pedido de manutenção retirado (${item.codigo}).`); montar(); aoMudar?.(r); } },
+    icone('manutencao'), el('span', {}, p ? 'Manutenção pedida' : 'Pedir manutenção'), el('small', {}, item.codigo));
+    const campo = (k, rot) => el('label', { class: 'cl-campo' }, el('span', {}, rot), el('input', { class: 'campo', value: d[k], oninput: (e) => { d[k] = e.target.value; } }));
+    caixa.replaceChildren(botao, ...(!p ? [] : editando
+      ? [el('div', { class: 'pl-form' }, campo('data', 'Data do pedido'), campo('descricao', 'Descrição do problema'), el('div', { class: 'pl-fim' },
+        el('button', { class: 'botao destaque', type: 'button', onclick: () => { manutencao.atualizar(item.codigo, { data: d.data.trim(), descricao: d.descricao.trim() }); montar(); } }, 'Salvar'),
+        el('button', { class: 'pl-acao', type: 'button', onclick: () => montar() }, 'Cancelar')))]
+      : [el('p', {}, [p.data, p.descricao].filter(Boolean).join(': '), ' ', el('button', { class: 'pl-acao', type: 'button', onclick: () => montar(true) }, p.descricao ? 'Editar' : 'Descrever'))]));
+  };
+  montar(); return caixa;
 }
 
 const COLUNAS = [['codigo', 'Código'], ['tipo', 'Tipo'], ['titulo', 'Item'], ['bairro', 'Bairro'], ['local', 'Local'],
