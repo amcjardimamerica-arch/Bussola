@@ -4,13 +4,17 @@
 
 <locais.json>: Overture Maps, tema places (páginas de empresas no Facebook e Instagram, Foursquare, Microsoft), em volta dos dois
 bairros. Um local só é ligado quando há prova: o mesmo telefone da Receita, o mesmo endereço com nome parecido ou o mesmo nome
-ao lado do lote. Sem empresa correspondente, entra no lote só se o endereço dele traz a quadra e o lote ou a rua e o número.
+ao lado do lote. Sem empresa correspondente, entra no lote só se o endereço dele traz a quadra e o lote ou a rua e o número, ou se o
+ponto cai dentro do lote e a rua e a quadra escritas são as do lote.
 <contatos.json> tem telefones e e-mails: fica fora do repositório e entra em banco_bairros.py.
 """
 import collections, json, math, re, sys
 from pathlib import Path
 
-from lote_unico import partes, quadra_e_lotes
+from shapely.geometry import Point, Polygon
+from shapely.strtree import STRtree
+
+from lote_unico import _ler, partes, quadra_e_lotes
 from validar_cnpj import N, RAIZ, bairro_de, fone, so
 
 VAZIAS = set("LTDA ME EPP EIRELI SA S A MEI SLU CIA DE DA DO DAS DOS E EM O AS OS GOIANIA GO JARDIM AMERICA NOVA SUICA SETOR BUENO COMERCIO COMERCIAL SERVICOS SERVICO "
@@ -27,6 +31,11 @@ def rua_numero(t):
     if not m: return None
     r = re.sub(TIPO, "", N(m[1])).strip(); r = re.sub(r"\bQ(D|UADRA)?\b.*", "", r).replace(" ", "")
     return (r, int(m[2])) if r and int(m[2]) else None
+
+
+def rua_de(t):
+    """Só a rua: "Rua C-209 Quadra 518, 7" e "R. C-209 - Sl 2" -> "C209"."""
+    return re.sub(TIPO, "", N(re.split(r",|\s-\s|\bq(?:d|uadra)?\b|\bn[.º°]", re.sub(r"[ª]", "", str(t or "")).strip(), flags=re.I)[0])).replace(" ", "")
 
 
 palavras = lambda n: {w for w in N(n).split() if w not in VAZIAS and len(w) > 1 and not w.isdigit()}
@@ -73,6 +82,12 @@ def main(completo, validacao, locais, saida):
         if r: rua_emp[r].add(cn)
         if r and cn in lote_de: por_rua[r][lote_de[cn]] += 1
         if cn in lote_de: lote_emp[lote_de[cn]].add(cn)
+    ruas = collections.defaultdict(set)  # ruas de cada lote: a do cadastro e as do endereço das empresas dele
+    for i, l in enumerate(final["lotes"]): ruas[i].add(rua_de(l["v"][cf["Endereço (cadastro)"]]))
+    for cn, i in lote_de.items():
+        if cn in emp: ruas[i].add(rua_de(emp[cn]["Endereço na Receita"]))
+    pol = [Polygon(_ler(l["g"][0])).buffer(0) for l in final["lotes"]]; arv = STRtree(pol)
+    numeros = lambda i: [int(n) for n in re.findall(r"\d+", str(final["lotes"][i]["v"][cf["Números prediais"]] or ""))]
     dist = lambda i, p: math.hypot((centro[i][0] - p[0]) * 106600, (centro[i][1] - p[1]) * 110600)
     celula = collections.defaultdict(list)
     for i, (x, y) in enumerate(centro): celula[(int(x * 1000), int(y * 1000))].append(i)
@@ -98,13 +113,20 @@ def main(completo, validacao, locais, saida):
         if lote is None and r and por_rua.get(r):
             (i, n), *resto = por_rua[r].most_common(2)
             if (not resto or n > resto[0][1]) and dist(i, p) < 700: lote = i
+        ponto = None
+        if lote is None and rua_de(a):
+            pt = Point(p[0] * 1e6, p[1] * 1e6); i = next((int(j) for j in arv.query(pt) if pol[int(j)].contains(pt)), None)
+            if i is not None and not N(final["lotes"][i]["l"]).startswith("AREA") and rua_de(a) in ruas[i] and (not q or q == N(final["lotes"][i]["q"]).replace(" ", "")):
+                ns = numeros(i); perto_do_numero = not r or not ns or min(abs(r[1] - n) for n in ns) <= 30 or str(r[1]) in partes(final["lotes"][i]["l"])
+                if perto_do_numero: ponto = i
         # a empresa
         achou, como = set(), ""
         mesmo_tel = {x for f in fones for x in tel_emp.get(so(f), ()) if len(tel_emp[so(f)]) <= MAX_TEL}
         for teste, motivo in ((lambda: {x for x in mesmo_tel if igual(x, nome)}, "telefone e nome"),
                               (lambda: {x for x in mesmo_tel if r and x in rua_emp.get(r, ()) or lote is not None and lote_de.get(x) == lote}, "telefone e endereço"),
                               (lambda: {x for x in (rua_emp.get(r, set()) if r else set()) | (lote_emp.get(lote, set()) if lote is not None else set()) if igual(x, nome)}, "endereço e nome"),
-                              (lambda: {x for i in perto for x in lote_emp[i] if igual(x, nome)} if not r and not (q and ls) else set(), "nome ao lado do lote")):
+                              (lambda: {x for i in perto for x in lote_emp[i] if igual(x, nome)} if not r and not (q and ls) else set(), "nome ao lado do lote"),
+                              (lambda: {x for i in perto for x in lote_emp[i] if igual(x, nome) and rua_de(emp[x]["Endereço na Receita"]) == rua_de(a)} if rua_de(a) else set(), "nome na mesma rua, ao lado do ponto")):
             achou = teste()
             if achou: como = motivo; break
         if len(achou) > 1:  # matriz e filiais ou nome antigo: fica a do próprio lote
@@ -114,6 +136,7 @@ def main(completo, validacao, locais, saida):
             for k, v in (("fones", fones), ("mails", mails), ("links", links), ("nomes", [nome]), ("zaps", zaps)): e[k] += [x for x in v if x not in e[k]]
         elif achou and lote is None: res["mais de uma empresa possível (fora)"] += 1
         elif lote is not None and (achou or o["confidence"] >= 0.5): res["ligados só ao lote"] += 1; sai_l[lote].append({"nome": nome, "fones": fones, "mails": mails, "links": links})
+        elif ponto is not None and not achou and o["confidence"] >= 0.5: res["ligados só ao lote: ponto e rua"] += 1; sai_l[ponto].append({"nome": nome, "fones": fones, "mails": mails, "links": links, "como": "ponto e rua"})
         elif lote is not None: res["no lote, mas pouco confiáveis (fora)"] += 1
     kid = cf["ID do lote (Mapa Fácil)"]
     Path(saida).write_text(json.dumps({"empresas": sai_e, "lotes": {final["lotes"][i]["v"][kid]: v for i, v in sai_l.items()}}, ensure_ascii=False), encoding="utf-8")

@@ -209,20 +209,24 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     return nos.length ? el('div', { class: 'pl-fones' }, nos) : null;
   };
   /** Os e-mails, o site e as redes da empresa (Receita e páginas públicas dela). */
-  const maisContatos = (o, classe = '') => { const e = contatosAbertos() && porCnpj.get(o.cnpj), rs = e ? itens(e['Site e redes']).filter((u) => !doLinkZap(u)).map(linkRede).filter(Boolean) : [];
+  const maisContatos = (o, classe = '', outro = null) => { const e = contatosAbertos() && porCnpj.get(o.cnpj), rs = e ? itens(e['Site e redes']).filter((u) => !doLinkZap(u)).map(linkRede).filter(Boolean) : [];
+    if (outro) rs.push(outro);
     return [...itens(o.email).map((m) => linkMail(m, classe)), rs.length ? el('div', { class: 'pl-redes' }, rs) : null].filter(Boolean); };
   const marcas = (o, tipo, u, comEstrela = true) => el('div', { class: 'pl-marcas' }, tipo ? marca(tipo, rotulo(PERFIS, tipo)) : null, o.vinc === 'sindico' ? el('span', { class: 'pl-marca' }, 'Síndico') : o.vinc ? marca(o.vinc, nomeVinculo(o.vinc)) : marca('verificar', 'verificar'), comEstrela ? botaoAssociado(o, u) : null);
   const pessoa = (o, u) => [el('strong', { class: 'pl-nome' }, o.nome || o.loja || 'Nome não informado'),
     o.cnpj ? linhaTexto('Administração do condomínio') : marcas(o, o.tipo || (o.resp ? '' : 'residencial'), u), linhaTexto(o._prova && o._prova[0].toUpperCase() + o._prova.slice(1), 'pl-sub'),
     o.cnpj ? linhaTexto(`CNPJ ${o.cnpj}`, 'pl-sub') : null, linhaTexto(o.obs, 'pl-sub'), fones(o), ...maisContatos(o, 'pl-sub'), o.cnpj ? botaoAssociado(o, u) : null];
   const dados = (pares, classe = '') => { const com = pares.filter(([, v]) => v instanceof Node || t(v)); return com.length ? el('dl', { class: `pl-dados ${classe}` }, com.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v)))) : null; };
+  /** Busca da empresa no Google Maps pelo nome e endereço: endereço público, sem chave nem custo; o telefone é lido lá, nada é gravado. */
+  const noGoogle = (o, e) => { const n = o.loja || t(e['Nome fantasia']) || t(e['Razão social']), onde = t(e['Endereço na Receita']);
+    return n && onde ? el('a', { class: 'pl-rede', href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([n, onde, t(e.Bairro), 'Goiânia'].filter(Boolean).join(', '))}`, target: '_blank', rel: 'noopener' }, 'Ver no Google Maps') : null; };
   /** Empresa: nome fantasia, CNPJ, área, administrador e contato; o resto fica em "Mais informações", que abre e fecha. */
   const empresa = (o, u) => {
     const e = porCnpj.get(o.cnpj) || {}, titulo = o.loja || o.nome || 'Nome não informado', razao = t(e['Razão social']), igual = (a, b) => semAcento(a) === semAcento(b);
     const socios = (contatosAbertos() ? t(e['Sócios (Receita Federal)']) : '').split(/;\s*/).filter(Boolean).map((s) => ({ nome: semDoc(s.replace(/\s*\(.*$/, '')), manda: /Administrador|Titular|Presidente|Diretor/i.test(s), texto: s }));
     const quem = socios.filter((s) => s.manda).map((s) => s.nome); if (o.nome && !quem.some((x) => igual(x, o.nome))) quem.unshift(o.nome); // o nome que a conta cadastrou vem primeiro
     const chaveMais = `mais:${o.cnpj || `${u?.insc || u?.nome || ''}:${titulo}`}`, aberto = abertos.has(chaveMais), quadroSocios = quem.length > 3 || socios.some((s) => !s.manda) ? socios.map((s) => s.texto) : [];
-    const contatos = [fones(o), ...maisContatos(o)].filter(Boolean);
+    const contatos = [fones(o), ...maisContatos(o, '', noGoogle(o, e))].filter(Boolean);
     const mais = dados([['Razão social', igual(razao, titulo) ? '' : razao], ['Atividade', e['Descrição do CNAE']], ['Sócios', quadroSocios.length ? el('span', {}, quadroSocios.map((s) => el('span', { class: 'pl-item' }, s))) : ''],
       ['Abertura', e['Início da atividade']], ['Porte', e.Porte], ['Tipo', e['Matriz/filial']], ['Vínculo', el('span', {}, marcas(o, o.tipo === 'misto' ? 'misto' : '', null, false), linhaTexto(o._prova && o._prova[0].toUpperCase() + o._prova.slice(1), 'pl-sub'))], ['Observações', o.obs]], 'mais');
     mais.hidden = !aberto;

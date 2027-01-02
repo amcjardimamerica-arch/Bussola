@@ -87,6 +87,11 @@ def individual(razao, socios):
     return bool(re.search(r"\d{11}|\d\d\.\d{3}\.\d{3}", limpo(razao)) or re.search(r"Individual|Titular \(Empres", limpo(socios)))
 
 
+def junto(t):
+    """Nome em maiúsculas e com um espaço só, para comparar."""
+    return " ".join(t.upper().split())
+
+
 def separar(d):
     """Tira do levantamento os dados de pessoas e devolve-os à parte: lotes por índice, empresas por CNPJ, unidades por lote."""
     c = d["colunas_lote"]; p = {"v": 1, "gerado_em": d["gerado_em"], "lotes": {}, "empresas": {}, "unidades": {}}
@@ -100,7 +105,9 @@ def separar(d):
                 tirar.append("Razão social"); nomes.add(r.upper())
                 pr = {w for w in re.findall(r"[A-ZÀ-Ý]{3,}", r.upper())}
                 if f and len(pr & set(re.findall(r"[A-ZÀ-Ý]{3,}", f.upper()))) >= 2: tirar.append("Nome fantasia"); nomes.add(f.upper())
-            if "@" in f: tirar.append("Nome fantasia"); nomes.add(f.upper())
+            if "Nome fantasia" not in tirar and " " in f and junto(f) in {junto(re.sub(r"\(.*", "", t)) for t in re.split(r"[;\n]", s)}:  # fantasia = nome do sócio
+                tirar.append("Nome fantasia"); nomes.add(f.upper())
+            if "@" in f and "Nome fantasia" not in tirar: tirar.append("Nome fantasia"); nomes.add(f.upper())
             for x in tirar:
                 if v[k[x]] not in (None, ""): g[x] = v[k[x]]; v[k[x]] = None
             if g: p["empresas"][v[k["CNPJ"]]] = g

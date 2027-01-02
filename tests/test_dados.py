@@ -504,9 +504,10 @@ def test_bairro_escrito_como_a_receita_escreve():
 
 def test_contatos_das_empresas():
     """Telefone com o nono dígito, sem número inventado; local público só entra na empresa com nome, telefone ou endereço que provem."""
-    from contatos_empresas import OUTROS, REDES, parecido, rua_numero
+    from contatos_empresas import OUTROS, REDES, parecido, rua_de, rua_numero
     from validar_cnpj import fone
     assert [fone("62", "90000001"), fone("062", "2000002"), fone("62", "32000003"), fone("0000", "00000000"), fone("62", "99999999")] == ["(62) 990000001", "(62) 32000002", "(62) 32000003", None, None]
+    assert [rua_de(x) for x in ("Rua C-209 Quadra 518, 7", "R. C-209 - Sl 2", "AVENIDA C 209, 10", "Av. T 15, número 3", "")] == ["C209", "C209", "C209", "T15", ""]
     assert rua_numero("Av. T-11, 451 - Sl 311") == rua_numero("AVENIDA T 11, 451") == ("T11", 451) and rua_numero("R. C-209, 95") == ("C209", 95) and rua_numero("Rua T") is None
     assert parecido("Gêssi Cortinas e Decorações", "GESSI CORTINAS") and not parecido("Salão de Beleza Ana", "SALAO DE BELEZA EDEN")
     d = json.loads((DOCS / "data/levantamento-detalhes.json").read_text(encoding="utf-8")); n = json.loads((DOCS / "data/levantamento-nucleo.json").read_text(encoding="utf-8"))
@@ -535,3 +536,16 @@ def test_whatsapp_da_empresa_vai_para_o_cofre():
     d = {"gerado_em": "x", "colunas_lote": [], "lotes": [], "empresas": {"colunas": col, "linhas": [{"v": linha}]}, "empresas_sem_lote": {"colunas": col, "linhas": []}, "unidades": {"colunas": ["Empresas"], "por_lote": {}}}
     cofre = separar(d)["empresas"]["11.222.333/0001-44"]
     assert linha[3] is None and linha[4] is None and cofre["WhatsApp"] == "(62) 990000000"
+
+
+def test_fantasia_igual_ao_nome_do_socio_vai_para_o_cofre():
+    """1.110: a empresa com nome próprio cuja fantasia é o nome do sócio não o deixa no arquivo aberto."""
+    from banco_bairros import separar, SOCIOS
+    from contatos_empresas import REDES
+    col = ["CNPJ", "Razão social", "Nome fantasia", "Telefone", "E-mail", REDES, SOCIOS]
+    a = ["11.222.333/0001-44", "X LTDA", "Fulana  de Teste", None, None, None, "FULANA DE TESTE (Sócio-Administrador); BELTRANO DE TESTE (Sócio)"]
+    b = ["11.222.333/0002-25", "Y LTDA", "LOJA DA FULANA", None, None, None, "FULANA DE TESTE (Sócio)"]
+    d = {"gerado_em": "x", "colunas_lote": [], "lotes": [], "empresas": {"colunas": col, "linhas": [{"v": a}, {"v": b}]}, "empresas_sem_lote": {"colunas": col, "linhas": []}, "unidades": {"colunas": ["Empresas"], "por_lote": {}}}
+    cofre = separar(d)["empresas"]
+    assert a[2] is None and a[1] == "X LTDA" and cofre["11.222.333/0001-44"]["Nome fantasia"] == "Fulana  de Teste"
+    assert b[2] == "LOJA DA FULANA"
