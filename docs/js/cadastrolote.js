@@ -69,6 +69,8 @@ export function contato(tel, zap, texto = '', dica = 'Abrir a conversa no WhatsA
   return zap ? el('a', { class: 'cl-contato zap', href: `https://wa.me/55${d}`, target: '_blank', rel: 'noopener', title: dica }, icone(ZAP, 'cl-ic', 'WhatsApp'), texto || fmtTel(tel))
     : el('a', { class: 'cl-contato', href: `tel:+55${d}`, title: 'Ligar' }, texto ? null : icone(FIXO, 'cl-ic', 'Telefone'), texto || fmtTel(tel));
 }
+/** Chave do número: DDD (62 na falta) e os 8 últimos dígitos, com ou sem o nono dígito. */
+export const chaveTel = (t) => { const d = comDDD(t); return d.length < 10 ? d : d.slice(0, 2) + d.slice(-8); };
 export const telCompleto = (t) => /^[1-9]{2}\d{8,9}$/.test(comDDD(t));
 /**
  * Um número com as ações dele (1.108). WhatsApp informado: o número abre a conversa e "Ligar" faz a ligação. Celular sem essa

@@ -6,7 +6,7 @@
 //  - A caixa de escrever aparece na linha em edição e some ao salvar.
 // O andar vem do número da unidade (1204 = 12º). Boxes e escaninhos não contam como imóvel.
 import { el, fmtNum, semAcento } from './util.js';
-import { USOS, ORGS, VINCULOS, PERFIS, AREAS_COMERCIO, comercio, linhaTelefone, telCompleto, so, fmtTel, finalidadeDe, sugestao, ocupanteDaEmpresa, contatosAbertos, vinculoComProva, semDoc } from './cadastrolote.js';
+import { USOS, ORGS, VINCULOS, PERFIS, AREAS_COMERCIO, comercio, linhaTelefone, telCompleto, chaveTel, so, fmtTel, finalidadeDe, sugestao, ocupanteDaEmpresa, contatosAbertos, vinculoComProva, semDoc } from './cadastrolote.js';
 
 const t = (v) => String(v ?? '').trim();
 const rotulo = (lista, k) => lista.find(([x]) => x === k)?.[1] || '';
@@ -60,7 +60,6 @@ const REDE = [[/instagram/i, 'Instagram'], [/facebook|fb\.com/i, 'Facebook'], [/
 const linkRede = (u) => { let h; try { h = new URL(u); } catch { return null; } return /^https?:$/.test(h.protocol) ? el('a', { class: 'pl-rede', href: h.href, target: '_blank', rel: 'noopener' }, REDE.find(([re]) => re.test(h.hostname))?.[1] || h.hostname.replace(/^www\./, '')) : null; };
 const ehTel = (v) => /^[(\d][\d\s().-]{7,}$/.test(t(v)) && so(v).length >= 10 && so(v).length <= 11;
 const fone1 = (v) => linhaTelefone(v);
-const fim8 = (v) => so(v).slice(-8); // o mesmo número, com ou sem DDD e nono dígito
 /** Número de um link de WhatsApp publicado pela própria empresa. */
 const doLinkZap = (u) => (/wa\.me\/|whatsapp\.com\/send/i.test(u) ? so(u.match(/(?:wa\.me\/|phone=)\+?(\d{10,13})/i)?.[1]) : '');
 const maiusc = (v) => semAcento(t(v)).toUpperCase();
@@ -138,10 +137,10 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
   const modelo = () => {
     const salvo = cadastro?.de(chave) || null, r = salvo || { ...sugestao(extra), ...(ocupantes ? { ocupantes } : {}) }, empresas = extra?.empresas || [];
     const un = unidades.map((u) => ({ ...u, ocup: [] })), gerais = [], resp = [];
-    const deFonte = new Set((salvo ? sugestao(extra).ocupantes || [] : []).map((o) => fim8(o.tel)).filter(Boolean)); // celular que só veio da Receita não é WhatsApp confirmado
+    const deFonte = new Set((salvo ? sugestao(extra).ocupantes || [] : []).map((o) => chaveTel(o.tel)).filter(Boolean)); // celular que só veio da Receita não é WhatsApp confirmado
     (r.ocupantes || []).forEach((o, pos) => {
       // empresa da Receita: pela ordem da sugestão ou, no que a conta gravou, pelo CNPJ guardado no ocupante
-      const e = salvo ? porCnpj.get(o.cnpj) : extra ? empresas[pos] : null, cnpj = e?.CNPJ || o.cnpj || '', x = { ...o, email: e ? mail(e) : '', cnpj, pos, whats: o.whats ?? (salvo && o.zap && so(o.tel) && !deFonte.has(fim8(o.tel)) ? o.tel : '') }; delete x.zap; // até a 1.107 era uma marca só (`zap`)
+      const e = salvo ? porCnpj.get(o.cnpj) : extra ? empresas[pos] : null, cnpj = e?.CNPJ || o.cnpj || '', x = { ...o, email: e ? mail(e) : '', cnpj, pos, whats: o.whats ?? (salvo && o.zap && so(o.tel) && !deFonte.has(chaveTel(o.tel)) ? o.tel : '') }; delete x.zap; // até a 1.107 era uma marca só (`zap`)
       if (salvo && e && !o.nome && !o.loja) { const c = ocupanteDaEmpresa(e); Object.assign(x, { loja: c.loja, nome: c.nome, tel: o.tel || c.tel }); }
       if (o.resp || (soMarca(o) && !t(o.un))) { resp.push(x); return; }
       const dona = (salvo && un.find((u) => mesma(u, o))) || un.find((u) => (cnpj && u.cnpjs.includes(cnpj)) || mesma(u, o));
@@ -205,8 +204,8 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
   const linhaTexto = (v, classe = '') => (t(v) ? el('p', { class: classe }, v) : null);
   /** Telefones do ocupante e da empresa dele, um por linha: primeiro o WhatsApp informado, depois os demais, sem repetir número. */
   const fones = (o) => {
-    const e = (contatosAbertos() && porCnpj.get(o.cnpj)) || {}, zaps = [o.whats, ...itens(e.WhatsApp), ...itens(e['Site e redes']).map(doLinkZap)].filter((v) => so(v)), certos = new Set(zaps.map(fim8)), vistos = new Set();
-    const nos = [...zaps, o.tel, ...itens(e.Telefone)].filter((v) => so(v) && !vistos.has(fim8(v)) && vistos.add(fim8(v))).map((v) => linhaTelefone(v, certos.has(fim8(v))));
+    const e = (contatosAbertos() && porCnpj.get(o.cnpj)) || {}, zaps = [o.whats, ...itens(e.WhatsApp), ...itens(e['Site e redes']).map(doLinkZap)].filter((v) => so(v)), certos = new Set(zaps.map(chaveTel)), vistos = new Set();
+    const nos = [...zaps, o.tel, ...itens(e.Telefone)].filter((v) => so(v) && !vistos.has(chaveTel(v)) && vistos.add(chaveTel(v))).map((v) => linhaTelefone(v, certos.has(chaveTel(v))));
     return nos.length ? el('div', { class: 'pl-fones' }, nos) : null;
   };
   /** Os e-mails, o site e as redes da empresa (Receita e páginas públicas dela). */
@@ -384,7 +383,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
         return el('label', { class: 'cl-campo' }, el('span', {}, rot), i, aviso);
       };
       const mesmo = acaoTexto('Usar o mesmo número do telefone', () => { d.whats = d.tel; campos.whats.value = fmtTel(d.tel); campos.whats.dispatchEvent(new Event('change')); ed.mudou = true; repetir(); campos.whats.focus(); });
-      const repetir = () => { mesmo.hidden = !telCompleto(d.tel) || fim8(d.tel) === fim8(d.whats); };
+      const repetir = () => { mesmo.hidden = !telCompleto(d.tel) || chaveTel(d.tel) === chaveTel(d.whats); };
       f.replaceChildren(...[com ? texto(d, 'loja', 'Nome do estabelecimento') : null,
         texto(d, 'nome', resp ? 'Nome' : com ? (d.tipo === 'misto' ? 'Nome do morador ou responsável' : 'Nome do responsável') : 'Nome do morador'),
         numero('tel', com ? 'Telefone da empresa' : 'Telefone', '(62) 3000-0000'), numero('whats', com ? 'WhatsApp da empresa' : 'WhatsApp', '(62) 90000-0000'), mesmo,
