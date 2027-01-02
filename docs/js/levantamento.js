@@ -49,6 +49,8 @@ const comAlfa = (hex, a) => {
 
 /** Vago e abandonado viraram um tipo só (1.104). */
 const semVago = (f) => (f === 'Lote vago' || f === 'Abandonado' ? 'Desocupado' : f);
+/** Branco no mapa: lote sem contato de responsável (1.107). O tipo do lote fica em `tipo` e continua na ficha. */
+const SEM_CONTATO = 'Não identificado';
 
 export class Levantamento {
   constructor({ globo, identificar, raiz, sessao }) {
@@ -173,10 +175,12 @@ export class Levantamento {
       // 1.50: lote público construído (saúde, educação e demais) no amarelo #FFFF00 do sistema
       // 1.91: lote desocupado em preto, como os Vazios Urbanos, e não identificado em branco
       // 1.104: vago e abandonado são um tipo só, "Desocupado"; o que a base sabia fica no subtipo do lote
-      for (const l of d.lotes) l.f = semVago(l.f);
+      // 1.107: o antigo "Não identificado" (terreno sem cadastro) é Desocupado; "Não identificado" é o lote sem contato de responsável
+      for (const l of d.lotes) { l.tipo = l.f === SEM_CONTATO ? 'Desocupado' : semVago(l.f); l.f = l.sc && l.tipo !== 'Desocupado' ? SEM_CONTATO : l.tipo; }
       d.finalidades = d.finalidades.filter((f) => f.nome !== 'Abandonado').map((f) => ({ ...f, nome: semVago(f.nome) }));
       const CORES = { 'Institucional / Público': '#FFFF00', Desocupado: '#000000', 'Não identificado': '#FFFFFF' };
       for (const f of d.finalidades) if (CORES[f.nome]) f.cor = CORES[f.nome];
+      this._contarFinalidades(d);
       this.cor = Object.fromEntries(d.finalidades.map((f) => [f.nome, f.cor]));
       // Classificação alterada pela Associação (data/lotes_classificacao.json): troca a finalidade (e a cor) do lote.
       lerClassificacao().then((c) => this.aplicarClassificacao(c));
@@ -373,7 +377,7 @@ export class Levantamento {
     const d = this.dados, l = d.lotes[i], cl = d.colunas_lote;
     const ce = d.empresas?.colunas || [];
     const emp = this.empresasDoLote.get(i) || [];
-    return { colunas: cl, valores: l.v, quadra: l.q, lote: l.l, chave: `${d.bairros[l.b]}|${l.q}|${l.l}`, numero: String(l.v[cl.indexOf('Lote')] ?? ''), repetida: this._repetidas().has(String(l.v[cl.indexOf('Inscrição do lote (CI)')])), finalidade: l.fBase || l.f, endereco: l.v[cl.indexOf('Endereço (cadastro)')],
+    return { colunas: cl, valores: l.v, quadra: l.q, lote: l.l, chave: `${d.bairros[l.b]}|${l.q}|${l.l}`, numero: String(l.v[cl.indexOf('Lote')] ?? ''), repetida: this._repetidas().has(String(l.v[cl.indexOf('Inscrição do lote (CI)')])), finalidade: l.tipo || l.f, indice: i, endereco: l.v[cl.indexOf('Endereço (cadastro)')],
       empresas: emp.map((e) => Object.fromEntries(ce.map((k, j) => [k, e[j]]))), empresasCols: ce, empresasLinhas: emp,
       unidades: { colunas: d.unidades?.colunas || [], linhas: this.unidadesDoLote[i] || [] },
       google: { colunas: d.google?.colunas || [], linhas: this.googleDoLote.get(i) || [] },
@@ -409,10 +413,15 @@ export class Levantamento {
     let mudou = false;
     for (const l of d.lotes) {
       const nova = semVago(mapa[`${d.bairros[l.b]}|${l.q}|${l.l}`]);
-      if (nova && this.cor?.[nova] && l.f !== nova) { l.f = nova; l.fBase = nova; mudou = true; }
+      if (nova && this.cor?.[nova] && l.f !== nova) { l.f = nova; l.fBase = nova; if (nova !== SEM_CONTATO) l.tipo = nova; mudou = true; }
     }
     if (mudou) this.aplicarCadastro(true);
     if (mudou && this.mostrar) this.redesenhar();
+  }
+
+  _contarFinalidades(d) {
+    const n = {}; for (const l of d.lotes) n[l.f] = (n[l.f] || 0) + 1;
+    for (const f of d.finalidades) f.n = n[f.nome] || 0;
   }
 
   /** Cadastro da conta (cadastrolote.js) sobre a classificação de base: muda a finalidade, a cor e a contagem do lote. */
@@ -423,13 +432,12 @@ export class Levantamento {
       l.fBase ??= l.f;
       const chave = `${d.bairros[l.b]}|${l.q}|${l.l}`, r = this.cadastro.de(chave);
       if (r?.ocupantes?.some((o) => o.assoc)) associados.push({ chave, l });
-      const f = finalidadeDe(r), nova = f && this.cor[f] ? f : l.fBase;
+      const f = finalidadeDe(r), nova = f && this.cor[f] ? f : l.fBase === SEM_CONTATO && r?.ocupantes?.some((o) => o.tel) ? l.tipo : l.fBase;
       if (nova !== l.f) { l.f = nova; mudou = true; }
     }
     this.estrelas.definir(associados);
     if (!mudou) return;
-    const n = {}; for (const l of d.lotes) n[l.f] = (n[l.f] || 0) + 1;
-    for (const f of d.finalidades) f.n = n[f.nome] || 0;
+    this._contarFinalidades(d);
     this._versaoLotes = (this._versaoLotes || 0) + 1;
     this.mural.atualizar();
     if (this.mostrar) this.redesenhar();
@@ -455,7 +463,7 @@ export class Levantamento {
       clearInterval(this._tPisca); if (this.camadaPisca) { camadas.remove(this.camadaPisca, true); this.camadaPisca = null; }
       const corEscola = new Map(escolas.filter((e) => e.i.lote).map((e) => [e.i.lote.i, e.cor]));
       const base = assinaturaLotes && this.opcoes.lotes ? this._lotesVisiveis() : [];
-      const lotes = base.map((l) => ({ aneis: l.m, ext: l.ext, centro: l.centro, nm: l.l, q: l.q, cor: comAlfa(corEscola.get(l.i) || this.cor[l.f] || '#9aa3ad', corEscola.has(l.i) || l.f === 'Desocupado' ? 0.75 : 0.5), pisca: this.piscam.has(l.f) && !corEscola.has(l.i) }));
+      const lotes = base.map((l) => ({ aneis: l.m, ext: l.ext, centro: l.centro, nm: l.l, q: l.q, cor: comAlfa(corEscola.get(l.i) || this.cor[l.f] || '#9aa3ad', corEscola.has(l.i) || l.f === 'Desocupado' || l.f === SEM_CONTATO ? 0.75 : 0.5), pisca: this.piscam.has(l.f) && !corEscola.has(l.i) }));
       const vistos = new Set(base.map((l) => l.i));
       for (const e of escolas) {
         if (e.i.lote && !vistos.has(e.i.lote.i)) {          // lote da escola com "Lotes por finalidade" desligado

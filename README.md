@@ -66,7 +66,8 @@ planilha compilados pela Associação:
 ```
 python scripts/importar_levantamento.py compilado.kmz compilado.xlsx ../levantamento-completo.json   # aceita .kml ou .kmz
 python scripts/validar_cnpj.py ../levantamento-completo.json ../receita 2026-12 ../validacao.json   # só CNPJ ativo fica (1.106)
-python scripts/banco_bairros.py ../levantamento-completo.json ../pessoas.json ../validacao.json
+python scripts/banco_bairros.py ../levantamento-completo.json ../pessoas.json ../validacao.json ../contatos.json
+# contatos públicos (1.107): depois de banco_bairros.py, rodar scripts/contatos_empresas.py e banco_bairros.py de novo
 python scripts/cofre_gravar.py docs/acesso/cofre-bairros.json ../pessoas.json docs/data/bairros/pessoas.cofre
 python scripts/segmentos_associacao.py
 ```
@@ -92,7 +93,8 @@ python scripts/segmentos_associacao.py
   conta e acende uma estrela sobre o lote; outro clique apaga.
 - **Painel do lote** (1.104, `painellote.js` e `fichalote.js`): ficha corrida, só em texto, com tipo, endereço, ocupantes,
   responsável pelo lote, empresas por unidade e um cadastro imobiliário único. A caixa de escrever aparece na linha em edição
-  e some ao salvar. O responsável é um ocupante com `resp`. Vago e abandonado são um tipo só, "Desocupado".
+  e some ao salvar. O responsável é um ocupante com `resp`. Vago e abandonado são um tipo só, "Desocupado". "Não identificado"
+  (branco) é o lote sem contato de responsável (`sc` no núcleo, 1.107); o tipo dele continua na ficha.
   Na empresa (1.105) aparecem nome fantasia, CNPJ, área, administrador e contato; o resto abre em "Mais informações".
 - **Unidades de condomínio**: condomínio com mais de 4 unidades traz a maquete: uma janela por unidade e o andar inteiro na
   mesma linha. Cada unidade tem a base

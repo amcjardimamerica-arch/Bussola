@@ -53,6 +53,13 @@ export function cabecalho(caixa, tipo, cor, resumo = []) {
 const TIPOS = [[/^(AP|APT|APTO|APART\w*)(?![A-Z])/, 'Apartamento'], [/^(SL|SALA|SALAS|CONJ\w*)(?![A-Z])/, 'Sala'], [/^(LJ|LOJA)(?![A-Z])/, 'Loja'], [/^(CS|CASA)(?![A-Z])/, 'Casa']];
 const FORA = /^(BOX|BX|VAGA|GARAG|ESC(?!OL)|DEPOSITO|CONDOMINIO)/;
 const mail = (e) => (contatosAbertos() ? t(e?.['E-mail']) : '');
+const itens = (v) => t(v).split(/;\s*/).filter(Boolean);
+const linkMail = (m, classe = '') => el('a', { class: classe, href: `mailto:${m}` }, m);
+const REDE = [[/instagram/i, 'Instagram'], [/facebook|fb\.com/i, 'Facebook'], [/wa\.me|whatsapp/i, 'WhatsApp'], [/linktr/i, 'Linktree'], [/youtube/i, 'YouTube'], [/tiktok/i, 'TikTok'], [/linkedin/i, 'LinkedIn']];
+/** Site e redes sociais: o nome da rede ou o endereço do site. */
+const linkRede = (u) => { let h; try { h = new URL(u); } catch { return null; } return /^https?:$/.test(h.protocol) ? el('a', { class: 'pl-rede', href: h.href, target: '_blank', rel: 'noopener' }, REDE.find(([re]) => re.test(h.hostname))?.[1] || h.hostname.replace(/^www\./, '')) : null; };
+const ehTel = (v) => /^[(\d][\d\s().-]{7,}$/.test(t(v)) && so(v).length >= 10 && so(v).length <= 11;
+const fone1 = (v) => contato(v, ehCelular(v));
 const maiusc = (v) => semAcento(t(v)).toUpperCase();
 
 /** Lê "Apartamento 101 BL-B", "AP.1204", "SL 03": tipo, número, bloco e andar. */
@@ -118,7 +125,7 @@ const acaoTexto = (texto, aoClicar, classe = '') => el('button', { class: `pl-ac
  * tributário (com o cofre); notas: { tipo, morador, empresa }, cada uma com { valor(), salvar(v) }.
  * Devolve o elemento, com `.editar(unidade)`, `.finalidade()` e `.resumo()`.
  */
-export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidades = [], condominio = false, nome = '', finalidade = '', cor = '#2196f3', ocupantes = null, donos = [], ci = '', levantados = [], notas = {}, aoSalvar = () => {}, aoSalvarDono = null }) {
+export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidades = [], condominio = false, nome = '', finalidade = '', cor = '#2196f3', ocupantes = null, donos = [], ci = '', levantados = [], locais = '', notas = {}, aoSalvar = () => {}, aoSalvarDono = null }) {
   const caixa = el('section', { class: 'pl-quadro', 'aria-label': 'Ocupação do lote' });
   let escolhida = null, blocoAtual = null, busca = '', buscando = false, editando = false, edicao = null, salvoEm = '';
   const abertos = new Set();
@@ -193,10 +200,13 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
   // ---------------------------------------------------------------- texto da ficha
   const linhaTexto = (v, classe = '') => (t(v) ? el('p', { class: classe }, v) : null);
   const fones = (o) => (so(o.tel) ? el('div', { class: 'pl-fones' }, contato(o.tel, false), o.zap ? contato(o.tel, true, 'WhatsApp') : null) : null);
+  /** Os demais telefones, os e-mails, o site e as redes da empresa (Receita e páginas públicas dela). */
+  const maisContatos = (o, classe = '') => { const e = contatosAbertos() && porCnpj.get(o.cnpj), ja = so(o.tel).slice(-8), fs = e ? itens(e.Telefone).filter((f) => so(f).slice(-8) !== ja) : [], rs = e ? itens(e['Site e redes']).map(linkRede).filter(Boolean) : [];
+    return [fs.length ? el('div', { class: 'pl-fones' }, fs.map(fone1)) : null, ...itens(o.email).map((m) => linkMail(m, classe)), rs.length ? el('div', { class: 'pl-redes' }, rs) : null].filter(Boolean); };
   const marcas = (o, tipo, u, comEstrela = true) => el('div', { class: 'pl-marcas' }, tipo ? marca(tipo, rotulo(PERFIS, tipo)) : null, o.vinc === 'sindico' ? el('span', { class: 'pl-marca' }, 'Síndico') : o.vinc ? marca(o.vinc, nomeVinculo(o.vinc)) : marca('verificar', 'verificar'), comEstrela ? botaoAssociado(o, u) : null);
   const pessoa = (o, u) => [el('strong', { class: 'pl-nome' }, o.nome || o.loja || 'Nome não informado'),
     o.cnpj ? linhaTexto('Administração do condomínio') : marcas(o, o.tipo || (o.resp ? '' : 'residencial'), u), linhaTexto(o._prova && o._prova[0].toUpperCase() + o._prova.slice(1), 'pl-sub'),
-    o.cnpj ? linhaTexto(`CNPJ ${o.cnpj}`, 'pl-sub') : null, linhaTexto(o.obs, 'pl-sub'), fones(o), o.email ? el('a', { class: 'pl-sub', href: `mailto:${o.email}` }, o.email) : null, o.cnpj ? botaoAssociado(o, u) : null];
+    o.cnpj ? linhaTexto(`CNPJ ${o.cnpj}`, 'pl-sub') : null, linhaTexto(o.obs, 'pl-sub'), fones(o), ...maisContatos(o, 'pl-sub'), o.cnpj ? botaoAssociado(o, u) : null];
   const dados = (pares, classe = '') => { const com = pares.filter(([, v]) => v instanceof Node || t(v)); return com.length ? el('dl', { class: `pl-dados ${classe}` }, com.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v)))) : null; };
   /** Empresa: nome fantasia, CNPJ, área, administrador e contato; o resto fica em "Mais informações", que abre e fecha. */
   const empresa = (o, u) => {
@@ -204,7 +214,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     const socios = (contatosAbertos() ? t(e['Sócios (Receita Federal)']) : '').split(/;\s*/).filter(Boolean).map((s) => ({ nome: semDoc(s.replace(/\s*\(.*$/, '')), manda: /Administrador|Titular|Presidente|Diretor/i.test(s), texto: s }));
     const quem = socios.filter((s) => s.manda).map((s) => s.nome); if (o.nome && !quem.some((x) => igual(x, o.nome))) quem.unshift(o.nome); // o nome que a conta cadastrou vem primeiro
     const chaveMais = `mais:${o.cnpj || `${u?.insc || u?.nome || ''}:${titulo}`}`, aberto = abertos.has(chaveMais), quadroSocios = quem.length > 3 || socios.some((s) => !s.manda) ? socios.map((s) => s.texto) : [];
-    const contatos = [fones(o), o.email ? el('a', { href: `mailto:${o.email}` }, o.email) : null].filter(Boolean);
+    const contatos = [fones(o), ...maisContatos(o)].filter(Boolean);
     const mais = dados([['Razão social', igual(razao, titulo) ? '' : razao], ['Atividade', e['Descrição do CNAE']], ['Sócios', quadroSocios.length ? el('span', {}, quadroSocios.map((s) => el('span', { class: 'pl-item' }, s))) : ''],
       ['Abertura', e['Início da atividade']], ['Porte', e.Porte], ['Tipo', e['Matriz/filial']], ['Vínculo', el('span', {}, marcas(o, o.tipo === 'misto' ? 'misto' : '', null, false), linhaTexto(o._prova && o._prova[0].toUpperCase() + o._prova.slice(1), 'pl-sub'))], ['Observações', o.obs]], 'mais');
     mais.hidden = !aberto;
@@ -290,7 +300,10 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     nos.push(...comLimite('donos', ds, 4, (g, i) => secao(`dono${i}`, gente.length ? 'Proprietário' : 'Responsável pelo lote', '', [dono(g, { semNome: iguais(g) }), !gente.length && !i ? botaoAssociado(so1, null) : null], aoSalvarDono ? alvoDono(g) : null), 'Mostrar mais proprietários:'));
     if (editando && !gente.length && ds.length && cadastro && edicao?.k !== 'resp') nos.push(secao('resp', 'Outro responsável', '', acaoTexto('Cadastrar', abrirResp)));
     const jaVistos = semAcento([...gente, ...m.gerais, ...m.un.flatMap((u) => u.ocup)].flatMap((o) => [o.nome, o.loja, so(o.tel), fmtTel(o.tel)]).join('|')).toUpperCase(), doLev = levantados.flatMap((v) => t(v).split(/\s+\/\s+|;\s*/)).filter((v) => v && !jaVistos.includes(semAcento(v).toUpperCase()) && !(so(v).length > 7 && jaVistos.includes(so(v))));
-    if (doLev.length) nos.push(secao('lev', 'Contatos do levantamento', '', [...new Set(doLev)].map((v) => el('p', {}, v))));
+    if (doLev.length) nos.push(secao('lev', 'Contatos do levantamento', '', [...new Set(doLev)].map((v) => el('p', {}, ehTel(v) ? fone1(v) : v))));
+    // empresas e serviços com página pública neste endereço, sem CNPJ correspondente no lote
+    const doLugar = t(locais).split('\n').filter(Boolean).map((l) => l.split(' · '));
+    nos.push(...comLimite('locais', doLugar, 3, ([n, ...xs], i) => secao(`local${i}`, i ? '' : 'Outros contatos no endereço', '', [el('strong', { class: 'pl-nome' }, n), xs.some(ehTel) ? el('div', { class: 'pl-fones' }, xs.filter(ehTel).map(fone1)) : null, ...xs.filter((x) => !ehTel(x) && !/^https?:/.test(x)).map((x) => (x.includes('@') ? linkMail(x) : el('span', {}, x))), el('div', { class: 'pl-redes' }, xs.filter((x) => /^https?:/.test(x)).map(linkRede).filter(Boolean))]), 'Mostrar mais contatos:'));
     // imóveis e empresas
     if (!m.fachada) {
       const linhas = [...m.un.flatMap((u) => u.ocup.map((o) => [o, u])), ...m.gerais.map((o) => [o, null])], vagas = m.un.length > 1 ? m.un.filter((u) => !u.ocup.length) : [];

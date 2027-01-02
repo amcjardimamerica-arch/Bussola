@@ -1,12 +1,13 @@
 """Banco de dados do bairro: junta ao levantamento do Jardim América e do Nova Suíça o que os outros cadastros trazem de cada lote.
 
-    python scripts/banco_bairros.py <levantamento-completo.json[.gz]> <pessoas.json> <validacao.json>
+    python scripts/banco_bairros.py <levantamento-completo.json[.gz]> <pessoas.json> <validacao.json> <contatos.json>
 
 Lê o levantamento completo, que fica fora do repositório. Grava aqui só a parte aberta (scripts/dados/levantamento.json, núcleo
 e detalhes) e, em <pessoas.json>, também fora do repositório, os dados de pessoas: nomes, contatos e telefones do levantamento,
 telefone, e-mail e sócios das empresas e a identificação de empresário individual. Esse arquivo vai para o cofre com
 scripts/cofre_gravar.py e o sistema o junta às mesmas colunas quando o cofre está aberto (docs/js/cofre-bairros.js).
 <validacao.json> vem de validar_cnpj.py (fora do repositório) e diz quais CNPJs saem por não estarem ativos.
+<contatos.json> vem de contatos_empresas.py (fora do repositório): telefones, e-mails, sites e redes de cada empresa e lote.
 O proprietário continua nos arquivos do cofre de cada camada.
 """
 from __future__ import annotations
@@ -24,6 +25,7 @@ from shapely import make_valid
 from shapely.geometry import Point, Polygon
 from shapely.strtree import STRtree
 
+import contatos_empresas
 import dividir_levantamento
 import lote_unico
 from imoveis_lotes import BANCO, RAIZ, camada
@@ -39,6 +41,9 @@ SOCIOS = "Sócios (Receita Federal)"
 CAIXA = (-49.32, -16.75, -49.24, -16.67)  # em volta dos dois bairros
 limpo = lambda v: str(v if v is not None else "").strip()
 num = lambda v: float(v or 0)
+
+
+DESOCUPADO = ("Lote vago", "Abandonado", "Não identificado")  # sem cadastro nenhum = terreno sem ocupação (regra de 02/01/2027)
 
 
 def delta(aneis):
@@ -90,7 +95,7 @@ def separar(d):
         k = {x: i for i, x in enumerate(d[tab]["colunas"])}
         for e in d[tab]["linhas"]:
             v = linha(e); r, f, s = (limpo(v[k[x]]) for x in ("Razão social", "Nome fantasia", SOCIOS)); g = {}
-            tirar = ["Telefone", "E-mail", SOCIOS]
+            tirar = ["Telefone", "E-mail", contatos_empresas.REDES, SOCIOS]
             if individual(r, s):
                 tirar.append("Razão social"); nomes.add(r.upper())
                 pr = {w for w in re.findall(r"[A-ZÀ-Ý]{3,}", r.upper())}
@@ -105,7 +110,7 @@ def separar(d):
         return "; ".join(t for t in ts if t and not pessoa(t.split(" — ")[0].strip())) or None
     for i, l in enumerate(d["lotes"]):
         g, v = {}, l["v"]
-        for x in ("Nomes no levantamento", "Contatos do levantamento", "Telefones do levantamento"):
+        for x in ("Nomes no levantamento", "Contatos do levantamento", "Telefones do levantamento", contatos_empresas.OUTROS):
             if v[c.index(x)] not in (None, ""): g[x] = v[c.index(x)]; v[c.index(x)] = None
         for x in ("Empresas (nome)", "Atividades no cadastro municipal"):
             t = v[c.index(x)]; a = abertos(t) if t else t
@@ -119,8 +124,8 @@ def separar(d):
     return p
 
 
-def main(completo, saida_pessoas, validacao):
-    for x in (completo, saida_pessoas, validacao):
+def main(completo, saida_pessoas, validacao, contatos):
+    for x in (completo, saida_pessoas, validacao, contatos):
         if RAIZ in Path(x).resolve().parents: raise SystemExit(f"{x}: os dados completos ficam fora do repositório")
     d = json.load((gzip.open if completo.endswith(".gz") else open)(completo, "rt", encoding="utf-8")); cols, lotes = d["colunas_lote"], d["lotes"]
     valida = json.load(open(validacao, encoding="utf-8"))
@@ -247,6 +252,17 @@ def main(completo, saida_pessoas, validacao):
         for e in d[tab]["linhas"]:
             v = linha(e); v += [None] * (ks + 1 - len(v)); v[ks] = qsa.get(re.sub(r"\D", "", str(v[k] or "")))
     print("lotes com nome próprio", lote_unico.nomes_unicos(d))
+    print("contatos:", contatos_empresas.juntar(d, json.load(open(contatos, encoding="utf-8"))))
+    # lote sem contato de responsável (levantamento, empresa ativa ou estabelecimento no endereço): branco no mapa, com o tipo na ficha
+    ce = d["empresas"]["colunas"]; meios = [ce.index(x) for x in ("Telefone", "E-mail", contatos_empresas.REDES)]; kv = {c: k for k, c in enumerate(d["colunas_lote"])}
+    fala = {e["lote"] for e in d["empresas"]["linhas"] if any(e["v"][k] for k in meios)}; tem_emp = {e["lote"] for e in d["empresas"]["linhas"]}; conta = collections.Counter()
+    for i, l in enumerate(lotes):
+        if i in fala or l["v"][kv["Telefones do levantamento"]] or l["v"][kv[contatos_empresas.OUTROS]]: continue
+        l["sc"] = 1
+        if l["f"] in DESOCUPADO: continue  # sem ocupação: continua desocupado (preto)
+        conta["brancos"] += 1; conta[l["f"]] += 1
+        conta["só com nome"] += bool(i in tem_emp or l["v"][kv["Nomes no levantamento"]] or l["v"][kv["Contatos do levantamento"]] or (ciDe[i] not in rep and trib.get(ciDe[i])))
+    print("sem contato de responsável:", dict(conta))
     d["gerado_em"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     pessoas = separar(d)
     Path(saida_pessoas).write_text(json.dumps(pessoas, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -257,4 +273,4 @@ def main(completo, saida_pessoas, validacao):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])

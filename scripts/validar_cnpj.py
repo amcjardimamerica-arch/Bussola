@@ -25,6 +25,15 @@ def bairro_de(t):
         if N(nome) in t or difflib.SequenceMatcher(None, t, N(nome)).ratio() > 0.9: return nome
 
 
+def fone(ddd, num):
+    """(DD) número, com o nono dígito que a Receita ainda não grava nos celulares antigos. Vazio se não é telefone."""
+    ddd, num = so(ddd).lstrip("0"), so(num)
+    if len(num) == 8 and num[0] in "689" or len(num) == 8 and num[0] == "7" and num[:2] not in ("70", "77", "78", "79"): num = "9" + num
+    if re.fullmatch(r"2\d{6}", num) and ddd == "62": num = "3" + num  # fixo de Goiânia de antes dos oito dígitos
+    certo = re.fullmatch(r"[1-9][1-9]", ddd) and re.fullmatch(r"[2-57]\d{7}|9\d{8}", num) and len(set(num[-8:])) > 1
+    return f"({ddd}) {num}" if certo else None
+
+
 def ler(pasta, alvo):
     """Linhas dos estabelecimentos procurados, direto dos arquivos compactados."""
     lista = Path(pasta) / "procurados.txt"; lista.write_text("\n".join(sorted(alvo)))
@@ -73,10 +82,10 @@ def main(completo, pasta, mes, saida):
         if N(r[4]) != N(g["Nome fantasia"]): m["Nome fantasia"] = r[4].strip() or None; cont["nome fantasia atualizado"] += 1
         if r[11] != so(g["CNAE principal"]):
             a = cnae.get(r[11])
-            if a: m["CNAE principal"] = r[11]; m["Área do comércio"], m["Descrição do CNAE"] = a.most_common(1)[0][0]; cont["atividade atualizada"] += 1
-            else: print("CNAE sem descrição no levantamento:", r[11])
-        tel = f"({r[21].lstrip('0')}) {r[22]}" if r[22].strip() else None
-        if so(tel) != so(g["Telefone"]): m["Telefone"] = tel; cont["telefone atualizado"] += 1
+            m["CNAE principal"] = r[11]; cont["atividade atualizada"] += 1
+            m["Área do comércio"], m["Descrição do CNAE"] = a.most_common(1)[0][0] if a else ("Outros", f"CNAE {r[11]}")
+        tel = "; ".join(dict.fromkeys(x for x in (fone(r[21], r[22]), fone(r[23], r[24])) if x)) or None
+        if tel != g["Telefone"]: m["Telefone"] = tel; cont["telefone atualizado"] += 1
         if N(r[27]) != N(g["E-mail"]): m["E-mail"] = r[27].strip().lower() or None; cont["e-mail atualizado"] += 1
         if m: novos[g["CNPJ"]] = m
     Path(saida).write_text(json.dumps({"fora": fora, "novos": novos, "sem_registro": sem}, ensure_ascii=False), encoding="utf-8")
