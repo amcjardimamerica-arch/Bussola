@@ -746,6 +746,22 @@ body:has(#ficha:not([hidden])) #topo #caixa-busca { width: min(560px, calc(100vw
 .pl-sec h3 .pl-ed { font-size: 13px; }
 .pl-ok { color: #5fd68a; font-weight: 650; }
 
+/* empresa: cada dado com o nome dele na coluna da esquerda, a mesma do resto da ficha */
+.pl-sec:not(.editando):has(.pl-dados) { row-gap: 7px; }
+.pl-sec:not(.editando):has(.pl-dados) > .pl-corpo { display: contents; }
+.pl-sec:not(.editando):has(.pl-dados) > .pl-corpo > * { grid-column: 2; }
+.pl-sec:not(.editando) > .pl-corpo > .pl-dados { grid-column: 1 / -1; }
+.pl-dados { display: flex; flex-direction: column; gap: 5px; margin: 0; }
+.pl-dados[hidden] { display: none; }
+.pl-dados > div { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.pl-dados dt { color: var(--apagado); font-size: 12.5px; line-height: 1.35; }
+.pl-dados dd { margin: 0; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.pl-dados dd > span, .pl-item { display: block; }
+.pl-dados dd a { color: inherit; }
+.pl-dados.mais { padding-top: 7px; border-top: 1px dashed var(--fio); }
+.pl-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; }
+.pl-linha .pl-acao { font-size: 13px; }
+
 /* maquete: uma janela por unidade, o andar inteiro na mesma linha */
 .pl-cena { padding: 0 20px 14px; }
 .pl-busca { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 7px; font-size: 12.5px; }

@@ -241,14 +241,6 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
     imob.corpo.append(el('h4', { class: 'pl-sub' }, 'Inscrições de IPTU'), listaQueAbre(us.slice(0, 1000).map((u) => el('p', { class: 'pl-insc' }, el('b', {}, t(u.nrinscr)),
       [t(u.incompl), m2(u.areaedif), reais(Number(u.vlvenal)), donoDa.get(t(u.nrinscr).replace(/\D/g, ''))].filter(Boolean).map((x) => ` · ${x}`).join(''))), 3, `Mostrar as ${fmtNum(us.length)} inscrições`));
   }
-  // o que o levantamento traz além disso: de onde veio a informação e como foi conferida
-  if (extra?.colunas) {
-    const fora = /^(Bairro|Quadra|Lote|Inscrição do lote|Endereço|Finalidade|Subtipo|Área do comércio|CNPJs ativos|Empresas|Unidades|Unid\.|Pavimentos|Altura 3D|Base dos pavimentos|Conferência de pavimentos|Edifício|Área do terreno|Área edificada|Alvarás|Google Maps|Nomes no|Contatos do|Telefones do|Área pública|Local de votação|Zona eleitoral|Distância ao local|Conselho Tutelar|ID do lote|Código para|Tipo de condomínio|CEP|Números prediais|Valor venal|Testada|Última alteração|Vagas|Cartório|Atividades no)/;
-    const mais = extra.colunas.map((c, k) => [c, extra.valores[k]]).filter(([c, v]) => !fora.test(c) && !vazio(v) && v !== 0 && t(v) !== edificio).map(([c, v]) => [semFonte(c), semFonte(fmt(v))]).filter(([, v]) => v !== 'Com cadastro');
-    const cc = extra.condominio?.colunas || []; for (const l of extra.condominio?.linhas || []) for (const c of ['Nome no Google Maps', 'Endereço no Google Maps']) { const v = l[cc.indexOf(c)]; if (!vazio(v)) mais.push([c, t(v)]); }
-    const vistos = new Set(), unicos = mais.filter(([, v]) => !vistos.has(v) && vistos.add(v)); // a mesma frase em dois campos sai uma vez
-    if (unicos.length) imob.corpo.append(listaQueAbre(unicos.map(([c, v]) => el('p', { class: 'pl-insc' }, `${c}: `, el('span', {}, v))), 0, 'Mostrar a origem das informações'));
-  }
   if (a.id) ident._anexos(t(a.id), imob.corpo);
   // Numeração Predial Oficial do lote (1.55): do mais baixo ao mais alto; em vermelho os que fogem da sequência da rua
   // (comparados com os lotes vizinhos do mesmo logradouro e do mesmo lado).
