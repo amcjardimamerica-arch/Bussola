@@ -536,3 +536,16 @@ def test_whatsapp_da_empresa_vai_para_o_cofre():
     d = {"gerado_em": "x", "colunas_lote": [], "lotes": [], "empresas": {"colunas": col, "linhas": [{"v": linha}]}, "empresas_sem_lote": {"colunas": col, "linhas": []}, "unidades": {"colunas": ["Empresas"], "por_lote": {}}}
     cofre = separar(d)["empresas"]["11.222.333/0001-44"]
     assert linha[3] is None and linha[4] is None and cofre["WhatsApp"] == "(62) 990000000"
+
+
+def test_fantasia_igual_ao_nome_do_socio_vai_para_o_cofre():
+    """1.110: a empresa com nome próprio cuja fantasia é o nome do sócio não o deixa no arquivo aberto."""
+    from banco_bairros import separar, SOCIOS
+    from contatos_empresas import REDES
+    col = ["CNPJ", "Razão social", "Nome fantasia", "Telefone", "E-mail", REDES, SOCIOS]
+    a = ["11.222.333/0001-44", "X LTDA", "Fulana  de Teste", None, None, None, "FULANA DE TESTE (Sócio-Administrador); BELTRANO DE TESTE (Sócio)"]
+    b = ["11.222.333/0002-25", "Y LTDA", "LOJA DA FULANA", None, None, None, "FULANA DE TESTE (Sócio)"]
+    d = {"gerado_em": "x", "colunas_lote": [], "lotes": [], "empresas": {"colunas": col, "linhas": [{"v": a}, {"v": b}]}, "empresas_sem_lote": {"colunas": col, "linhas": []}, "unidades": {"colunas": ["Empresas"], "por_lote": {}}}
+    cofre = separar(d)["empresas"]
+    assert a[2] is None and a[1] == "X LTDA" and cofre["11.222.333/0001-44"]["Nome fantasia"] == "Fulana  de Teste"
+    assert b[2] == "LOJA DA FULANA"
