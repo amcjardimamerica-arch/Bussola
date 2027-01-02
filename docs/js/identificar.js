@@ -169,7 +169,7 @@ export class Identificar {
   // --------------------------------------------------------------------- ficha
   abrir({ titulo, subtitulo, ponto }) {
     this.caixa.hidden = false;
-    this.caixa.querySelector('.pl-tag')?.remove();
+    this.caixa.querySelectorAll('.pl-tag, .pl-res').forEach((x) => x.remove());
     $('#ficha-titulo').textContent = titulo;
     $('#ficha-subtitulo').textContent = subtitulo || '';
     this.corpo.textContent = '';
@@ -177,7 +177,7 @@ export class Identificar {
   }
 
   titulo(titulo, subtitulo) {
-    this.caixa.querySelector('.pl-tag')?.remove(); // etiqueta do tipo do lote: só na ficha do lote (painellote.js)
+    this.caixa.querySelectorAll('.pl-tag, .pl-res').forEach((x) => x.remove()); // etiqueta do tipo do lote: só na ficha do lote (painellote.js)
     $('#ficha-titulo').textContent = titulo;
     if (subtitulo !== undefined) $('#ficha-subtitulo').textContent = subtitulo;
   }

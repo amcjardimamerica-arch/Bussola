@@ -89,8 +89,11 @@ python scripts/segmentos_associacao.py
   Cor pelo uso: horizontal (1 andar) em verde-água, residencial em azul, comercial em rosa, misto em marrom, cinza sem uso definido.
 - **Associado** (1.101, `estrelas.js`): botão no cartão da pessoa, no painel do lote. Grava `assoc` no ocupante do cadastro da
   conta e acende uma estrela sobre o lote; outro clique apaga.
-- **Unidades de condomínio**: no painel do lote (1.98, `painellote.js`), condomínio com mais de 4 unidades aparece como
-  fachada: uma janela por unidade e o andar inteiro na mesma linha; os demais lotes, como blocos por imóvel. Cada unidade tem a base
+- **Painel do lote** (1.104, `painellote.js` e `fichalote.js`): ficha corrida, só em texto, com tipo, endereço, ocupantes,
+  responsável pelo lote, empresas por unidade e um cadastro imobiliário único. A caixa de escrever aparece na linha em edição
+  e some ao salvar. O responsável é um ocupante com `resp`. Vago e abandonado são um tipo só, "Desocupado".
+- **Unidades de condomínio**: condomínio com mais de 4 unidades traz a maquete: uma janela por unidade e o andar inteiro na
+  mesma linha. Cada unidade tem a base
   própria por inscrição de IPTU (código `UN-<inscrição>`), com as empresas daquela unidade. Dados em `unidades.por_lote` do arquivo.
 - **Bocas de lobo**: 1.580 unidades em 830 pontos, com ícone do número de unidades em sequência.
 - **Iluminação pública**: 4.147 pontos com lâmpada e poste em 3D (cadastro do Mapa Fácil anterior ao LED).

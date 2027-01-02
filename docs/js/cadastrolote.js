@@ -11,7 +11,7 @@ import { gravacaoAberta, aoMudarGravacao, lerDado, gravarDado } from './gravacao
 import { abrirArquivo, codigoCadastrado } from './cofre-chave.js';
 import { abrirRegistros, chaveParaCofre, cifrarRegistro, deB64 } from './cadastro-cifra.js';
 
-export const USOS = [['residencial', 'Residencial'], ['comercial', 'Comercial'], ['misto', 'Misto'], ['publico', 'Público'], ['vago', 'Vago'], ['abandonado', 'Abandonado']];
+export const USOS = [['residencial', 'Residencial'], ['comercial', 'Comercial'], ['misto', 'Misto'], ['publico', 'Público'], ['religioso', 'Religioso'], ['vago', 'Desocupado']];
 export const ORGS = [['individual', 'Individual'], ['quitinete', 'Quitinete'], ['condominio', 'Condomínio']];
 export const VINCULOS = [['proprietario', 'Proprietário'], ['inquilino', 'Inquilino']];
 /** Quem ocupa o imóvel (1.98): o registro guarda em `tipo`. */
@@ -198,7 +198,7 @@ export class CadastroAssociacao {
     // apóstrofo antes de = + - @: a planilha não executa o texto como fórmula
     const c = (v) => { const t = String(v ?? ''); return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; };
     const nome = (lista, k) => lista.find(([x]) => x === k)?.[1] || '';
-    const linhas = this.todos().flatMap(([k, r]) => (r.ocupantes?.length ? r.ocupantes : [{}]).map((o) => [...k.split('|'), nome(USOS, r.uso), nome(ORGS, r.org), o.un, comercio(o) ? (o.tipo === 'misto' ? 'Misto' : 'Comercial') : o.nome ? 'Residencial' : '',
+    const linhas = this.todos().flatMap(([k, r]) => (r.ocupantes?.length ? r.ocupantes : [{}]).map((o) => [...k.split('|'), nome(USOS, r.uso === 'abandonado' ? 'vago' : r.uso), nome(ORGS, r.org), o.un, comercio(o) ? (o.tipo === 'misto' ? 'Misto' : 'Comercial') : o.nome ? 'Residencial' : '',
       o.nome, o.tel ? fmtTel(o.tel) : '', o.tel ? (o.zap ? 'Sim' : 'Não') : '', o.vinc ? nome(VINCULOS, o.vinc) : '', o.loja, o.area, o.sub, o.obs || r.obs, r.em?.slice(0, 10)]));
     baixarArquivo(`cadastro-lotes-${this.login}.csv`, new Blob([`\ufeff${[col, ...linhas].map((l) => l.map(c).join(';')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' }));
   }
@@ -215,8 +215,8 @@ export class CadastroAssociacao {
 /** Finalidade (cor do lote no mapa) que corresponde ao cadastro. */
 export function finalidadeDe(r) {
   if (!r?.uso) return '';
-  if (r.uso === 'vago') return 'Lote vago';
-  if (r.uso === 'abandonado') return 'Abandonado';
+  if (r.uso === 'vago' || r.uso === 'abandonado') return 'Desocupado'; // vago e abandonado são um tipo só (1.104)
+  if (r.uso === 'religioso') return 'Religioso';
   if (r.uso === 'publico') return 'Institucional / Público';
   const c = r.org === 'condominio';
   return { residencial: c ? 'Condomínio residencial' : 'Residencial', comercial: c ? 'Condomínio comercial' : 'Comercial', misto: c ? 'Condomínio misto' : 'Misto' }[r.uso] || '';
@@ -272,8 +272,8 @@ export function vinculoComProva(o, { donos = [], insc = '', imoveis = 1, empresa
 export function sugestao(extra) {
   const f = String(extra?.finalidade || ''), col = (n) => extra?.valores?.[extra.colunas?.indexOf(n)];
   const provavel = { morador: 'residencial', comerciante: 'comercial', misto: 'misto' }[String(col('Ocupação provável') || '').trim().toLowerCase()]; // base dos dois bairros
-  const uso = /abandonad/i.test(f) ? 'abandonado' : /vago/i.test(f) ? 'vago' : /p[úu]blico/i.test(f) ? 'publico' : /misto/i.test(f) ? 'misto' : /comercial/i.test(f) ? 'comercial' : /residencial|casas/i.test(f) ? 'residencial' : provavel || '';
-  const org = ['', 'vago', 'publico', 'abandonado'].includes(uso) ? '' : /condom/i.test(f) ? 'condominio' : (+col('Unid. residenciais') || 0) > 1 ? 'quitinete' : 'individual';
+  const uso = /abandonad|vago|desocupad/i.test(f) ? 'vago' : /religios/i.test(f) ? 'religioso' : /p[úu]blico/i.test(f) ? 'publico' : /misto/i.test(f) ? 'misto' : /comercial/i.test(f) ? 'comercial' : /residencial|casas/i.test(f) ? 'residencial' : provavel || '';
+  const org = ['', 'vago', 'publico', 'religioso'].includes(uso) ? '' : /condom/i.test(f) ? 'condominio' : (+col('Unid. residenciais') || 0) > 1 ? 'quitinete' : 'individual';
   const daReceita = (extra?.empresas || []).slice(0, 60).map(ocupanteDaEmpresa), ocupantes = daReceita.length ? daReceita : ocupanteDoLevantamento(uso, col);
   return { uso, org, ocupantes };
 }

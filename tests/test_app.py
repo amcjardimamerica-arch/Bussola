@@ -145,9 +145,9 @@ def test_identificar_lote(mapa):
     mapa.evaluate("bussola.globo.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(-49.27162, -16.68505, 1500) })")
     mapa.evaluate("bussola.identificar.emPonto({lon: -49.27162, lat: -16.68505, alt: NaN})")
     mapa.wait_for_function("!document.querySelector('#ficha-corpo .carregando')", timeout=60_000)
-    titulo, corpo = mapa.text_content("#ficha-titulo"), mapa.text_content("#ficha-corpo")
+    titulo, sub, corpo = mapa.text_content("#ficha-titulo"), mapa.text_content("#ficha-subtitulo"), mapa.text_content("#ficha-corpo")
     assert "Consultando" not in titulo
-    assert "Bairro" in corpo and "Oeste" in corpo and "S Oeste" not in corpo, corpo[:300]
+    assert "Quadra" in sub and "Oeste" in sub and "S Oeste" not in sub and "Cadastro imobiliário" in corpo, (sub, corpo[:300])  # 1.104: o bairro fica no alto
     mapa.evaluate("bussola.identificar.fechar()")
 
 
@@ -263,17 +263,17 @@ def test_cadastro_do_lote_por_conta(mapa):
       await lv.cadastro.salvar(k, { uso: 'comercial', org: 'individual', ocupantes: [{ tipo: 'comercial', loja: '<b>x</b>', tel: '62988887777', zap: true }, { nome: 'Y', tel: '6232510000' }] });
       const f = l.f, outro = new m.CadastroAssociacao('outra').de(k), mesmo = !!new m.CadastroAssociacao(lv.cadastro.login).de(k);
       const no = m.quadroDoLote({ cadastro: lv.cadastro, chave: k, extra: {} });
-      const ver = () => [...no.querySelectorAll('a')].map((a) => a.getAttribute('href')), links = ver(); no.querySelectorAll('.pl-bloco')[1].click(); links.push(...ver());
+      const ver = () => [...no.querySelectorAll('a')].map((a) => a.getAttribute('href')), links = ver();
       const caixas = no.querySelectorAll('input,textarea,select').length, html = !!no.querySelector('b');
       lv.cadastro.lotes = {}; localStorage.removeItem(lv.cadastro.chave); lv.aplicarCadastro(); lv.mostrar = false; lv.redesenhar();
-      return { f, volta: l.f, outro, mesmo, links, caixas, html };
+      links.sort(); return { f, volta: l.f, outro, mesmo, links, caixas, html };
     }""")
     assert r["f"] == "Comercial" and r["volta"] == "Residencial" and r["outro"] is None and r["mesmo"], r
-    assert r["links"] == ["tel:+5562988887777", "https://wa.me/5562988887777", "tel:+556232510000"] and r["caixas"] == 0 and not r["html"], r
+    assert r["links"] == ["https://wa.me/5562988887777", "tel:+556232510000", "tel:+5562988887777"] and r["caixas"] == 0 and not r["html"], r
 
 
-def test_painel_do_lote_quadra_e_fachada(mapa):
-    """1.98: Quadra em todo lote; Fachada só em condomínio com mais de 4 unidades, o andar na mesma linha e sem alargar o painel."""
+def test_painel_do_lote_ficha_e_maquete(mapa):
+    """1.104: ficha corrida só em texto; maquete só em condomínio com mais de 4 unidades, o andar na mesma linha e sem alargar o painel."""
     r = mapa.evaluate("""async () => {
       const { unidadesDoLote, linhasDaFachada, lerUnidade, quadroDoLote } = await import('./js/painellote.js'), lv = bussola.levantamento;
       await lv.mostrarBairros(); await lv.detalhes();
@@ -281,38 +281,66 @@ def test_painel_do_lote_quadra_e_fachada(mapa):
       const abrir = async (l) => { document.querySelector('#ficha-corpo').textContent = ''; lv.abrirLote(l);
         for (let i = 0; i < 160 && !document.querySelector('#ficha-corpo .pl-rodape'); i++) await new Promise((o) => setTimeout(o, 150));
         const c = document.querySelector('#ficha'), q = c.querySelector('.pl-quadro');
-        return { modo: q.dataset.modo, largura: c.getBoundingClientRect().width, janelas: q.querySelectorAll('.pl-janela').length, tag: c.querySelector('.pl-tag').textContent, aviso: /🔒|senha|[Ll]ibere/.test(c.textContent) }; };
+        return { modo: q.dataset.modo, largura: c.getBoundingClientRect().width, janelas: q.querySelectorAll('.pl-janela').length, tag: c.querySelector('.pl-tag').textContent, aviso: /🔒|senha|[Ll]ibere/.test(c.textContent), caixas: c.querySelectorAll('input,textarea,select').length, um: c.querySelectorAll('.pl-imobiliario').length }; };
       const un = (l) => unidadesDoLote(lv.extraDeIndice(l.i)), todos = lv.dados.lotes;
       const predio = todos.find((l) => l.f === 'Condomínio residencial' && un(l).length === 32), casa = todos.find((l) => l.f === 'Residencial'), pequeno = todos.find((l) => /^Condomínio/.test(l.f) && un(l).length === 4);
       const P = await abrir(predio), andar = linhasDaFachada(un(predio)).every((x) => x.un.every((u) => u.andar === x.andar) || x.andar === null), C = await abrir(casa), Q = await abrir(pequeno);
       // cadastro de uma unidade pelos botões coloridos
       const cad = { lotes: {}, de(k) { return this.lotes[k] || null; }, situacaoDrive: '', async salvar(k, v) { this.lotes[k] = { ...v, em: '2027-01-01' }; } };
       const no = quadroDoLote({ cadastro: cad, chave: 'k', extra: lv.extraDeIndice(predio.i), unidades: un(predio), condominio: true }); document.body.append(no);
-      no.querySelector('.pl-janela:not(.com)').click(); no.querySelector('.pl-cartao .botao').click();
-      const botoes = [...no.querySelectorAll('.cl-form .pl-opcoes button')].map((b) => b.textContent), icones = no.querySelectorAll('.cl-form .pl-opcoes i svg').length;
+      no.querySelector('.pl-janela:not(.com)').click(); [...no.querySelectorAll('[data-sec=unidade] .pl-acao')].find((b) => b.textContent === 'Cadastrar').click();
+      const botoes = [...no.querySelectorAll('.pl-form .pl-opcoes button')].map((b) => b.textContent), icones = no.querySelectorAll('.pl-form .pl-opcoes i svg').length;
       no.querySelector('[data-valor=inquilino]').click(); no.querySelector('[data-campo=tipo][data-valor=misto]').click();
       const nome = [...no.querySelectorAll('.cl-campo')].find((x) => /morador/.test(x.textContent)).querySelector('input'); nome.value = 'Z'; nome.dispatchEvent(new Event('input'));
-      no.querySelector('.cl-acoes .destaque').click(); await new Promise((o) => setTimeout(o, 50));
-      const o = cad.lotes.k.ocupantes, marcas = [...no.querySelectorAll('.pl-marca')].map((x) => x.textContent); no.remove();
+      no.querySelector('.pl-fim .destaque').click(); await new Promise((o) => setTimeout(o, 50));
+      const o = cad.lotes.k.ocupantes, marcas = [...no.querySelector('.pl-sec[data-sec^=o]').querySelectorAll('.pl-marca')].map((x) => x.textContent), caixas = no.querySelectorAll('input,textarea,select').length, salvo = /✓ Salvo/.test(no.textContent); no.remove();
       // administração: o ocupante geral já salvo volta para edição, sem formulário em branco
       cad.lotes.g = { uso: '', org: 'condominio', obs: '', ocupantes: [{ tipo: 'residencial', un: '', nome: 'Síndico Y', tel: '', vinc: '' }, { tipo: 'residencial', un: un(predio)[0].nome, nome: '', tel: '', vinc: '' }] };
       const ng = quadroDoLote({ cadastro: cad, chave: 'g', extra: lv.extraDeIndice(predio.i), unidades: un(predio), condominio: true }); document.body.append(ng); ng.editar();
-      const geral = [...ng.querySelectorAll('.cl-form input')].filter((x) => x.value === 'Síndico Y').length; ng.querySelector('.cl-acoes .destaque').click(); await new Promise((o) => setTimeout(o, 50)); const gravados = cad.lotes.g.ocupantes.length; ng.remove();
+      const geral = [...ng.querySelectorAll('.pl-form input')].filter((x) => x.value === 'Síndico Y').length; ng.querySelector('.pl-fim .destaque').click(); await new Promise((o) => setTimeout(o, 50)); const gravados = cad.lotes.g.ocupantes.length; ng.remove();
       // duas unidades com o mesmo nome no lote: o cadastro fica na inscrição escolhida
       const iguais = [...Array(5)].map((_, k) => ({ ...lerUnidade(k < 2 ? 'Apartamento 201' : `Apartamento 30${k}`), insc: `9${k}`, area: 50, cnpjs: [] }));
       const nd = quadroDoLote({ cadastro: cad, chave: 'd', extra: null, unidades: iguais, condominio: true }); document.body.append(nd); nd.editar({ ...iguais[1], ocup: [] });
-      const nm = [...nd.querySelectorAll('.cl-campo')].find((x) => /morador/.test(x.textContent)).querySelector('input'); nm.value = 'D'; nm.dispatchEvent(new Event('input')); nd.querySelector('.cl-acoes .destaque').click(); await new Promise((o) => setTimeout(o, 50));
-      const insc = cad.lotes.d.ocupantes.map((o) => o.insc); nd.editar({ ...iguais[0], ocup: [] }); const outra = [...nd.querySelectorAll('.cl-form input')].some((x) => x.value === 'D'); nd.remove(); bussola.identificar.fechar(); lv.mostrar = false; lv.redesenhar();
-      return { insc, outra, geral, gravados, le, P, C, Q, andar, botoes, icones, o, org: cad.lotes.k.org, marcas };
+      const nm = [...nd.querySelectorAll('.cl-campo')].find((x) => /morador/.test(x.textContent)).querySelector('input'); nm.value = 'D'; nm.dispatchEvent(new Event('input')); nd.querySelector('.pl-fim .destaque').click(); await new Promise((o) => setTimeout(o, 50));
+      const insc = cad.lotes.d.ocupantes.map((o) => o.insc); nd.editar({ ...iguais[0], ocup: [] }); const outra = [...nd.querySelectorAll('.pl-form input')].some((x) => x.value === 'D'); nd.remove(); bussola.identificar.fechar(); lv.mostrar = false; lv.redesenhar();
+      return { caixas, salvo, insc, outra, geral, gravados, le, P, C, Q, andar, botoes, icones, o, org: cad.lotes.k.org, marcas };
     }""")
     assert r["le"] == [["Apartamento", "1204", 12, ""], ["Apartamento", "101", 1, "B"], ["Apartamento", "101", 1, ""], ["Apartamento", "2A2", None, ""], ["Sala", "03", None, ""]], r["le"]
     assert r["P"]["modo"] == "fachada" and r["P"]["janelas"] == 32 and r["andar"], r
     assert r["C"]["modo"] == r["Q"]["modo"] == "quadra" and r["C"]["tag"] == "Residencial", r
-    assert r["P"]["largura"] == r["C"]["largura"] == 348 and not any(r[k]["aviso"] for k in "PCQ"), r
+    assert r["P"]["largura"] == r["C"]["largura"] == 348 and not any(r[k]["aviso"] or r[k]["caixas"] for k in "PCQ") and all(r[k]["um"] == 1 for k in "PCQ"), r
+    assert r["caixas"] == 0 and r["salvo"], r  # ao salvar, a caixa some e fica só o texto
     assert r["botoes"] == ["Proprietário", "Inquilino", "Morador", "Comerciante", "Misto"] and r["icones"] == 5, r
     assert len(r["o"]) == 1 and r["o"][0]["vinc"] == "inquilino" and r["o"][0]["tipo"] == "misto" and r["org"] == "condominio" and r["marcas"] == ["Misto", "Inquilino"], r
     assert r["insc"] == ["91"] and not r["outra"], r
     assert r["geral"] == 1 and r["gravados"] == 2, r  # a unidade só com o número continua no cadastro
+
+
+def test_ficha_edita_na_linha_e_volta_a_texto(mapa):
+    """1.104: responsável separado da empresa; proprietário com a caixa só na edição; vago e abandonado viram Desocupado."""
+    r = mapa.evaluate("""async () => {
+      const { quadroDoLote } = await import('./js/painellote.js'), { finalidadeDe, sugestao } = await import('./js/cadastrolote.js'), lv = bussola.levantamento; await lv.mostrarBairros();
+      const cad = { lotes: {}, de(k) { return this.lotes[k] || null; }, async salvar(k, v) { this.lotes[k] = { ...v, em: '2027-01-02' }; } }, nota = { v: '', valor() { return this.v; }, salvar(x) { this.v = x; } };
+      const emp = { CNPJ: '11.222.333/0001-44', 'Nome fantasia': 'LOJA X', 'Razão social': 'X LTDA', 'Descrição do CNAE': 'Bares', 'Sócios (Receita Federal)': 'FULANA (Sócio-Administrador)' }, extra = { finalidade: 'Comercial', colunas: [], valores: [], empresas: [emp] };
+      const donos = [{ INSCRICAO: '1', PROPRIETAR: 'DONO INVENTADO', CPF_CNPJ: '000', _k: 0 }]; let corrigido = null;
+      const q = quadroDoLote({ cadastro: cad, chave: 'k', extra, donos, aoSalvarDono: (g, v) => { corrigido = v; Object.assign(g[0], v); } }); document.body.append(q);
+      const caixas = () => q.querySelectorAll('input,textarea,select').length, sec = (k) => q.querySelector(`[data-sec="${k}"]`), escreve = (i, v) => { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); }, espera = () => new Promise((o) => setTimeout(o, 30));
+      const antes = [caixas(), sec('dono0').textContent, [...q.querySelectorAll('.pl-sec')].map((s) => s.querySelector('h3').textContent)];
+      q.editar(); const abriu = caixas(); escreve(q.querySelector('.pl-form input'), 'Sicrana'); // mudar de linha guarda o que foi escrito
+      [...sec('dono0').querySelectorAll('.pl-acao')].find((b) => b.textContent === 'Editar').click(); await espera(); const guardou = cad.lotes.k.ocupantes.find((o) => o.resp)?.nome;
+      escreve(sec('dono0').querySelector('input'), 'DONA CORRIGIDA'); q.querySelector('.pl-fim .destaque').click(); await espera();
+      const depois = [caixas(), /DONA CORRIGIDA/.test(sec('dono0').textContent), /✓ Salvo/.test(q.textContent)], reg = cad.lotes.k; q.remove();
+      const s = quadroDoLote({ notas: { tipo: { ...nota, opcoes: ['Comercial'] }, morador: nota } }); document.body.append(s); [...s.querySelectorAll('.pl-acao')][0].click(); await espera(); escreve(s.querySelector('textarea'), 'Anotado'); s.querySelector('.pl-fim .destaque').click(); await espera();
+      const semConta = [s.querySelectorAll('textarea').length, s.querySelector('.pl-nota').textContent]; s.remove();
+      const nomes = lv.dados.finalidades.map((f) => f.nome), lotes = lv.dados.lotes.filter((l) => l.f === 'Desocupado').length; lv.mostrar = false; lv.redesenhar();
+      return { antes, abriu, guardou, depois, corrigido: corrigido.PROPRIETAR, empresas: reg.ocupantes.map((o) => o.cnpj || ''), auto: reg.auto, uso: reg.uso, semConta, nomes, lotes, velho: ['vago', 'abandonado', 'religioso'].map((uso) => finalidadeDe({ uso })), sug: ['Abandonado', 'Religioso'].map((finalidade) => sugestao({ finalidade }).uso) };
+    }""")
+    assert r["antes"][0] == 0 and "Proprietário" in r["antes"][1] and r["antes"][2] == ["Responsável pelo lote", "Empresa"], r
+    assert r["abriu"] > 2 and r["guardou"] == "Sicrana" and r["depois"] == [0, True, True] and r["corrigido"] == "DONA CORRIGIDA", r
+    assert r["empresas"] == ["11.222.333/0001-44", ""] and r["auto"] and r["uso"] == "", r  # o cadastro do responsável não muda o tipo do lote
+    assert r["semConta"] == [0, "Anotado"], r
+    assert not {"Lote vago", "Abandonado"} & set(r["nomes"]) and r["nomes"].count("Desocupado") == 1 and r["lotes"] == 253, r
+    assert r["velho"] == ["Desocupado", "Desocupado", "Religioso"] and r["sug"] == ["vago", "religioso"], r
 
 
 def test_associado_acende_a_estrela_do_lote(mapa):
@@ -322,13 +350,13 @@ def test_associado_acende_a_estrela_do_lote(mapa):
       const antes = structuredClone(lv.cadastro.lotes), nos = () => document.querySelectorAll('#estrelas .estrela').length, out = {};
       await lv.mostrarBairros(); await lv.detalhes();
       const un = (l) => unidadesDoLote(lv.extraDeIndice(l.i)), todos = lv.dados.lotes, emp = (l) => lv.extraDeIndice(l.i).empresas.length;
-      const casos = { casa: todos.find((l) => l.f === 'Residencial' && !emp(l)), vago: todos.find((l) => l.f === 'Lote vago' && !emp(l)), loja: todos.find((l) => l.f === 'Comercial' && emp(l) === 3), predio: todos.find((l) => l.f === 'Condomínio residencial' && un(l).length === 32) };
+      const casos = { casa: todos.find((l) => l.f === 'Residencial' && !emp(l)), vago: todos.find((l) => l.f === 'Desocupado' && !emp(l)), loja: todos.find((l) => l.f === 'Comercial' && emp(l) === 3), predio: todos.find((l) => l.f === 'Condomínio residencial' && un(l).length === 32) };
       for (const [k, l] of Object.entries(casos)) {
         document.querySelector('#ficha-corpo').textContent = ''; lv.abrirLote(l); await espera(() => document.querySelector('#ficha-corpo .pl-rodape'));
-        const chave = lv.extraDeIndice(l.i).chave, cor = l.f, q = document.querySelector('#ficha .pl-quadro'), nomes = q.querySelectorAll('.pl-bloco').length;
+        const chave = lv.extraDeIndice(l.i).chave, cor = l.f, q = document.querySelector('#ficha .pl-quadro'), conta = () => document.querySelector('#ficha .pl-res')?.textContent, nomes = conta();
         if (k === 'predio') q.querySelector('.pl-janela').click();
         const b = () => q.querySelector('.pl-assoc'); b().click(); await espera(() => nos() === 1);
-        const reg = lv.cadastro.de(chave); out[k] = { aceso: nos(), marcado: b().getAttribute('aria-pressed'), n: reg.ocupantes.filter((o) => o.assoc).length, mesmaCor: l.f === cor, blocos: q.querySelectorAll('.pl-bloco').length === nomes };
+        const reg = lv.cadastro.de(chave); out[k] = { aceso: nos(), marcado: b().getAttribute('aria-pressed'), n: reg.ocupantes.filter((o) => o.assoc).length, mesmaCor: l.f === cor, blocos: conta() === nomes };
         if (k === 'predio') out[k].insc = !!reg.ocupantes[0].insc;
         if (k === 'casa') { lv.mostrar = false; lv.redesenhar(); out.desligada = nos(); lv.mostrar = true; lv.redesenhar(); }
         b().click(); await espera(() => nos() === 0); out[k].apagado = nos() === 0 && !lv.cadastro.de(chave).ocupantes.some((o) => o.assoc);
@@ -561,13 +589,13 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
       const achou = lv.resultados.textContent;
       lv.campo.value = ''; lv._buscar(); bussola.identificar.fechar();
       // 1.28: a ficha do lote é a mesma de toda Goiânia (fichalote.js) e é montada depois das consultas.
-      const fichaPronta = async () => { for (let i = 0; i < 160 && !document.querySelector('#ficha-corpo .coordenadas.fim'); i++) await new Promise((o) => setTimeout(o, 250)); await new Promise((o) => setTimeout(o, 400)); };
+      const fichaPronta = async () => { for (let i = 0; i < 160 && !document.querySelector('#ficha-corpo .pl-rodape'); i++) await new Promise((o) => setTimeout(o, 250)); await new Promise((o) => setTimeout(o, 400)); };
       lv.abrirLote(lv.dados.lotes.find((x) => (lv.empresasDoLote.get(x.i) || []).length)); await fichaPronta();
       const ficha = document.querySelector('#ficha-corpo').textContent;
       // Condomínio: todas as inscrições de IPTU do lote aparecem na ficha, uma embaixo da outra.
       const condo = lv.dados.lotes.find((x) => (lv.unidadesDoLote[x.i] || []).length > 6 && x.f === 'Condomínio residencial');
-      lv.abrirLote(condo); await fichaPronta();
-      const unid = { inscricoes: document.querySelectorAll('#ficha-corpo dl.unidade-vertical').length, titulo: document.querySelector('#ficha-subtitulo').textContent };
+      lv.abrirLote(condo); await fichaPronta(); [...document.querySelectorAll('#ficha-corpo .pl-acao')].find((b) => /^Mostrar as/.test(b.textContent)).click();
+      const unid = { inscricoes: document.querySelectorAll('#ficha-corpo .pl-insc > b').length, titulo: document.querySelector('#ficha-subtitulo').textContent };
       // Edificações 3D dos dois bairros: o mesmo motor das Edificações da cidade, só dentro dos limites.
       lv.opcoes.edificacoes = true; await lv._edificacoes();
       const ed = bussola.edificios;
@@ -636,8 +664,8 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
     assert r["tratou"] and r["titulo"].startswith("Quadra "), r
     assert not r["semResid"] and r["soJA"], r
     assert "262B" in r["achou"], r
-    for parte in ("Morador ou comerciante", "Proprietário", "Classificação do lote", "Levantamento", "Dados do imóvel", "Inscrições de IPTU",
-                  "Cadastro imobiliário", "Inscrição cadastral (CI)", "Latitude, longitude", "Street View", "Polígono"):
+    for parte in ("Responsável pelo lote", "Empresa", "CNPJ", "Cadastro imobiliário", "Inscrição do lote", "IPTU", "Número predial", "Coordenadas",
+                  "Copiar", "Street View", "Editar", "Polígono"):
         assert parte in r["ficha"], (parte, r["ficha"][:300])
     assert "UTM 22S" not in r["ficha"] and "Marcar" not in r["ficha"], r["ficha"][:300]
     u = r["unid"]
@@ -660,9 +688,9 @@ def test_levantamento_lotes_limites_e_ficha(mapa):
     assert r["infra"]["escalas"] == [1, 1, 4.25, 6], r["infra"]["escalas"]
     assert r["infra"]["corPedido"] == "#ff00ff", r["infra"]
     assert r["infra"]["altura"] == 13.5 and r["infra"]["cores"] == {"quadrado": "#9e9e9e", "madeira": "#8d6e63", "trafo": "#ff0000"}, r["infra"]
-    assert [g for g in r["infra"]["grupos"] if g != "Abandonado"] == ["Comercial", "Residencial", "Misto", "Público", "Religioso", "Lote vago", "Não identificado",
+    assert r["infra"]["grupos"] == ["Comercial", "Residencial", "Misto", "Público", "Religioso", "Desocupado", "Não identificado",
         "Ruas e avenidas", "Imóveis públicos", "Praças e áreas verdes", "Bocas de lobo", "Postes", "Edificações em 3D", "Escolas e cursos", "Regiões de visita"], r["infra"]["grupos"]  # mural, 1.99
-    assert "Pedir manutenção (LT-" in r["ficha"], r["ficha"][:200]
+    assert "Pedir manutençãoLT-" in r["ficha"], r["ficha"][:200]
     assert r["hash"], r
 
 
@@ -968,7 +996,7 @@ def test_dados_complementares_no_sobre_e_na_ficha(mapa):
       await new Promise((ok) => setTimeout(ok, 6000));
       const corpo = document.querySelector('#ficha-corpo').textContent;
       return { temCampo, msg, semBotao: !/Ver cadastro imobili/.test(corpo), cadastro: /Cadastro imobiliário/.test(corpo),
-               inscricoes: /Inscrições no lote/.test(corpo), semAviso: /Proprietário/.test(corpo) && !/🔒|senha|[Ll]ibere/.test(corpo) };
+               inscricoes: /Inscrição do lote/.test(corpo), semAviso: /Responsável pelo lote/.test(corpo) && !/🔒|senha|[Ll]ibere/.test(corpo) };
     }""")
     assert r["temCampo"] and "🔒" in r["msg"], r  # 1.33: o Sobre só mostra o estado, sem explicar a senha
     assert r["semBotao"] and r["cadastro"] and r["inscricoes"] and r["semAviso"], r  # 1.98: sem a senha, só fica sem a informação
@@ -1390,8 +1418,8 @@ def test_mural_da_associacao(mapa):
       // marcar liga só para cima: o tipo liga os lotes no mapa e não mexe nos outros tipos
       lv.opcoes.lotes = false; m.grande = 'Misto'; m.atualizar(); $('[data-k="t:Condomínio misto"]').click();
       r.sobe = [lv.opcoes.lotes, nomes(visiveis())];
-      // finalidade nova nos dados ganha ficha própria, antes de "Não identificado"
-      lv.dados.finalidades.push({ nome: 'Abandonado', cor: '#6D4C41', n: 0 }); m.atualizar();
+      // finalidade nova nos dados ganha ficha própria, no fim
+      lv.dados.finalidades.push({ nome: 'Em obra', cor: '#6D4C41', n: 0 }); m.atualizar();
       r.ordem = [...document.querySelectorAll('.mu-ficha')].map((x) => x.dataset.ficha).slice(-2); lv.dados.finalidades.pop();
       m.grande = 'Comercial'; m.todos(true); bussola.abrirPainel('levantamento'); lv.mostrar = false; lv.redesenhar();
       return r;
@@ -1403,7 +1431,7 @@ def test_mural_da_associacao(mapa):
     assert r["limpo"] == r["todos"][0] == r["volta"] and r["rel"][0] > 0 and r["rel"][1] == ["Religioso"], r
     assert r["so"] == ["Institucional / Público"] and r["nenhum"] == 0, r
     assert r["sobe"] == [True, ["Condomínio misto"]], r
-    assert r["ordem"] == ["Abandonado", "Não identificado"], r
+    assert r["ordem"] == ["Não identificado", "Em obra"], r
 
 
 def test_cofre_dos_bairros_na_ficha(navegador, servidor):

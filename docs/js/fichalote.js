@@ -1,12 +1,10 @@
 // Ficha do lote (1.28): a mesma para todos os lotes de Goiânia — clique comum e painel Associação.
 //
-// Desde a 1.98 (desenho aprovado pelo titular), de cima para baixo:
-//   1. etiqueta do tipo do lote, endereço e "Quadra, lote · Bairro · CEP";
-//   2. Quadra (um bloco por imóvel) ou, em condomínio com mais de 4 unidades, Fachada, com o contato do escolhido (painellote.js);
-//   3. Dados do imóvel;
-//   4. Cadastro, em linhas que abrem: proprietário, morador ou comerciante, classificação, cadastro imobiliário, inscrições
-//      de IPTU, numeração predial, levantamento e localização;
-//   5. rodapé fixo: Copiar, Street View, Editar e Polígono.
+// Desde a 1.104 é uma folha só, de cima para baixo, sem nada para abrir ("Ficha corrida", escolhida pelo titular):
+//   1. tipo do lote, endereço (ou nome do condomínio) e quantidade de casas ou ocupantes;
+//   2. em condomínio com mais de 4 unidades, a maquete; depois o responsável pelo lote e as empresas (painellote.js);
+//   3. Cadastro imobiliário: classificação, inscrições de IPTU, numeração predial, levantamento e localização num lugar só;
+//   4. rodapé fixo: Pedir manutenção, Copiar, Street View, Editar e Polígono.
 // Sem a senha do cofre, os campos protegidos ficam sem a informação, sem aviso nem cadeado.
 // O que a pessoa escreve ou corrige fica guardado neste aparelho (por inscrição do lote) — o site é estático.
 import { AREAS } from './mapavetorial.js';
@@ -16,7 +14,7 @@ import { gravacaoAberta, lerDado, gravarDado, quemGrava, repoDoSite } from './gr
 import { CFG } from './config.js';
 import { tipoCondominio } from './geo360.js';
 import { contatosAbertos } from './cadastrolote.js';
-import { quadroDoLote, unidadesDoLote, etiqueta, dadosDoImovel, reais, linhaCadastro, rodape } from './painellote.js';
+import { quadroDoLote, unidadesDoLote, cabecalho, tipoDoLote, reais, cadastroImobiliario, listaQueAbre, rodape } from './painellote.js';
 
 /** Classificação de cada lote (cor no mapa): docs/data/lotes_classificacao.json, público e gravável. */
 let classificacao = null;
@@ -35,18 +33,20 @@ async function gravarClassificacao(chave, valor) {
 }
 
 export const TIPOS_IMOVEL = ['Imóvel residencial', 'Imóvel comercial', 'Misto (residencial e comercial)', 'Igreja', 'Imóvel público',
-  'Praça', 'Escola', 'Condomínio', 'Lote vago', 'Abandonado', 'Em obra', 'Outro'];
+  'Praça', 'Escola', 'Condomínio', 'Desocupado', 'Em obra', 'Outro'];
 
 const t = (v) => String(v ?? '').trim();
 const vazio = (v) => v === null || v === undefined || t(v) === '';
 const cep = (c) => { const d = t(c).replace(/\D/g, ''); return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : t(c); };
 const guardado = (chave, padrao) => { try { const v = localStorage.getItem(chave); return v === null ? padrao : JSON.parse(v); } catch { return padrao; } };
 const guardar = (chave, valor) => { try { localStorage.setItem(chave, JSON.stringify(valor)); } catch { /* sem armazenamento */ } };
+/** Nenhuma ficha cita o Mapa Fácil: o sistema funciona só com os próprios dados. */
+const semFonte = (v) => t(v).replace(/\s*\(Mapa F[aá]cil\)/gi, '').replace(/(do |no )?Mapa F[aá]cil/gi, 'cadastro municipal');
 const maiuscula = (v) => { const x = t(v).toLowerCase(); return x ? x[0].toUpperCase() + x.slice(1) : ''; };
 /** Uso da unidade no cadastro imobiliário: a Prefeitura entrega o código (1 e 2 conferidos com o levantamento); os demais ficam sem nome. */
 const usoDaUnidade = (v) => (/^\d*$/.test(t(v)) ? { 1: 'Residencial', 2: 'Não residencial' }[t(v)] || '' : maiuscula(v));
 /** Cor da etiqueta fora dos bairros da Associação, pelo uso do cadastro. */
-const corDoUso = (f) => (/condom|vertical|horizontal/i.test(f) ? '#2196f3' : /misto/i.test(f) ? '#ffa500' : /n[ãa]o residencial|comerc|servi|ind[úu]stria/i.test(f) ? '#e60000' : /residencial/i.test(f) ? '#53c800' : /vago|territorial|baldio/i.test(f) ? '#111315' : /abandon/i.test(f) ? '#6d4c41' : '#aab0b7');
+const corDoUso = (f) => (/condom|vertical|horizontal/i.test(f) ? '#2196f3' : /misto/i.test(f) ? '#ffa500' : /n[ãa]o residencial|comerc|servi|ind[úu]stria/i.test(f) ? '#e60000' : /residencial/i.test(f) ? '#53c800' : /vago|territorial|baldio|abandon|desocup/i.test(f) ? '#111315' : '#aab0b7');
 const simNao = (v) => (t(v) === '' ? '' : ['1', 'S', 'SIM', 'TRUE'].includes(t(v).toUpperCase()) ? 'Sim' : 'Não');
 
 function dentro(aneis, x, y) {
@@ -155,7 +155,7 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   const numero = [t(u0.nrimovel), t(t0.NUMR_CORRE)].find((x) => /\d/.test(x) && +x !== 0) || (/^\d+$/.test(npos) ? npos : t(u0.nrimovel));
   const ruaNum = [rua.replace(/\s+/g, ' '), numero && numero !== '0' ? numero : ''].filter(Boolean).join(', ');
   const CEP = cep(t0.CEP) || t(extra?.colunas ? extra.valores[extra.colunas.indexOf('CEP')] : '');
-  const bairroCEP = [nb || nomeBairro(t(u0.nmbairro)) || 'Goiânia', CEP && `CEP ${CEP}`];
+  const bairroCEP = [nb || nomeBairro(t(u0.nmbairro)) || 'Goiânia', CEP.replace('-', '\u2011')]; // hífen que não quebra a linha
   ident.titulo(ruaNum || titulo0, [ruaNum && [nq && `Quadra ${nq}`, nl && `${nq ? 'lote' : 'Lote'} ${nl}`].filter(Boolean).join(', '), ...bairroCEP].filter(Boolean).join(' · '));
   const enderecoCompleto = [ruaNum, nq && `Quadra ${nq}`, nl && `Lote ${nl}`, nb, 'Goiânia - GO', CEP && `CEP ${CEP}`].filter(Boolean).join(', ');
 
@@ -188,159 +188,83 @@ export async function fichaLote(ident, { lote, quadra, bairro, ponto, extra = nu
   const edificio = t(cond?.n) || t(u0.nmedificio) || t(a.nm_cond) || t(col('Edifício / condomínio')); // nome oficial 2024-2025 primeiro
   const tipoFora = ehCond ? tipoCondominio(cond) || 'Condomínio' : soUso.length > 1 ? 'Misto' : soUso[0] || '';
   const comCadastro = !!(extra?.colunas && lev?.cadastro);
-  const donos = liberado && cofreDisponivel() ? trib : [];
+  const fachadaNome = ehCond && edificio && unidadesL.length > 4;
+  if (fachadaNome) ident.titulo(edificio, [ruaNum, [nq && `Quadra ${nq}`, nl && `${nq ? 'lote' : 'Lote'} ${nl}`].filter(Boolean).join(', '), ...bairroCEP].filter(Boolean).join(' · '));
+  // proprietário (cadastro tributário, com o cofre), com as correções guardadas
+  const chaveP = `bussola:lote-prop:${chaveLote}`, ajustes = { ...guardado(chaveP, {}), ...(noBanco?.proprietario || {}) };
+  const donos = (liberado && cofreDisponivel() ? trib : []).map((p, k) => ({ ...p, ...Object.fromEntries(['PROPRIETAR', 'CPF_CNPJ', 'RG', 'TELEFONE'].filter((c) => `${k}:${c}` in ajustes).map((c) => [c, ajustes[`${k}:${c}`]])), _k: k }));
+  // anotações escritas antes da ficha corrida e, fora dos bairros da Associação, as de agora
+  const nota = (campo, rotulo) => ({ valor: () => (liberado ? t(noBanco?.[campo] ?? guardado(`bussola:lote-${campo}:${chaveLote}`, '')) : ''),
+    salvar: (v) => { guardar(`bussola:lote-${campo}:${chaveLote}`, v); if (noBanco) noBanco[campo] = v; salvar(campo, v, rotulo); } });
+  let tipoEscolhido = atual;
+  const notaTipo = { valor: () => tipoEscolhido, opcoes: (lev?.dados?.finalidades || TIPOS_IMOVEL.map((nome) => ({ nome }))).map((f) => f.nome), salvar: (v) => {
+    tipoEscolhido = v; guardar(`bussola:lote-tipo:${chaveLote}`, v); marcarTipo();
+    if (gravacaoAberta()) gravarClassificacao(chaveClass, v).then(() => lev?.aplicarClassificacao?.({ [chaveClass]: v }), () => {});
+  } };
   const quadro = quadroDoLote({ cadastro: comCadastro ? lev.cadastro : null, chave: extra?.chave || '', extra, unidades: unidadesL, condominio: ehCond, nome: edificio, ci,
-    finalidade: atual || tipoFora, cor: corDa(atual) || corDoUso(atual || tipoFora),
-    donos, ocupantes: extra ? null : ativ.slice(0, 60).map((x) => ({ tipo: 'comercial', loja: t(x.NM_FANT) || t(x.NM_SOCIAL), un: t(x.END_COMP), area: t(x.NM_ATIV1), sub: '', tel: '' })),
-    aoSalvar: () => { lev.aplicarCadastro(); marcarTipo(); } });
-  const marcarTipo = () => { const f = (comCadastro && quadro.finalidade()) || atual || tipoFora; etiqueta(ident.caixa, f, corDa(f) || corDoUso(f)); };
+    finalidade: atual || tipoFora, cor: corDa(atual) || corDoUso(atual || tipoFora), donos,
+    ocupantes: extra ? null : ativ.slice(0, 60).map((x) => ({ tipo: 'comercial', loja: t(x.NM_FANT) || t(x.NM_SOCIAL), un: t(x.END_COMP), area: t(x.NM_ATIV1), sub: '', tel: '' })),
+    levantados: liberado ? ['Nomes no levantamento', 'Contatos do levantamento', 'Telefones do levantamento'].map((c) => t(col(c))) : [],
+    notas: { tipo: comCadastro ? null : notaTipo, morador: liberado ? nota('morador', 'Morador ou comerciante') : null, empresa: liberado ? nota('empresa', 'Informações da empresa') : null },
+    aoSalvar: () => { lev.aplicarCadastro(); marcarTipo(); },
+    aoSalvarDono: (grupo, v) => { for (const d of grupo) for (const [c, x] of Object.entries(v)) { if (x !== t(d[c])) { ajustes[`${d._k}:${c}`] = x; d[c] = x; } } guardar(chaveP, ajustes); salvar('proprietario', ajustes, 'Proprietário'); } });
+  const marcarTipo = () => { const f = (comCadastro && quadro.finalidade()) || tipoEscolhido || tipoFora; cabecalho(ident.caixa, tipoDoLote(f), corDa(f) || corDoUso(f), quadro.resumo()); };
   marcarTipo();
   if (comCadastro) lev.estrelas?.ver(extra.chave); // a estrela do lote aberto aparece também com a Associação desligada
   ident.corpo.append(quadro);
 
-  // 3. Dados do imóvel: o cadastro imobiliário é a fonte principal; o levantamento completa
-  const m2 = (v) => (Number(v) > 0 ? `${fmtNum(Math.round(Number(v)))} m²` : '');
+  // 3. Cadastro imobiliário: a Prefeitura é a fonte principal; o levantamento completa. Nada do que já está acima se repete.
+  const m2 = (v) => (Number(v) > 0 ? `${fmtNum(Number(v), Number(v) % 1 ? 1 : 0)}\u00a0m²` : '');
+  const fmt = (v) => (typeof v === 'number' ? fmtNum(v, v % 1 ? 1 : 0) : String(v));
   const venal = us.reduce((s, u) => s + (Number(u.vlvenal) || 0), 0) || Number(col('Valor venal total (R$)')) || 0;
   const frente = Number(u0.areatest) || Number(col('Testada (m)')) || 0;
-  const dados = dadosDoImovel([['Terreno', m2(u0.areaterr) || m2(col('Área do terreno (m²)'))], ['Edificada', m2(u0.areattedif) || m2(col('Área edificada total (m²)'))],
-    ['Pavimentos', col('Pavimentos (conferido)') || col('Pavimentos') || t(u0.nrpaviment)], ['Frente', frente ? `${fmtNum(frente, frente % 1 ? 1 : 0)} m` : ''],
-    ['Unidades', unidadesL.length || us.length], ['Valor venal', reais(venal)]]);
-  if (dados) ident.corpo.append(dados);
-
-  // 4. Cadastro
-  const cadastro = el('section', { class: 'pl-cadastro' }, el('h3', {}, 'Cadastro'));
-  ident.corpo.append(cadastro);
-  const linha = (titulo, valor, opcoes) => { const l = linhaCadastro(titulo, valor, opcoes); cadastro.append(l.no); return l; };
-  const caixaEditavel = (rotulo, campo, inicial) => {
-    const chaveL = `bussola:lote-${campo}:${chaveLote}`;
-    const area = el('textarea', { class: 'campo area caixa-lote', rows: 5, readonly: true, 'aria-label': rotulo }, noBanco?.[campo] ?? guardado(chaveL, null) ?? inicial);
-    const editar = el('button', { class: 'botao-texto', onclick: () => { area.readOnly = false; area.focus(); } }, 'Editar');
-    const salvarB = el('button', { class: 'botao', onclick: () => { area.readOnly = true; guardar(chaveL, area.value); salvar(campo, area.value, rotulo); } }, 'Salvar');
-    return el('div', { class: 'caixa-editavel' }, el('h4', { class: 'subtitulo' }, rotulo), area, el('div', { class: 'linha-botoes centro' }, editar, salvarB));
-  };
-  const chaveP = `bussola:lote-prop:${chaveLote}`;
-  const ajustes = { ...guardado(chaveP, {}), ...(noBanco?.proprietario || {}) };
-  const nomeDono = donos.length ? t(ajustes['0:PROPRIETAR'] ?? donos[0].PROPRIETAR) : '';
-  const lP = linha('Proprietário', donos.length > 1 ? `${nomeDono} e mais ${donos.length - 1}` : nomeDono, { abre: donos.length > 0 });
-  // Proprietário (cadastro tributário, cifrado): editável depois de liberado
-  const campos = [['PROPRIETAR', 'Nome'], ['CPF_CNPJ', 'CPF/CNPJ'], ['RG', 'RG'], ['TELEFONE', 'Telefone']];
-  donos.slice(0, 300).forEach((p, k) => {
-    if (donos.length > 1) lP.corpo.append(el('small', { class: 'nota' }, `Inscrição ${t(p.INSCRICAO) || k + 1}${t(p.COMPLEMENT) ? ` · ${t(p.COMPLEMENT)}` : ''}`));
-    for (const [c, rotulo] of campos) {
-      const kk = `${k}:${c}`;
-      lP.corpo.append(el('label', { class: 'rotulo-faixa bloco' }, el('span', {}, rotulo), el('input', { class: 'campo', value: ajustes[kk] ?? t(p[c]), 'aria-label': rotulo,
-        onchange: (e) => { ajustes[kk] = e.target.value; guardar(chaveP, ajustes); salvar('proprietario', ajustes, 'Proprietário'); } })));
-    }
-  });
-  const lM = linha('Morador ou comerciante', '', { abre: liberado });
-  if (liberado) {
-    const linhasM = [];
-    for (const nome of ['Nomes no levantamento', 'Contatos do levantamento', 'Telefones do levantamento']) if (!vazio(col(nome))) linhasM.push(t(col(nome)));
-    for (const e of extra?.empresas || []) linhasM.push([e['Nome fantasia'] || e['Razão social'], e.CNPJ && `CNPJ ${e.CNPJ}`, e.Telefone, e['E-mail']].filter(Boolean).join(' · '));
-    for (const x of ativ) linhasM.push([t(x.NM_FANT) || t(x.NM_SOCIAL), t(x.NM_ATIV1)].filter(Boolean).join(' · '));
-    lM.corpo.append(caixaEditavel('Morador ou comerciante', 'morador', noBanco?.texto ?? [...new Set(linhasM)].join('\n')));
+  const exagero = ident.globo.cena.verticalExaggeration || 1;
+  const google = (extra?.google?.linhas || []).map((g) => { const c = (nome) => t(g[extra.google.colunas.indexOf(nome)]), nome = [c('Estabelecimento (Google Maps)'), c('Tipo no Google')].filter(Boolean).join(' · ');
+    return c('Link') ? el('a', { href: c('Link'), target: '_blank', rel: 'noopener' }, nome) : el('span', {}, nome); });
+  const imob = cadastroImobiliario([
+    ['Inscrição do lote', ci], ['IPTU', us.length === 1 ? t(u0.nrinscr) : us.length ? `${fmtNum(us.length)} inscrições` : ''],
+    ['Número predial', /\d/.test(npos) ? npos : numero && numero !== '0' ? numero : ''],
+    ['Edifício', fachadaNome ? '' : edificio], ['Uso', soUso.join(' e ')], ['Subtipo', t(col('Subtipo'))],
+    ['Condomínio', tipoCondominio(cond) || t(col('Tipo de condomínio')) || (simNao(a.in_cond) === 'Sim' ? 'Sim' : '')],
+    ['Unidades', t(col('Unidades por tipo (cadastro)')) || (unidadesL.length > 1 ? fmtNum(unidadesL.length) : '')], ['Vagas de garagem', col('Vagas de garagem')],
+    ['Terreno', m2(u0.areaterr) || m2(col('Área do terreno (m²)'))], ['Edificada', m2(u0.areattedif) || m2(col('Área edificada total (m²)'))],
+    ['Pavimentos (IPTU)', t(u0.nrpaviment) || col('Pavimentos')], // só os declarados à Prefeitura
+    ['Frente', frente ? `${fmtNum(frente, frente % 1 ? 1 : 0)} m` : ''], ['Frentes do lote', Number(u0.nrfrenter) > 1 ? fmtNum(u0.nrfrenter) : ''], ['Valor venal', reais(venal)],
+    ['Loteamento', [t(t0.LOTEAMENTO), t(t0.QD_LOTEAME) && `Qd. ${t(t0.QD_LOTEAME)}`, t(t0.LT_LOTEAME) && `Lt. ${t(t0.LT_LOTEAME)}`].filter(Boolean).join(' · ')],
+    ['Cartório', t(a.in_cart) || t(col('Cartório'))], ['Vistoriado', simNao(a.in_vist)], ['Zona eleitoral', col('Zona eleitoral')], ['Conselho Tutelar', col('Conselho Tutelar — região')],
+    ['Atividades na Prefeitura', col('Atividades no cadastro municipal')], ['Área pública', col('Área pública no lote')], ['Google Maps', google.length ? listaQueAbre(google, 4, `Mostrar os ${google.length}`) : ''],
+    ['Atualizado em', col('Última alteração do cadastro')],
+    ['Coordenadas', ponto ? el('span', { class: 'coordenadas-lote' }, fmtGraus(ponto.lat, ponto.lon)) : ''], ['Altitude', ponto && ident.globo.relevoAtivo && Number.isFinite(ponto.alt) ? `${fmtNum(ponto.alt / exagero)} m` : '']]);
+  ident.corpo.append(imob.no);
+  if (us.length > 1) { // as inscrições do lote, uma por linha
+    const donoDa = new Map(donos.map((d) => [t(d.INSCRICAO).replace(/\D/g, ''), t(d.PROPRIETAR)]));
+    imob.corpo.append(el('h4', { class: 'pl-sub' }, 'Inscrições de IPTU'), listaQueAbre(us.slice(0, 1000).map((u) => el('p', { class: 'pl-insc' }, el('b', {}, t(u.nrinscr)),
+      [t(u.incompl), m2(u.areaedif), reais(Number(u.vlvenal)), donoDa.get(t(u.nrinscr).replace(/\D/g, ''))].filter(Boolean).map((x) => ` · ${x}`).join(''))), 3, `Mostrar as ${fmtNum(us.length)} inscrições`));
   }
-
-  // 4. Classificação do lote e edição: o que funciona hoje no imóvel, o cadastro de base e as informações da empresa
-  const l4 = linha('Classificação do lote', atual), s4 = l4.corpo;
-  const finalidades = window.bussola?.levantamento?.dados?.finalidades || TIPOS_IMOVEL.map((nome) => ({ nome }));
-  const empresasHoje = [...new Set([...(extra?.empresas || []).map((e) => e['Nome fantasia'] || e['Razão social']), ...ativ.map((x) => t(x.NM_FANT) || t(x.NM_SOCIAL))].filter(Boolean))];
-  const atual4 = [];
-  const add4 = (r, v) => { if (!vazio(v)) atual4.push([r, String(v)]); };
-  add4('Empresa em funcionamento', empresasHoje.join('; '));
-  add4('Atividade', [...new Set([...(extra?.empresas || []).map((e) => e['Descrição do CNAE']), ...ativ.map((x) => t(x.NM_ATIV1))].filter(Boolean))].join('; '));
-  add4('Cadastro de base (Associação)', [t(extra?.finalidade), t(col('Subtipo'))].filter(Boolean).join(' · '));
-  add4('Uso no cadastro imobiliário', [...new Set(us.map((u) => usoDaUnidade(u.uso)).filter(Boolean))].join('; '));
-  if (atual4.length) s4.append(ident.tabela(atual4));
-  const sel = el('select', { class: 'campo', 'aria-label': 'Classificação do lote' },
-    el('option', { value: '' }, '— classificação do lote —'), ...finalidades.map((f) => el('option', { value: f.nome, selected: f.nome === atual }, f.nome)));
-  sel.addEventListener('change', () => {
-    guardar(`bussola:lote-tipo:${chaveLote}`, sel.value); l4.valor(sel.value);
-    if (!gravacaoAberta()) return;
-    gravarClassificacao(chaveClass, sel.value).then(() => window.bussola?.levantamento?.aplicarClassificacao?.({ [chaveClass]: sel.value }), () => {});
-  });
-  s4.append(el('label', { class: 'rotulo-faixa bloco' }, el('span', {}, 'Classificação (cor do lote no mapa)'), sel));
-  if (liberado) s4.append(caixaEditavel('Informações da empresa', 'empresa', ''));
-
-  // 6. Cadastro imobiliário e dados complementares (lote, quadra, bairro, cadastro e levantamento unificados)
-  const s6 = linha('Cadastro imobiliário', 'Só leitura').corpo;
-  const linhas = [];
-  const por = new Set();
-  const add = (rotulo, valor) => { if (vazio(valor) || por.has(rotulo)) return; por.add(rotulo); linhas.push([rotulo, String(valor)]); };
-  add('Inscrição cadastral (CI)', ci);
-  add('Endereço', ruaNum);
-  add('Quadra', nq || t(u0.nrquadra));
-  add('Lote', nl || t(u0.nrlote));
-  add('Bairro', nb || nomeBairro(t(u0.nmbairro)));
-  add('CEP', CEP);
-  add('Edifício / condomínio', edificio);
-  add('Cartório', t(a.in_cart));
-  add('Vistoriado', simNao(a.in_vist));
-  add('Condomínio horizontal', cond?.cl ? (cond.cl === 'H' ? 'Sim' : 'Não') : simNao(a.in_cond));
-  add('Tipo de condomínio', tipoCondominio(cond)); // sentido comum: vertical = prédio (1.90)
-  add('Inscrições no lote', us.length ? fmtNum(us.length) : '');
-  add('Área do terreno', u0.areaterr ? `${fmtNum(u0.areaterr, 2)} m²` : '');
-  add('Área total edificada', u0.areattedif ? `${fmtNum(u0.areattedif, 2)} m²` : '');
-  add('Pavimentos', u0.nrpaviment || '');
-  add('Testada (frente)', Number(u0.areatest) ? `${fmtNum(u0.areatest, 2)} m` : '');
-  add('Frentes do lote', Number(u0.nrfrenter) ? fmtNum(u0.nrfrenter) : '');
-  add('Loteamento', [t(t0.LOTEAMENTO), t(t0.QD_LOTEAME) && `Qd. ${t(t0.QD_LOTEAME)}`, t(t0.LT_LOTEAME) && `Lt. ${t(t0.LT_LOTEAME)}`].filter(Boolean).join(' · '));
-  s6.append(ident.tabela(linhas));
-  if (us.length) {
-    linha('Inscrições de IPTU', fmtNum(us.length)).corpo.append(...us.slice(0, 1000).map((u) => el('dl', { class: 'atributos unidade-vertical' },
-      el('dt', {}, 'Inscrição'), el('dd', {}, t(u.nrinscr)),
-      el('dt', {}, 'Complemento'), el('dd', {}, t(u.incompl) || '—'),
-      el('dt', {}, 'Área edificada'), el('dd', {}, u.areaedif ? `${fmtNum(u.areaedif, 2)} m²` : '—'),
-      el('dt', {}, 'Valor venal'), el('dd', {}, u.vlvenal ? `R$ ${fmtNum(u.vlvenal, 2)}` : '—'))));
-  }
-  if (a.id) ident._anexos(t(a.id), s6);
-  // Numeração Predial Oficial do lote (1.55): todos os números, do mais baixo ao mais alto; em vermelho os que fogem
-  // da sequência da rua (comparados com os lotes vizinhos do mesmo logradouro e do mesmo lado).
-  const lN = ext ? linha('Numeração predial', '') : null;
-  if (lN) numeracaoPredial(cons, lote, ext).then((lista) => {
-    if (n !== ident.pedido) return;
-    if (!lista.length) { lN.no.remove(); return; }
-    const validos = lista.filter((x) => !x.retirado), retirados = lista.filter((x) => x.retirado);
-    lN.valor(validos.slice(0, 4).map((x) => x.n).join(', ') + (validos.length > 4 ? '…' : ''));
-    lN.corpo.append(el('h4', { class: 'subtitulo' }, `Numeração Predial Oficial (${validos.length})`),
-      el('p', { class: 'numeros-prediais' }, ...validos.flatMap((x, i) => [i ? ', ' : '', el('span', { class: x.fora ? 'fora-sequencia' : '', title: x.fora ? 'Fora da sequência dos lotes vizinhos' : '' }, x.n)])));
-    if (retirados.length) lN.corpo.append(el('p', { class: 'numeros-prediais' }, el('span', { class: 'fora-sequencia' }, `Retirados por estarem fora da sequência da rua: ${retirados.map((x) => x.n).join(', ')}`)));
-  }).catch(() => lN.no.remove());
-
-  // 6b. Levantamento da Associação (Earth): todas as descrições do lote, as unidades, empresas, Google e condomínio
+  // o que o levantamento traz além disso: de onde veio a informação e como foi conferida
   if (extra?.colunas) {
-    const s7 = linha('Levantamento', 'Associação').corpo;
-    const fora = new Set(['Alvarás municipais', 'Local de votação mais próximo (2026)', 'Distância ao local (m)',
-      'Conselho Tutelar 2023 — situação do local', 'Conselho Tutelar — onde votou', 'ID do lote (Mapa Fácil)']);
-    // nomes e contatos: só com a senha do cofre; sem ela, ficam fora
-    const pessoais = /^(Nomes|Contatos|Telefones) (no|do) levantamento$|^Telefone$|^E-mail$|^S[óo]cios/;
-    const mostra = (c) => liberado || !pessoais.test(c);
-    const fmt = (v) => (typeof v === 'number' ? fmtNum(v) : String(v));
-    s7.append(ident.tabela(extra.colunas.map((c, k) => [c, extra.valores[k]]).filter(([c, v]) => !fora.has(c) && mostra(c) && !vazio(v)).map(([c, v]) => [c, fmt(v)])));
-    const tabela = (titulo, cols, linhasT) => {
-      if (!linhasT?.length) return;
-      s7.append(el('h4', { class: 'subtitulo' }, `${titulo} (${linhasT.length})`), ...linhasT.slice(0, 300).map((r) => el('dl', { class: 'atributos unidade-vertical' },
-        ...cols.flatMap((c, k) => (vazio(r[k]) || !mostra(c) ? [] : [el('dt', {}, c), el('dd', {}, fmt(r[k]))])))));
-    };
-    tabela('Unidades', extra.unidades?.colunas || [], extra.unidades?.linhas);
-    tabela('Empresas', extra.empresasCols || [], extra.empresasLinhas);
-    tabela('Google Maps', extra.google?.colunas || [], extra.google?.linhas);
-    tabela('Condomínio', extra.condominio?.colunas || [], extra.condominio?.linhas);
+    const fora = /^(Bairro|Quadra|Lote|Inscrição do lote|Endereço|Finalidade|Subtipo|Área do comércio|CNPJs ativos|Empresas|Unidades|Unid\.|Pavimentos|Altura 3D|Base dos pavimentos|Conferência de pavimentos|Edifício|Área do terreno|Área edificada|Alvarás|Google Maps|Nomes no|Contatos do|Telefones do|Área pública|Local de votação|Zona eleitoral|Distância ao local|Conselho Tutelar|ID do lote|Código para|Tipo de condomínio|CEP|Números prediais|Valor venal|Testada|Última alteração|Vagas|Cartório|Atividades no)/;
+    const mais = extra.colunas.map((c, k) => [c, extra.valores[k]]).filter(([c, v]) => !fora.test(c) && !vazio(v) && v !== 0 && t(v) !== edificio).map(([c, v]) => [semFonte(c), semFonte(fmt(v))]).filter(([, v]) => v !== 'Com cadastro');
+    const cc = extra.condominio?.colunas || []; for (const l of extra.condominio?.linhas || []) for (const c of ['Nome no Google Maps', 'Endereço no Google Maps']) { const v = l[cc.indexOf(c)]; if (!vazio(v)) mais.push([c, t(v)]); }
+    const vistos = new Set(), unicos = mais.filter(([, v]) => !vistos.has(v) && vistos.add(v)); // a mesma frase em dois campos sai uma vez
+    if (unicos.length) imob.corpo.append(listaQueAbre(unicos.map(([c, v]) => el('p', { class: 'pl-insc' }, `${c}: `, el('span', {}, v))), 0, 'Mostrar a origem das informações'));
   }
+  if (a.id) ident._anexos(t(a.id), imob.corpo);
+  // Numeração Predial Oficial do lote (1.55): do mais baixo ao mais alto; em vermelho os que fogem da sequência da rua
+  // (comparados com os lotes vizinhos do mesmo logradouro e do mesmo lado).
+  if (ext) numeracaoPredial(cons, lote, ext).then((lista) => {
+    if (n !== ident.pedido || !lista.length) return;
+    const validos = lista.filter((x) => !x.retirado), retirados = lista.filter((x) => x.retirado), no = el('span', { class: 'numeros-prediais' });
+    no.append(...validos.flatMap((x, i) => [i ? ', ' : '', el('span', { class: x.fora ? 'fora-sequencia' : '', title: x.fora ? 'Fora da sequência dos lotes vizinhos' : '' }, x.n)]));
+    if (retirados.length) no.append(el('span', { class: 'fora-sequencia' }, `${validos.length ? ' · ' : ''}fora da sequência da rua: ${retirados.map((x) => x.n).join(', ')}`));
+    imob.por('Número predial', no);
+  }).catch(() => {});
 
-  // 7. Localização: latitude, longitude e altitude do terreno
-  if (ponto) {
-    const exagero = ident.globo.cena.verticalExaggeration || 1;
-    const alt = ident.globo.relevoAtivo && Number.isFinite(ponto.alt) ? `${fmtNum(ponto.alt / exagero)} m` : '';
-    linha('Localização', alt).corpo.append(el('div', { class: 'coordenadas fim' },
-      el('div', {}, el('small', {}, 'Latitude, longitude'), el('span', {}, fmtGraus(ponto.lat, ponto.lon))),
-      el('div', {}, el('small', {}, 'Altitude do terreno'), el('span', {}, alt || '—'))));
-  }
-
-  // Rodapé fixo
+  // 4. Rodapé fixo
+  const codigo = t(col('Código para manutenção'));
   ident.corpo.append(rodape([
     ['copiar', 'Copiar', () => navigator.clipboard?.writeText(enderecoCompleto).then(() => aviso('Endereço copiado.'), () => aviso('Não foi possível copiar.', 'alerta'))],
     ['rua', 'Street View', ponto && `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ponto.lat},${ponto.lon}`],
-    ['editar', 'Editar', () => { if (comCadastro) quadro.editar(); else { l4.no.open = true; l4.no.scrollIntoView({ block: 'nearest' }); } }],
-    ['poligono', 'Polígono', aoEditarPoligono]]));
+    ['editar', 'Editar', () => quadro.editar()],
+    ['poligono', 'Polígono', aoEditarPoligono]], codigo ? lev?._manutencao?.(codigo, { rodape: true }) : null));
 }

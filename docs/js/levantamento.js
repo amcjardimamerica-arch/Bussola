@@ -47,6 +47,9 @@ const comAlfa = (hex, a) => {
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
 };
 
+/** Vago e abandonado viraram um tipo só (1.104). */
+const semVago = (f) => (f === 'Lote vago' || f === 'Abandonado' ? 'Desocupado' : f);
+
 export class Levantamento {
   constructor({ globo, identificar, raiz, sessao }) {
     this.sessao = sessao || { login: '' };
@@ -66,8 +69,8 @@ export class Levantamento {
     const salvo = memoria.ler('bussola:levantamento', {});
     this.opcoes = { limites: true, oficiais: false, lotes: true, imoveis: false, verdes: false, escolas: false, ruas: false, edificacoes: false, eleicao: '', grupos: {}, bocas: false, postes: false, bairros: [true, true], ...salvo.opcoes };
     this.opcoes.escolasFiltro ||= { publica: true, particular: true, infantil: true, fundamental: true, medio: true, superior: true, aulas: true };
-    this.ocultas = new Set(salvo.ocultas || []);
-    this.piscam = new Set(salvo.piscam || []); // finalidades com a cor intermitente (1.91)
+    this.ocultas = new Set((salvo.ocultas || []).map(semVago));
+    this.piscam = new Set((salvo.piscam || []).map(semVago)); // finalidades com a cor intermitente (1.91)
     this.aoMudar = () => {};
     this._montar();
   }
@@ -168,8 +171,11 @@ export class Levantamento {
       for (const lim of d.limites) lim.aneisLL = lim.aneis.map(decodificarAnel);
       this.lotesEleitorais = (await lotesEleitorais)?.lotes || {};
       // 1.50: lote público construído (saúde, educação e demais) no amarelo #FFFF00 do sistema
-      // 1.91: lote vago em preto, como os Vazios Urbanos, e não identificado em branco
-      const CORES = { 'Institucional / Público': '#FFFF00', 'Lote vago': '#000000', 'Não identificado': '#FFFFFF' };
+      // 1.91: lote desocupado em preto, como os Vazios Urbanos, e não identificado em branco
+      // 1.104: vago e abandonado são um tipo só, "Desocupado"; o que a base sabia fica no subtipo do lote
+      for (const l of d.lotes) l.f = semVago(l.f);
+      d.finalidades = d.finalidades.filter((f) => f.nome !== 'Abandonado').map((f) => ({ ...f, nome: semVago(f.nome) }));
+      const CORES = { 'Institucional / Público': '#FFFF00', Desocupado: '#000000', 'Não identificado': '#FFFFFF' };
       for (const f of d.finalidades) if (CORES[f.nome]) f.cor = CORES[f.nome];
       this.cor = Object.fromEntries(d.finalidades.map((f) => [f.nome, f.cor]));
       // Classificação alterada pela Associação (data/lotes_classificacao.json): troca a finalidade (e a cor) do lote.
@@ -402,7 +408,7 @@ export class Levantamento {
     if (!d?.lotes || !mapa) return;
     let mudou = false;
     for (const l of d.lotes) {
-      const nova = mapa[`${d.bairros[l.b]}|${l.q}|${l.l}`];
+      const nova = semVago(mapa[`${d.bairros[l.b]}|${l.q}|${l.l}`]);
       if (nova && this.cor?.[nova] && l.f !== nova) { l.f = nova; l.fBase = nova; mudou = true; }
     }
     if (mudou) this.aplicarCadastro(true);
@@ -449,7 +455,7 @@ export class Levantamento {
       clearInterval(this._tPisca); if (this.camadaPisca) { camadas.remove(this.camadaPisca, true); this.camadaPisca = null; }
       const corEscola = new Map(escolas.filter((e) => e.i.lote).map((e) => [e.i.lote.i, e.cor]));
       const base = assinaturaLotes && this.opcoes.lotes ? this._lotesVisiveis() : [];
-      const lotes = base.map((l) => ({ aneis: l.m, ext: l.ext, centro: l.centro, nm: l.l, q: l.q, cor: comAlfa(corEscola.get(l.i) || this.cor[l.f] || '#9aa3ad', corEscola.has(l.i) || l.f === 'Lote vago' ? 0.75 : 0.5), pisca: this.piscam.has(l.f) && !corEscola.has(l.i) }));
+      const lotes = base.map((l) => ({ aneis: l.m, ext: l.ext, centro: l.centro, nm: l.l, q: l.q, cor: comAlfa(corEscola.get(l.i) || this.cor[l.f] || '#9aa3ad', corEscola.has(l.i) || l.f === 'Desocupado' ? 0.75 : 0.5), pisca: this.piscam.has(l.f) && !corEscola.has(l.i) }));
       const vistos = new Set(base.map((l) => l.i));
       for (const e of escolas) {
         if (e.i.lote && !vistos.has(e.i.lote.i)) {          // lote da escola com "Lotes por finalidade" desligado
@@ -883,9 +889,6 @@ export class Levantamento {
       quadra: { nm_qdr: String(l.q) }, bairro: d.bairros[l.b], ponto, extra: this.extraDeIndice(l.i),
       aoEditarPoligono: id.acoes.editarPoligono ? () => id.acoes.editarPoligono({ aneis: l.aneis, quadra: l.q, lote: l.l, bairro: d.bairros[l.b], ci,
         id: String(l.v[cl.indexOf('ID do lote (Mapa Fácil)')] || '') }) : null,
-    }).then(() => {
-      const m = this._manutencao(l.v[cl.indexOf('Código para manutenção')]);
-      if (m) id.corpo.insertBefore(el('div', { class: 'linha-botoes' }, m), id.corpo.querySelector('.pl-rodape'));
     });
     if (voar) this.globo.voarPara({ lon: c[0], lat: c[1], distancia: 350, inclinacao: -60 });
   }
@@ -955,7 +958,7 @@ export class Levantamento {
     const sigla = String(codigo).split('-')[0];
     const bairro = { JA: 'Jardim América', NS: 'Nova Suíça' }[String(codigo).split('-')[1]] || '';
     return botaoManutencao({ codigo, tipo: TIPOS[sigla] || 'Outro', titulo: extra.titulo || codigo, bairro: extra.bairro || bairro,
-      local: extra.local || '', lon: extra.lon ?? '', lat: extra.lat ?? '' }, { aoMudar: () => { this._contarPedidos(); if (sigla === 'BL') this._atualizarBocas(); } });
+      local: extra.local || '', lon: extra.lon ?? '', lat: extra.lat ?? '' }, { rodape: extra.rodape, aoMudar: () => { this._contarPedidos(); if (sigla === 'BL') this._atualizarBocas(); } });
   }
 
   _contarPedidos() {

@@ -18,7 +18,7 @@ class Janela {
     document.body.append(this.caixa);
     this.acoes = {};
   }
-  titulo(t, s) { this.caixa.querySelector('.pl-tag')?.remove(); this.tit.textContent = t; if (s !== undefined) this.sub.textContent = s; }
+  titulo(t, s) { this.caixa.querySelectorAll('.pl-tag, .pl-res').forEach((x) => x.remove()); this.tit.textContent = t; if (s !== undefined) this.sub.textContent = s; }
   secao(titulo, { aberto = false, classe = '' } = {}) {
     const c = el('div', { class: 'secao-corpo' });
     this.corpo.append(el('details', { class: `secao ${classe}`, open: aberto }, el('summary', {}, titulo), c));
