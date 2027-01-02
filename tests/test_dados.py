@@ -1,8 +1,10 @@
 """Confere os arquivos de docs/data (sem rede): é o contrato entre o extrator e o mapa."""
 from __future__ import annotations
 
+import gzip
 import json
 import math
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -481,3 +483,14 @@ def test_um_registro_por_lote():
     assert lote_unico.quadra_e_lotes("QUADRA 31;LOTE 12;CASA 03") == ("31", ["12"])
     assert lote_unico.quadra_e_lotes("QD.14-A LT.05 SL.03") == ("14A", ["5"])
     assert lote_unico.quadra_e_lotes("QUADRA605 LOTE 01 E 02") == ("605", ["1", "2"])
+
+
+def test_so_cnpj_ativo_nos_dois_bairros():
+    """Todo CNPJ do Jardim América e do Nova Suíça foi conferido na Receita Federal; quem não está ativo saiu de todas as tabelas."""
+    r = json.loads((DOCS.parent / "scripts/dados/bairros/cnpj_validacao.json").read_text(encoding="utf-8")); c = r["contagem"]
+    assert r["conferidos"] == c["ativa"] + sum(c.get(x, 0) for x in ("baixada", "suspensa", "inapta", "nula", "sem registro na base"))
+    d = json.loads((DOCS / "data/levantamento-detalhes.json").read_text(encoding="utf-8")); texto = json.dumps(d)
+    n = len(d["empresas"]["linhas"]) + len(d["empresas_sem_lote"]["linhas"])
+    assert r["excluidos"] and n == r["conferidos"] - len(r["excluidos"]) and not [x for x in r["excluidos"] if x in texto]
+    sai = {re.sub(r"\D", "", x) for x, s in r["excluidos"].items() if "desde" in s}
+    assert not [e[1] for a in (DOCS / "data/empresas").glob("*.json.gz") for e in json.loads(gzip.decompress(a.read_bytes())) if e[1] in sai]

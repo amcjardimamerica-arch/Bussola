@@ -1,11 +1,12 @@
 """Banco de dados do bairro: junta ao levantamento do Jardim América e do Nova Suíça o que os outros cadastros trazem de cada lote.
 
-    python scripts/banco_bairros.py <levantamento-completo.json[.gz]> <pessoas.json>
+    python scripts/banco_bairros.py <levantamento-completo.json[.gz]> <pessoas.json> <validacao.json>
 
 Lê o levantamento completo, que fica fora do repositório. Grava aqui só a parte aberta (scripts/dados/levantamento.json, núcleo
 e detalhes) e, em <pessoas.json>, também fora do repositório, os dados de pessoas: nomes, contatos e telefones do levantamento,
 telefone, e-mail e sócios das empresas e a identificação de empresário individual. Esse arquivo vai para o cofre com
 scripts/cofre_gravar.py e o sistema o junta às mesmas colunas quando o cofre está aberto (docs/js/cofre-bairros.js).
+<validacao.json> vem de validar_cnpj.py (fora do repositório) e diz quais CNPJs saem por não estarem ativos.
 O proprietário continua nos arquivos do cofre de cada camada.
 """
 from __future__ import annotations
@@ -118,10 +119,11 @@ def separar(d):
     return p
 
 
-def main(completo, saida_pessoas):
-    for x in (completo, saida_pessoas):
+def main(completo, saida_pessoas, validacao):
+    for x in (completo, saida_pessoas, validacao):
         if RAIZ in Path(x).resolve().parents: raise SystemExit(f"{x}: os dados completos ficam fora do repositório")
     d = json.load((gzip.open if completo.endswith(".gz") else open)(completo, "rt", encoding="utf-8")); cols, lotes = d["colunas_lote"], d["lotes"]
+    valida = json.load(open(validacao, encoding="utf-8"))
     base = [c for c in cols if c not in NOVAS]; kv = {c: i for i, c in enumerate(base)}
     for l in lotes: l["v"] = l["v"][:len(base)]
     ids = {limpo(l["v"][kv["ID do lote (Mapa Fácil)"]]): i for i, l in enumerate(lotes)}
@@ -167,7 +169,7 @@ def main(completo, saida_pessoas):
             if g.contains(poli[int(i)].representative_point()): cond[int(i)] = limpo(c["n"])
 
     # 2b. cada empresa num lote só; quem ficou sem a empresa que justificava a finalidade volta ao uso do IPTU
-    por_lote, juntos, unico_res = lote_unico.uma_empresa_um_lote(d, npo); mudou_fin = collections.Counter()
+    por_lote, juntos, unico_res = lote_unico.uma_empresa_um_lote(d, npo, valida); mudou_fin = collections.Counter()
     for i, l in enumerate(lotes):
         v = l["v"]; b = [x.strip() for x in re.split(r"[,;] ", limpo(v[kv["Base da classificação"]])) if x.strip()]
         fica = [x for x in b if not x.startswith(("Receita Federal", "CNPJ de condomínio"))]
@@ -200,6 +202,7 @@ def main(completo, saida_pessoas):
             l["f"], v[kv["Subtipo"]] = {"A": ("Abandonado", "Sem cadastro e sem uso visível"), "N": ("Não identificado", "Sem dados suficientes"),
                                         "V": ("Lote vago", "Construção do cadastro demolida")}[foto[0]]
             v[kv["Finalidade"]] = l["f"]
+            if foto[0] != "V": v[kv["Base da classificação"]] = None
             if t0 and not v[kv["Endereço (cadastro)"]]: v[kv["Endereço (cadastro)"]] = limpo(t0.get("LOGRADOURO")) or None
         com = not foto or foto[0] == "V"  # V: só tem o cadastro tributário, e a foto atual mostra o terreno limpo
         datas = [x for u in us for x in (limpo(u["dtultalter"]), limpo(u["dtrecadast"]), limpo(u["dtinclusao"])) if re.fullmatch(r"(19|20)\d{6}", x)]
@@ -254,4 +257,4 @@ def main(completo, saida_pessoas):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])

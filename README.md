@@ -65,7 +65,8 @@ planilha compilados pela Associação:
 
 ```
 python scripts/importar_levantamento.py compilado.kmz compilado.xlsx ../levantamento-completo.json   # aceita .kml ou .kmz
-python scripts/banco_bairros.py ../levantamento-completo.json ../pessoas.json
+python scripts/validar_cnpj.py ../levantamento-completo.json ../receita 2026-12 ../validacao.json   # só CNPJ ativo fica (1.106)
+python scripts/banco_bairros.py ../levantamento-completo.json ../pessoas.json ../validacao.json
 python scripts/cofre_gravar.py docs/acesso/cofre-bairros.json ../pessoas.json docs/data/bairros/pessoas.cofre
 python scripts/segmentos_associacao.py
 ```
