@@ -511,5 +511,16 @@ def test_contatos_das_empresas():
     assert parecido("Gêssi Cortinas e Decorações", "GESSI CORTINAS") and not parecido("Salão de Beleza Ana", "SALAO DE BELEZA EDEN")
     d = json.loads((DOCS / "data/levantamento-detalhes.json").read_text(encoding="utf-8")); n = json.loads((DOCS / "data/levantamento-nucleo.json").read_text(encoding="utf-8"))
     for t, linha in ((d["empresas"], lambda e: e["v"]), (d["empresas_sem_lote"], lambda e: e)): # contato abre com a senha do cofre
-        ks = [t["colunas"].index(x) for x in ("Telefone", "E-mail", REDES)]; assert not [1 for e in t["linhas"] for k in ks if linha(e)[k]]
+        ks = [t["colunas"].index(x) for x in ("Telefone", "E-mail", REDES, "WhatsApp") if x in t["colunas"]]; assert not [1 for e in t["linhas"] for k in ks if linha(e)[k]]
     k = n["colunas_lote"].index(OUTROS); assert all(len(v) == len(n["colunas_lote"]) and not v[k] for v in d["lotes_v"])
+
+
+def test_whatsapp_da_empresa_vai_para_o_cofre():
+    """1.108: a coluna opcional WhatsApp sai do arquivo aberto junto com os telefones."""
+    from banco_bairros import separar, SOCIOS
+    from contatos_empresas import REDES
+    col = ["CNPJ", "Razão social", "Nome fantasia", "Telefone", "WhatsApp", "E-mail", REDES, SOCIOS]
+    linha = ["11.222.333/0001-44", "X LTDA", "LOJA X", "(62) 30000000", "(62) 990000000", None, None, None]
+    d = {"gerado_em": "x", "colunas_lote": [], "lotes": [], "empresas": {"colunas": col, "linhas": [{"v": linha}]}, "empresas_sem_lote": {"colunas": col, "linhas": []}, "unidades": {"colunas": ["Empresas"], "por_lote": {}}}
+    cofre = separar(d)["empresas"]["11.222.333/0001-44"]
+    assert linha[3] is None and linha[4] is None and cofre["WhatsApp"] == "(62) 990000000"

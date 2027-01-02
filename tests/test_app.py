@@ -380,6 +380,32 @@ def test_lote_sem_contato_de_responsavel_fica_branco(mapa):
     assert r["tag"] == "Não identificado · Residencial" and [r["soNome"], r["comTel"], r["volta"]] == ["Não identificado", "Residencial", "Não identificado"], r
 
 
+def test_telefone_e_whatsapp_sao_dois_campos(mapa):
+    """1.108: telefone e WhatsApp separados no cadastro; o WhatsApp informado abre a conversa e o celular não é dado como confirmado."""
+    r = mapa.evaluate("""async () => {
+      const { quadroDoLote } = await import('./js/painellote.js'), { definirChave } = await import('./js/banco-nucleo.js'); await definirChave(new Uint8Array(32)); // como se o cofre estivesse aberto
+      const cad = { lotes: {}, de(k) { return this.lotes[k] || null; }, async salvar(k, v) { this.lotes[k] = { ...v, em: '2027-01-02' }; } }, espera = () => new Promise((o) => setTimeout(o, 30));
+      const emp = { CNPJ: '11.222.333/0001-44', 'Nome fantasia': 'LOJA X', 'Razão social': 'X LTDA', Telefone: '(62) 990000002; (62) 30000001', WhatsApp: '(62) 30000001', 'Site e redes': 'https://wa.me/5562990000009' }, extra = { finalidade: 'Comercial', colunas: [], valores: [], empresas: [emp] };
+      const q = quadroDoLote({ cadastro: cad, chave: 'k', extra }); document.body.append(q);
+      const links = (s) => [...q.querySelectorAll(`[data-sec="${s}"] .pl-fone`)].map((f) => [...f.children].map((x) => `${x.textContent} ${x.getAttribute('href')}`)), botao = (tx) => [...q.querySelectorAll('.pl-form button')].find((b) => b.textContent === tx);
+      const r = { empresa: links('o0'), ddd: [...quadroDoLote({ ocupantes: [{ tipo: 'residencial', nome: 'Ana', tel: '62991234567', whats: '11991234567' }] }).querySelectorAll('.pl-fone')].map((x) => x.firstChild.textContent) };
+      q.editar(); await espera(); const [tel, zap] = q.querySelectorAll('.pl-form input[type=tel]'), escreve = (i, v) => { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change')); };
+      const mesmo = botao('Usar o mesmo número do telefone'); r.antes = mesmo.hidden; escreve(tel, '3000'); r.aviso = q.querySelector('.pl-aviso').textContent; escreve(tel, '62 3000-0005'); r.oferece = !mesmo.hidden; mesmo.click(); r.igual = zap.value; r.some = mesmo.hidden;
+      escreve(zap, '62 99000-0006'); botao('Salvar').click(); await espera(); r.resp = links('resp'); const o = cad.lotes.k.ocupantes.find((x) => x.resp); r.gravado = [o.tel, o.whats, 'zap' in o];
+      cad.lotes.k = { auto: true, ocupantes: [{ tipo: 'comercial', loja: 'LOJA X', cnpj: emp.CNPJ, tel: '62990000002', zap: true }, { tipo: 'residencial', nome: 'Ana', tel: '62990000007', zap: true, resp: true }] }; // cadastro de antes da 1.108
+      const v = quadroDoLote({ cadastro: cad, chave: 'k', extra: { ...extra, empresas: [{ ...emp, WhatsApp: '', 'Site e redes': '' }] } }); r.velho = [...v.querySelectorAll('a')].map((a) => a.textContent); q.remove(); await definirChave(null);
+      const c = quadroDoLote({ cadastro: cad, chave: 'k', extra }); document.body.append(c); c.editar(); await espera(); const obs = [...c.querySelectorAll('.pl-form input')].pop(); obs.value = 'nota'; obs.dispatchEvent(new Event('input', { bubbles: true })); // cofre fechado: a marca antiga não vira confirmação
+      [...c.querySelectorAll('.pl-form button')].find((b) => b.textContent === 'Salvar').click(); await espera(); const ana = cad.lotes.k.ocupantes.find((x) => x.nome === 'Ana'); r.fechado = [ana.obs, ana.zap, ana.whats ?? null, c.querySelector('[data-sec=resp] .pl-fone').textContent]; c.remove(); return r;
+    }""")
+    assert r["fechado"] == ["nota", True, None, "(62) 99000-0007WhatsApp?"], r
+    assert r["empresa"] == [["(62) 3000-0001 https://wa.me/556230000001", "Ligar tel:+556230000001"], ["(62) 99000-0009 https://wa.me/5562990000009", "Ligar tel:+5562990000009"],
+                            ["(62) 99000-0002 tel:+5562990000002", "WhatsApp? https://wa.me/5562990000002"]], r
+    assert r["ddd"] == ["(11) 99123-4567", "(62) 99123-4567"], r  # o mesmo final com outro DDD é outro número
+    assert r["antes"] and "incompleto" in r["aviso"] and r["oferece"] and r["igual"] == "(62) 3000-0005" and r["some"], r
+    assert r["gravado"] == ["6230000005", "62990000006", False] and r["resp"] == [["(62) 99000-0006 https://wa.me/5562990000006", "Ligar tel:+5562990000006"], ["(62) 3000-0005 tel:+556230000005"]], r
+    assert r["velho"] == ["(62) 99000-0007", "Ligar", "(62) 99000-0002", "WhatsApp?", "(62) 3000-0001"], r  # o que só veio da Receita não é afirmado
+
+
 def test_associado_acende_a_estrela_do_lote(mapa):
     """1.101: "Associado" no painel grava no cadastro da conta e põe a estrela no mapa; outro clique tira; desligar a Associação limpa."""
     r = mapa.evaluate("""async () => {
@@ -1523,8 +1549,8 @@ def test_cofre_dos_bairros_na_ficha(navegador, servidor):
       const a = (s) => [...q.querySelectorAll(`[data-sec="${s}"] a`)].map((x) => [x.textContent, x.getAttribute('href')]);
       return { emp: a('o0'), lev: a('lev'), local: a('local0'), nome: q.querySelector('[data-sec=local0] .pl-nome').textContent };
     }""")
-    assert [h for _, h in r["emp"]] == ["tel:+556232000001", "https://wa.me/5562990000002", "mailto:a@x.com.br", "mailto:b@x.com.br", "https://www.lojax.com.br/", "https://www.instagram.com/lojax"], r
-    assert [x for x, _ in r["emp"]][-2:] == ["lojax.com.br", "Instagram"] and r["lev"][0][1] == "https://wa.me/5562990000003", r
+    assert [h for _, h in r["emp"]] == ["tel:+556232000001", "tel:+5562990000002", "https://wa.me/5562990000002", "mailto:a@x.com.br", "mailto:b@x.com.br", "https://www.lojax.com.br/", "https://www.instagram.com/lojax"], r
+    assert [x for x, _ in r["emp"]][-2:] == ["lojax.com.br", "Instagram"] and r["lev"] == [["(62) 99000-0003", "tel:+5562990000003"], ["WhatsApp?", "https://wa.me/5562990000003"]], r
     assert r["nome"] == "Salão Y" and [h for _, h in r["local"]] == ["tel:+556232000004", "mailto:y@y.com", "https://www.facebook.com/y"], r
     p.evaluate("async () => (await import('./js/banco.js')).fecharCofre()")
     assert p.evaluate(ver, alvo) == fechado

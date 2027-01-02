@@ -6,7 +6,7 @@
 //  - A caixa de escrever aparece na linha em edição e some ao salvar.
 // O andar vem do número da unidade (1204 = 12º). Boxes e escaninhos não contam como imóvel.
 import { el, fmtNum, semAcento } from './util.js';
-import { USOS, ORGS, VINCULOS, PERFIS, AREAS_COMERCIO, comercio, contato, so, ehCelular, fmtTel, finalidadeDe, sugestao, ocupanteDaEmpresa, contatosAbertos, vinculoComProva, semDoc } from './cadastrolote.js';
+import { USOS, ORGS, VINCULOS, PERFIS, AREAS_COMERCIO, comercio, linhaTelefone, telCompleto, chaveTel, so, fmtTel, finalidadeDe, sugestao, ocupanteDaEmpresa, contatosAbertos, vinculoComProva, semDoc } from './cadastrolote.js';
 
 const t = (v) => String(v ?? '').trim();
 const rotulo = (lista, k) => lista.find(([x]) => x === k)?.[1] || '';
@@ -59,7 +59,9 @@ const REDE = [[/instagram/i, 'Instagram'], [/facebook|fb\.com/i, 'Facebook'], [/
 /** Site e redes sociais: o nome da rede ou o endereço do site. */
 const linkRede = (u) => { let h; try { h = new URL(u); } catch { return null; } return /^https?:$/.test(h.protocol) ? el('a', { class: 'pl-rede', href: h.href, target: '_blank', rel: 'noopener' }, REDE.find(([re]) => re.test(h.hostname))?.[1] || h.hostname.replace(/^www\./, '')) : null; };
 const ehTel = (v) => /^[(\d][\d\s().-]{7,}$/.test(t(v)) && so(v).length >= 10 && so(v).length <= 11;
-const fone1 = (v) => contato(v, ehCelular(v));
+const fone1 = (v) => linhaTelefone(v);
+/** Número de um link de WhatsApp publicado pela própria empresa. */
+const doLinkZap = (u) => (/wa\.me\/|whatsapp\.com\/send/i.test(u) ? so(u.match(/(?:wa\.me\/|phone=)\+?(\d{10,13})/i)?.[1]) : '');
 const maiusc = (v) => semAcento(t(v)).toUpperCase();
 
 /** Lê "Apartamento 101 BL-B", "AP.1204", "SL 03": tipo, número, bloco e andar. */
@@ -71,7 +73,7 @@ export function lerUnidade(nome, complemento = '', tipo = '') {
   const num = m ? +m[1] : null, andar = tipo !== 'Casa' && m && m[1].length >= 3 && num >= 100 && num < 6100 ? Math.floor(num / 100) : null;
   return { nome: t(nome), tipo, num, letra: m?.[2] || '', bloco: b?.[1] || '', torre: /TORRE|TR[\s.:-]*\d/.test(`${s} ${c}`), andar, rot: final ? final[1] : m ? m[1] + (m[2] || '') : t(nome).replace(/^\D{3,}\s/, '').slice(0, 6) };
 }
-const temDado = (o) => !!(o.nome || o.loja || o.tel || o.cnpj || o.assoc);
+const temDado = (o) => !!(o.nome || o.loja || o.tel || o.whats || o.cnpj || o.assoc);
 const mesma = (u, o) => { // o ocupante é desta unidade?
   if (o.insc && u.insc) return t(o.insc) === t(u.insc); // duas unidades podem ter o mesmo nome no lote
   if (!t(o.un)) return false;
@@ -115,7 +117,7 @@ const plural = (n, um, varios) => `${fmtNum(n)} ${n === 1 ? um : varios}`;
 const PLURAL = { Apartamento: 'apartamentos', Sala: 'salas', Loja: 'lojas', Casa: 'casas' };
 const SINDICO = ['sindico', 'Síndico'];
 const nomeVinculo = (v) => (v === 'sindico' ? 'Síndico' : rotulo(VINCULOS, v));
-const soMarca = (o) => !!(o.soEstrela && !o.nome && !o.loja && !o.tel && !o.obs); // registro que só guarda a estrela
+const soMarca = (o) => !!(o.soEstrela && !o.nome && !o.loja && !o.tel && !o.whats && !o.obs); // registro que só guarda a estrela
 const acaoTexto = (texto, aoClicar, classe = '') => el('button', { class: `pl-acao ${classe}`, type: 'button', onclick: aoClicar }, texto);
 
 /**
@@ -135,9 +137,10 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
   const modelo = () => {
     const salvo = cadastro?.de(chave) || null, r = salvo || { ...sugestao(extra), ...(ocupantes ? { ocupantes } : {}) }, empresas = extra?.empresas || [];
     const un = unidades.map((u) => ({ ...u, ocup: [] })), gerais = [], resp = [];
+    const deFonte = new Set((salvo ? sugestao(extra).ocupantes || [] : []).map((o) => chaveTel(o.tel)).filter(Boolean)); // celular que só veio da Receita não é WhatsApp confirmado
     (r.ocupantes || []).forEach((o, pos) => {
       // empresa da Receita: pela ordem da sugestão ou, no que a conta gravou, pelo CNPJ guardado no ocupante
-      const e = salvo ? porCnpj.get(o.cnpj) : extra ? empresas[pos] : null, cnpj = e?.CNPJ || o.cnpj || '', x = { ...o, email: e ? mail(e) : '', cnpj, pos };
+      const e = salvo ? porCnpj.get(o.cnpj) : extra ? empresas[pos] : null, cnpj = e?.CNPJ || o.cnpj || '', x = { ...o, email: e ? mail(e) : '', cnpj, pos, whats: o.whats ?? (salvo && o.zap && so(o.tel) ? (contatosAbertos() ? (deFonte.has(chaveTel(o.tel)) ? '' : o.tel) : undefined) : '') }; if (x.whats !== undefined) delete x.zap; // até a 1.107 era uma marca só (`zap`); com o cofre fechado não dá para comparar com a Receita, e ela fica como está
       if (salvo && e && !o.nome && !o.loja) { const c = ocupanteDaEmpresa(e); Object.assign(x, { loja: c.loja, nome: c.nome, tel: o.tel || c.tel }); }
       if (o.resp || (soMarca(o) && !t(o.un))) { resp.push(x); return; }
       const dona = (salvo && un.find((u) => mesma(u, o))) || un.find((u) => (cnpj && u.cnpjs.includes(cnpj)) || mesma(u, o));
@@ -191,7 +194,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
   /** Associado: marca a pessoa e acende a estrela do lote no mapa; outro clique apaga. */
   const associar = async (o, u) => {
     if (edicao?.mudou) { await guardarEdicao(); const m = modelo(), lista = u ? m.un.find((x) => (u.insc ? x.insc === u.insc : x.nome === u.nome))?.ocup || [] : m.resp; o = (o?.pos !== undefined && [...m.un.flatMap((x) => x.ocup), ...m.gerais, ...m.resp].find((x) => x.pos === o.pos)) || o || lista[0] || null; }
-    const { m, base, alvo } = abrirRegistro(o, u, { tipo: u?.tipo === 'Sala' || u?.tipo === 'Loja' ? 'comercial' : 'residencial', un: '', nome: '', tel: '', zap: true, vinc: '', soEstrela: true, ...(u ? {} : { resp: true }) });
+    const { m, base, alvo } = abrirRegistro(o, u, { tipo: u?.tipo === 'Sala' || u?.tipo === 'Loja' ? 'comercial' : 'residencial', un: '', nome: '', tel: '', whats: '', vinc: '', soEstrela: true, ...(u ? {} : { resp: true }) });
     if (alvo.assoc) { delete alvo.assoc; if (soMarca(alvo) && !alvo.vinc) base.ocupantes.splice(base.ocupantes.indexOf(alvo), 1); } else alvo.assoc = true;
     const ligado = !!alvo.assoc; gravarRegistro(m, base, ''); caixa.querySelector(`.pl-assoc[aria-pressed=${ligado}]`)?.focus({ preventScroll: true });
   };
@@ -199,10 +202,15 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
 
   // ---------------------------------------------------------------- texto da ficha
   const linhaTexto = (v, classe = '') => (t(v) ? el('p', { class: classe }, v) : null);
-  const fones = (o) => (so(o.tel) ? el('div', { class: 'pl-fones' }, contato(o.tel, false), o.zap ? contato(o.tel, true, 'WhatsApp') : null) : null);
-  /** Os demais telefones, os e-mails, o site e as redes da empresa (Receita e páginas públicas dela). */
-  const maisContatos = (o, classe = '') => { const e = contatosAbertos() && porCnpj.get(o.cnpj), ja = so(o.tel).slice(-8), fs = e ? itens(e.Telefone).filter((f) => so(f).slice(-8) !== ja) : [], rs = e ? itens(e['Site e redes']).map(linkRede).filter(Boolean) : [];
-    return [fs.length ? el('div', { class: 'pl-fones' }, fs.map(fone1)) : null, ...itens(o.email).map((m) => linkMail(m, classe)), rs.length ? el('div', { class: 'pl-redes' }, rs) : null].filter(Boolean); };
+  /** Telefones do ocupante e da empresa dele, um por linha: primeiro o WhatsApp informado, depois os demais, sem repetir número. */
+  const fones = (o) => {
+    const e = (contatosAbertos() && porCnpj.get(o.cnpj)) || {}, zaps = [o.whats, ...itens(e.WhatsApp), ...itens(e['Site e redes']).map(doLinkZap)].filter((v) => so(v)), certos = new Set(zaps.map(chaveTel)), vistos = new Set();
+    const nos = [...zaps, o.tel, ...itens(e.Telefone)].filter((v) => so(v) && !vistos.has(chaveTel(v)) && vistos.add(chaveTel(v))).map((v) => linhaTelefone(v, certos.has(chaveTel(v))));
+    return nos.length ? el('div', { class: 'pl-fones' }, nos) : null;
+  };
+  /** Os e-mails, o site e as redes da empresa (Receita e páginas públicas dela). */
+  const maisContatos = (o, classe = '') => { const e = contatosAbertos() && porCnpj.get(o.cnpj), rs = e ? itens(e['Site e redes']).filter((u) => !doLinkZap(u)).map(linkRede).filter(Boolean) : [];
+    return [...itens(o.email).map((m) => linkMail(m, classe)), rs.length ? el('div', { class: 'pl-redes' }, rs) : null].filter(Boolean); };
   const marcas = (o, tipo, u, comEstrela = true) => el('div', { class: 'pl-marcas' }, tipo ? marca(tipo, rotulo(PERFIS, tipo)) : null, o.vinc === 'sindico' ? el('span', { class: 'pl-marca' }, 'Síndico') : o.vinc ? marca(o.vinc, nomeVinculo(o.vinc)) : marca('verificar', 'verificar'), comEstrela ? botaoAssociado(o, u) : null);
   const pessoa = (o, u) => [el('strong', { class: 'pl-nome' }, o.nome || o.loja || 'Nome não informado'),
     o.cnpj ? linhaTexto('Administração do condomínio') : marcas(o, o.tipo || (o.resp ? '' : 'residencial'), u), linhaTexto(o._prova && o._prova[0].toUpperCase() + o._prova.slice(1), 'pl-sub'),
@@ -228,7 +236,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
   const gruposDeDonos = (lista) => { const g = new Map(); for (const d of lista) { const k = semAcento(t(d.PROPRIETAR)).toUpperCase(); if (k) g.set(k, [...(g.get(k) || []), d]); } return [...g.values()]; };
   const mesmoNome = (o, g) => !!t(o.nome) && semAcento(t(o.nome)).toUpperCase() === semAcento(t(g[0].PROPRIETAR)).toUpperCase(); // só esse proprietário deixa de repetir o nome
   const dono = (g, { semNome = false } = {}) => { const d = g[0]; return [semNome ? null : el('strong', { class: 'pl-nome' }, d.PROPRIETAR), semNome ? null : el('div', { class: 'pl-marcas' }, marca('proprietario', 'Proprietário')),
-    t(d.CPF_CNPJ) ? linhaTexto(`CPF/CNPJ ${d.CPF_CNPJ}`, 'pl-sub') : null, t(d.RG) ? linhaTexto(`RG ${d.RG}`, 'pl-sub') : null, g.length > 1 ? linhaTexto(`${fmtNum(g.length)} inscrições de IPTU`, 'pl-sub') : null, fones({ tel: d.TELEFONE, zap: ehCelular(d.TELEFONE) })]; };
+    t(d.CPF_CNPJ) ? linhaTexto(`CPF/CNPJ ${d.CPF_CNPJ}`, 'pl-sub') : null, t(d.RG) ? linhaTexto(`RG ${d.RG}`, 'pl-sub') : null, g.length > 1 ? linhaTexto(`${fmtNum(g.length)} inscrições de IPTU`, 'pl-sub') : null, fones({ tel: d.TELEFONE })]; };
 
   /** Uma linha da ficha: assunto à esquerda, dado à direita. `alvo` abre a edição dela. */
   const secao = (k, rot, sub, conteudo, alvo = null) => {
@@ -299,7 +307,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     if (!gente.length && (!ds.length || edicao?.k === 'resp')) nos.push(secao('resp', 'Responsável pelo lote', '', semCadastro(so1, null, abrirResp), cadastro ? { papel: 'resp', o: so1 } : null));
     nos.push(...comLimite('donos', ds, 4, (g, i) => secao(`dono${i}`, gente.length ? 'Proprietário' : 'Responsável pelo lote', '', [dono(g, { semNome: iguais(g) }), !gente.length && !i ? botaoAssociado(so1, null) : null], aoSalvarDono ? alvoDono(g) : null), 'Mostrar mais proprietários:'));
     if (editando && !gente.length && ds.length && cadastro && edicao?.k !== 'resp') nos.push(secao('resp', 'Outro responsável', '', acaoTexto('Cadastrar', abrirResp)));
-    const jaVistos = semAcento([...gente, ...m.gerais, ...m.un.flatMap((u) => u.ocup)].flatMap((o) => [o.nome, o.loja, so(o.tel), fmtTel(o.tel)]).join('|')).toUpperCase(), doLev = levantados.flatMap((v) => t(v).split(/\s+\/\s+|;\s*/)).filter((v) => v && !jaVistos.includes(semAcento(v).toUpperCase()) && !(so(v).length > 7 && jaVistos.includes(so(v))));
+    const jaVistos = semAcento([...gente, ...m.gerais, ...m.un.flatMap((u) => u.ocup)].flatMap((o) => [o.nome, o.loja, so(o.tel), fmtTel(o.tel), so(o.whats), fmtTel(o.whats)]).join('|')).toUpperCase(), doLev = levantados.flatMap((v) => t(v).split(/\s+\/\s+|;\s*/)).filter((v) => v && !jaVistos.includes(semAcento(v).toUpperCase()) && !(so(v).length > 7 && jaVistos.includes(so(v))));
     if (doLev.length) nos.push(secao('lev', 'Contatos do levantamento', '', [...new Set(doLev)].map((v) => el('p', {}, ehTel(v) ? fone1(v) : v))));
     // empresas e serviços com página pública neste endereço, sem CNPJ correspondente no lote
     const doLugar = t(locais).split('\n').filter(Boolean).map((l) => l.split(' · '));
@@ -326,7 +334,7 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
   const abrirEdicao = async (alvo) => {
     await guardarEdicao();
     const { o, u, papel } = alvo, com = alvo.tipo === 'comercial' || ['Sala', 'Loja'].includes(u?.tipo);
-    editando = true; salvoEm = ''; edicao = { ...alvo, d: papel === 'tipo' ? null : o ? { ...structuredClone(limpo(o)), vinc: o.vinc || '' } : { tipo: papel === 'resp' ? '' : com ? 'comercial' : 'residencial', un: u?.nome || '', nome: '', tel: '', zap: true, vinc: '' } };
+    editando = true; salvoEm = ''; edicao = { ...alvo, d: papel === 'tipo' ? null : o ? { ...structuredClone(limpo(o)), vinc: o.vinc || '' } : { tipo: papel === 'resp' ? '' : com ? 'comercial' : 'residencial', un: u?.nome || '', nome: '', tel: '', whats: '', vinc: '' } };
     if (papel === 'resp' && o && soMarca(o)) edicao.d.tipo = '';
     ver(); const f = caixa.querySelector('.pl-form'); f?.closest('.pl-sec').scrollIntoView({ block: 'nearest' }); f?.querySelector('input:not([type=checkbox]),textarea,select')?.focus({ preventScroll: true });
   };
@@ -361,24 +369,32 @@ export function quadroDoLote({ cadastro = null, chave = '', extra = null, unidad
     ed.salvar = async () => {
       const { m, base, alvo } = abrirRegistro(ed.o || null, ed.u || null, {}), novo = Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
       const original = ed.o && ed.o._prova && novo.vinc === ed.o.vinc ? '' : novo.vinc; // o que veio por prova não vira informação da conta
+      const adiar = novo.zap && !so(novo.whats) && so(novo.tel) === so(ed.o?.tel); if (!adiar) delete novo.zap; // marca antiga ainda sem conferência
       const insc = ed.u ? alvo.insc : undefined; for (const k of Object.keys(alvo)) delete alvo[k];
-      Object.assign(alvo, novo, { tel: so(novo.tel), vinc: original }, resp ? { resp: true } : {}, insc && { insc }); if (!soMarca(alvo)) delete alvo.soEstrela;
+      Object.assign(alvo, novo, { tel: so(novo.tel), whats: so(novo.whats), vinc: original }, adiar ? { whats: undefined } : {}, resp ? { resp: true } : {}, insc && { insc }); if (!soMarca(alvo)) delete alvo.soEstrela;
       if (!temDado(alvo) && !alvo.un) base.ocupantes.splice(base.ocupantes.indexOf(alvo), 1);
       const i = base.ocupantes.indexOf(alvo); await gravarRegistro(m, base, resp ? 'resp' : `o${i}`);
     };
     const remover = ed.o && !soMarca(ed.o) ? () => { const { m, base, alvo } = abrirRegistro(ed.o, ed.u || null); base.ocupantes.splice(base.ocupantes.indexOf(alvo), 1); delete base.auto; gravarRegistro(m, base, ''); } : null;
     const montar = () => {
-      const com = comercio(d) && !resp, zap = el('input', { type: 'checkbox', checked: !!d.zap, onchange: (e) => { d.zap = e.target.checked; d._zap = true; } });
-      const tel = el('input', { class: 'campo', type: 'tel', inputmode: 'tel', placeholder: '(62) 90000-0000', value: d.tel ? fmtTel(d.tel) : '', oninput: (e) => { d.tel = e.target.value; if (!d._zap && so(d.tel).length >= 8) { d.zap = ehCelular(d.tel); zap.checked = d.zap; } } });
+      const com = comercio(d) && !resp, campos = {};
+      const numero = (k, rot, dica) => { // telefone e WhatsApp: dois números, que podem ser o mesmo
+        const aviso = el('small', { class: 'pl-aviso', role: 'status' }), i = (campos[k] = el('input', { class: 'campo', type: 'tel', inputmode: 'tel', placeholder: dica, value: d[k] ? fmtTel(d[k]) : '', oninput: (e) => { d[k] = e.target.value; aviso.textContent = ''; repetir(); },
+          onchange: () => { aviso.textContent = so(d[k]) && !telCompleto(d[k]) ? 'Número incompleto: confira o DDD e os dígitos.' : ''; } }));
+        return el('label', { class: 'cl-campo' }, el('span', {}, rot), i, aviso);
+      };
+      const mesmo = acaoTexto('Usar o mesmo número do telefone', () => { d.whats = d.tel; campos.whats.value = fmtTel(d.tel); campos.whats.dispatchEvent(new Event('change')); ed.mudou = true; repetir(); campos.whats.focus(); });
+      const repetir = () => { mesmo.hidden = !telCompleto(d.tel) || chaveTel(d.tel) === chaveTel(d.whats); };
       f.replaceChildren(...[com ? texto(d, 'loja', 'Nome do estabelecimento') : null,
         texto(d, 'nome', resp ? 'Nome' : com ? (d.tipo === 'misto' ? 'Nome do morador ou responsável' : 'Nome do responsável') : 'Nome do morador'),
-        el('label', { class: 'cl-campo' }, el('span', {}, com ? 'Telefone da empresa' : 'Telefone'), tel), el('label', { class: 'cl-zap' }, zap, el('span', {}, 'É WhatsApp')),
+        numero('tel', com ? 'Telefone da empresa' : 'Telefone', '(62) 3000-0000'), numero('whats', com ? 'WhatsApp da empresa' : 'WhatsApp', '(62) 90000-0000'), mesmo,
         botoes(resp ? 'O responsável é' : 'O ocupante é', resp && cond ? [...VINCULOS, SINDICO] : VINCULOS, d, 'vinc', { livre: true }),
         botoes('Ocupa como', PERFIS, d, 'tipo', { livre: resp, muda: montar }),
         com ? escolha(d, 'area', 'Área de atuação', [['', 'Escolher…'], ...Object.keys(AREAS_COMERCIO).map((a) => [a, a])], () => { d.sub = ''; montar(); }) : null,
         com ? ((AREAS_COMERCIO[d.area] || []).length ? escolha(d, 'sub', 'Subárea', [['', 'Escolher…'], ...AREAS_COMERCIO[d.area].map((a) => [a, a]), ...(d.sub && !AREAS_COMERCIO[d.area].includes(d.sub) ? [[d.sub, d.sub]] : [])]) : texto(d, 'sub', 'Subárea')) : null,
         ed.u || resp ? null : texto(d, 'un', 'Unidade', { placeholder: 'Casa 2, Sala 101…', oninput: (e) => { d.un = e.target.value; delete d.insc; } }),
         texto(d, 'obs', 'Observações'), fim(remover)].filter(Boolean));
+      repetir();
     };
     montar(); return f;
   };
